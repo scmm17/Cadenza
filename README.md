@@ -2,7 +2,7 @@
 
 Cadenza is a modular framework for real-time algorithmic music generation and MIDI control written in **ChucK**, paired with a web-based **Live Dashboard** (`gui/`) bridged over OSC and WebSockets, and backed by a single-source synth preset catalog (`presets/catalog.json`). It is designed for composers, performers, and researchers working with generative music, live coding, hardware synthesizers, and virtual instruments.
 
-<img width="3840" height="2160" alt="Screenshot 2026-08-09 at 7 01 00 PM" src="https://github.com/user-attachments/assets/2f1411c5-18f5-48a1-94b1-78927f249f79" />
+<img width="3840" height="2160" alt="Cadenza Live Dashboard" src="docs/images/dashboard.png" />
 
 ## Core Framework
 
@@ -21,7 +21,7 @@ Cadenza's ChucK runtime is organized into acyclic layers imported through a sing
 The Live Dashboard (`http://localhost:3000`) connects to ChucK through a Node.js OSC↔WebSocket bridge (`:9449` GUI → ChucK, `:9450` ChucK → GUI) with zero frontend build step:
 
 - **Devices Table**: Live synth and MIDI channel switching (with automatic channel assignment), a searchable category-based **Preset Picker**, volume sliders, rotary cutoff/resonance/pan knobs, inline numeric editing, per-device mute/solo toggles, and real-time note-activity indicators.
-- **Interactive Fragment Graph**: Docked, resizable Cytoscape.js view of the song's transition graph highlighting the active, queued, and looping fragments plus the last transition taken. Single-click a node to queue it next, double-click to loop it, or **hover over a node for 1 second** to inspect the devices (device number, synth, and patch) used in that fragment — clicking a device in the popover solos that device and loops the fragment for quick patch auditioning.
+- **Interactive Fragment Graph**: Docked, resizable Cytoscape.js view of the song's transition graph highlighting the active, queued, and looping fragments plus the last transition taken. Single-click a node to queue it next, double-click to loop it, or **hover over a node for 0.5 seconds** to inspect the devices (device number, synth, and patch) used in that fragment — clicking a device in the popover solos that device and loops the fragment for quick patch auditioning.
 - **Song Scroll**: Real-time scrolling piano roll displaying active notes color-coded by device, with automatic drum-lane labeling.
 - **Patch Sets & Unsaved Changes Diff**: Create, switch, rename, delete, and set default patch sets per song, with an unsaved-changes indicator and a **Diff** modal showing modified tempo and device parameters against the saved YAML.
 - **Transport & Shortcuts**: Global tempo (BPM), Play/Pause, Reset, Golden mode (`g`), All-devices mode (`a`), Fragment Graph toggle (`f`), Save (`w`), Open Song picker (`o`), and Edit Song (`e`).

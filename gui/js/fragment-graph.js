@@ -2,7 +2,7 @@ import { state, send, esc } from './state.js';
 import { DEVICE_COLORS } from './piano-roll.js';
 
 const GRAPH_WIDTH_KEY = 'cadenza.graphWidth';
-const HOVER_DELAY_MS = 1000;
+const HOVER_DELAY_MS = 500;
 const HIDE_GRACE_MS = 160;
 const SUPPORTS_POPOVER = Object.hasOwn(HTMLElement.prototype, 'popover');
 
