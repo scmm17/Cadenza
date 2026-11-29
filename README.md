@@ -31,6 +31,7 @@ The Live Dashboard (`http://localhost:3000`) connects to ChucK through a Node.js
 1. **Install Prerequisites**:
    - [ChucK](https://chuck.cs.princeton.edu/)
    - [Node.js](https://nodejs.org/)
+   - **macOS (for embedded Arturia AU Host)**: Xcode Command Line Tools (`xcode-select --install`, providing `swiftc`). The GUI bridge automatically compiles `tools/au-host.swift` to `tools/au-host` on startup whenever the binary is missing or out of date (or run `npm run build:au-host` inside `gui/`).
 2. **Clone the Repository**:
    ```bash
    git clone https://github.com/scmm17/Cadenza.git

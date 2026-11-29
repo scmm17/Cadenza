@@ -7,9 +7,64 @@ const { spawn, execFile } = require('child_process');
 
 const AU_HOST_PORT = parseInt(process.env.CADENZA_AU_HOST_PORT || '3099', 10);
 const AU_HOST_BIN = path.join(__dirname, '..', '..', 'tools', 'au-host');
+const AU_HOST_SRC = path.join(__dirname, '..', '..', 'tools', 'au-host.swift');
 
 let auHostProc = null;
 let startPromise = null;
+let buildPromise = null;
+
+function needsAuHostBuild() {
+  if (!fs.existsSync(AU_HOST_SRC)) return false;
+  if (!fs.existsSync(AU_HOST_BIN)) return true;
+  try {
+    return fs.statSync(AU_HOST_SRC).mtimeMs > fs.statSync(AU_HOST_BIN).mtimeMs;
+  } catch (_) {
+    return true;
+  }
+}
+
+async function ensureAuHostBuilt() {
+  if (process.platform !== 'darwin') return false;
+  if (!needsAuHostBuild()) return fs.existsSync(AU_HOST_BIN);
+  if (buildPromise) return buildPromise;
+
+  buildPromise = new Promise((resolve) => {
+    const tmpBin = `${AU_HOST_BIN}.tmp.${process.pid}`;
+    console.log(`→ Building AU Host (${path.relative(process.cwd(), AU_HOST_SRC)})...`);
+    execFile(
+      'swiftc',
+      ['-O', AU_HOST_SRC, '-o', tmpBin],
+      { maxBuffer: 10 * 1024 * 1024 },
+      (err, _stdout, stderr) => {
+        if (err) {
+          try { if (fs.existsSync(tmpBin)) fs.unlinkSync(tmpBin); } catch (_) {}
+          console.warn(`→ Failed to compile AU Host: ${err.message}`);
+          if (stderr && stderr.trim()) {
+            console.warn(stderr.trim().split('\n').slice(0, 6).join('\n'));
+          }
+          console.warn('→ On macOS, install Xcode Command Line Tools with: xcode-select --install');
+          resolve(fs.existsSync(AU_HOST_BIN));
+          return;
+        }
+        try {
+          fs.renameSync(tmpBin, AU_HOST_BIN);
+          console.log(`→ Built AU Host binary at ${AU_HOST_BIN}`);
+          resolve(true);
+        } catch (renameErr) {
+          try { if (fs.existsSync(tmpBin)) fs.unlinkSync(tmpBin); } catch (_) {}
+          console.warn(`→ Failed to install compiled AU Host binary: ${renameErr.message}`);
+          resolve(fs.existsSync(AU_HOST_BIN));
+        }
+      }
+    );
+  });
+
+  try {
+    return await buildPromise;
+  } finally {
+    buildPromise = null;
+  }
+}
 
 function httpRequest(method, urlPath, bodyObj = null, timeoutMs = 1500) {
   return new Promise((resolve, reject) => {
@@ -75,13 +130,19 @@ async function isAuHostAlive() {
 
 async function ensureAuHostRunning() {
   if (process.platform !== 'darwin') return false;
+  const needsBuild = needsAuHostBuild();
   const health = await getAuHostHealth();
-  if (health === 'ok') return true;
+  if (health === 'ok' && !needsBuild) return true;
   if (startPromise) return startPromise;
 
   startPromise = (async () => {
-    if (health === 'stale') {
-      console.log(`→ Replacing stale AU Host process on port ${AU_HOST_PORT}`);
+    let rebuilt = false;
+    if (needsAuHostBuild()) {
+      const ok = await ensureAuHostBuilt();
+      rebuilt = ok && !needsAuHostBuild();
+    }
+    if (health === 'stale' || (rebuilt && health === 'ok')) {
+      console.log(`→ Replacing ${rebuilt ? 'outdated' : 'stale'} AU Host process on port ${AU_HOST_PORT}`);
       if (auHostProc) {
         auHostProc.kill('SIGTERM');
         auHostProc = null;
@@ -132,6 +193,7 @@ function stopAuHost() {
 
 module.exports = {
   AU_HOST_PORT,
+  ensureAuHostBuilt,
   ensureAuHostRunning,
   httpRequest,
   stopAuHost,
