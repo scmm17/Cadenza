@@ -63,6 +63,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
   };
 
   let lastAuEditRevision = -1;
+  const clearedAuSynths = new Set();
 
   function getActivePatchSetName(stateOverride = null) {
     const st = stateOverride || shared.lastState;
@@ -73,6 +74,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
 
   function findAuEntryForDevice(auData, dev) {
     if (!auData || !dev) return null;
+    if (clearedAuSynths.has(dev.uiName)) return null;
     const ch0 = Math.max(0, Math.min(15, (parseInt(dev.channel, 10) || 1) - 1));
     const key = `${dev.uiName}-${ch0}`;
     const entry = (auData.byDeviceKey && auData.byDeviceKey[key])
@@ -86,15 +88,20 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
   }
 
   function clearAuEdits(uiName = '') {
-    auHost.httpRequest('POST', '/clear-edits', { uiName }, 1000).catch(() => {});
+    const reqPromise = auHost.httpRequest('POST', '/clear-edits', { uiName }, 1000).catch(() => {});
     if (!uiName) {
+      clearedAuSynths.clear();
       shared.lastAuUiEdits = {};
-    } else if (shared.lastAuUiEdits && shared.lastAuUiEdits[uiName]) {
-      const next = { ...shared.lastAuUiEdits };
-      delete next[uiName];
-      shared.lastAuUiEdits = next;
+    } else {
+      clearedAuSynths.add(uiName);
+      if (shared.lastAuUiEdits && shared.lastAuUiEdits[uiName]) {
+        const next = { ...shared.lastAuUiEdits };
+        delete next[uiName];
+        shared.lastAuUiEdits = next;
+      }
     }
     broadcast({ type: 'auUiEdits', data: shared.lastAuUiEdits });
+    return reqPromise;
   }
 
   async function pollAuHostStatus() {
@@ -133,6 +140,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
             }
 
             if (info.presetChangedInUi && info.presetName) {
+              clearedAuSynths.add(uiName);
               for (const dev of matching) {
                 chuckClient.send('/cadenza/setPreset', parseInt(dev.index, 10), String(info.presetName));
               }
@@ -169,14 +177,27 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     try {
       if (!fs.existsSync(prefPath)) return;
       const xml = fs.readFileSync(prefPath, 'utf8');
-      const matches = [...xml.matchAll(/^[ \t]*<VALUE\s+name="MidiDevice_\d+"\s+val="([^"]*)"[^>]*\/>/gm)];
-      if (matches.length === 1 && matches[0][1] === meta.deviceName) {
-        return;
+      const setPropValue = (doc, name, val) => {
+        const re = new RegExp(`(<VALUE\\s+name="${name}"\\s+val=")[^"]*("\\s*/>)`);
+        if (re.test(doc)) {
+          return doc.replace(re, `$1${val}$2`);
+        }
+        if (doc.includes('</PROPERTIES>')) {
+          return doc.replace('</PROPERTIES>', `  <VALUE name="${name}" val="${val}"/>\n</PROPERTIES>`);
+        }
+        return doc;
+      };
+      let updated = xml.replace(/^[ \t]*<VALUE\s+name="MidiDevice_\d+"\s+[^>]*\/>\r?\n?/gm, '');
+      updated = setPropValue(updated, 'AudioDeviceOutputType', 'CoreAudio');
+      updated = setPropValue(updated, 'AudioDeviceOutputName', 'USB Audio CODEC');
+      if (!/<VALUE\s+name="AudioDeviceOutputSampleRate"\s+/.test(updated)) {
+        updated = setPropValue(updated, 'AudioDeviceOutputSampleRate', '44100');
       }
-      const desiredLine = `  <VALUE name="MidiDevice_1" val="${meta.deviceName}"/>`;
-      const stripped = xml.replace(/^[ \t]*<VALUE\s+name="MidiDevice_\d+"\s+[^>]*\/>\r?\n?/gm, '');
-      if (stripped.includes('</PROPERTIES>')) {
-        const updated = stripped.replace('</PROPERTIES>', `${desiredLine}\n</PROPERTIES>`);
+      if (!/<VALUE\s+name="AudioDeviceOutputBufferSize"\s+/.test(updated)) {
+        updated = setPropValue(updated, 'AudioDeviceOutputBufferSize', '512');
+      }
+      updated = setPropValue(updated, 'MidiDevice_1', meta.deviceName);
+      if (updated !== xml) {
         fs.writeFileSync(prefPath, updated, 'utf8');
       }
     } catch (err) {
@@ -452,11 +473,14 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     if (presetStepAddr) {
       const devices = (shared.lastState && Array.isArray(shared.lastState.devices)) ? shared.lastState.devices : [];
       const curDev = devices.find(d => d && d.active === 1) || devices[shared.lastState && shared.lastState.currentDeviceIndex];
-      if (curDev && curDev.uiName) {
-        clearAuEdits(curDev.uiName);
-      }
-      console.log(`→ ChucK: ${presetStepAddr} 1`);
-      chuckClient.send(presetStepAddr, 1);
+      shared.lastSyncedSynthSig = '';
+      const clearPromise = (curDev && curDev.uiName)
+        ? clearAuEdits(curDev.uiName)
+        : Promise.resolve();
+      clearPromise.finally(() => {
+        console.log(`→ ChucK: ${presetStepAddr} 1`);
+        chuckClient.send(presetStepAddr, 1);
+      });
       return;
     }
 
@@ -473,11 +497,13 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
               if (songName && patchSetName) {
                 patchSets.writePatchSetAuData(songName, patchSetName, patchStates);
               }
+              clearedAuSynths.clear();
               shared.lastAuUiEdits = {};
               broadcast({ type: 'auUiEdits', data: {} });
             }, 120);
           })
           .catch(() => {
+            clearedAuSynths.clear();
             shared.lastAuUiEdits = {};
             broadcast({ type: 'auUiEdits', data: {} });
           });
@@ -567,11 +593,14 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
           const idxNum = parseInt(devIdx, 10);
           const devices = (shared.lastState && Array.isArray(shared.lastState.devices)) ? shared.lastState.devices : [];
           const targetDev = devices.find(d => d && parseInt(d.index, 10) === idxNum);
-          if (targetDev && targetDev.uiName) {
-            clearAuEdits(targetDev.uiName);
-          }
-          console.log(`→ ChucK: /cadenza/setPreset dev=${devIdx} preset="${presetName}"`);
-          chuckClient.send('/cadenza/setPreset', idxNum, String(presetName));
+          shared.lastSyncedSynthSig = '';
+          const clearPromise = (targetDev && targetDev.uiName)
+            ? clearAuEdits(targetDev.uiName)
+            : Promise.resolve();
+          clearPromise.finally(() => {
+            console.log(`→ ChucK: /cadenza/setPreset dev=${devIdx} preset="${presetName}"`);
+            chuckClient.send('/cadenza/setPreset', idxNum, String(presetName));
+          });
         }
         break;
       }
@@ -621,10 +650,12 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         const { name } = cmd.value || cmd || {};
         const songName = patchSets.getActiveSongName(null, shared.lastState, shared.lastLoadedSong);
         if (name && songName) {
-          clearAuEdits('');
-          console.log(`→ ChucK: /cadenza/loadPatchSet "${name}"`);
-          chuckClient.send('/cadenza/loadPatchSet', String(name));
-          broadcast({ type: 'patchSets', data: patchSets.ensurePatchSetsDir(songName) });
+          shared.lastSyncedSynthSig = '';
+          clearAuEdits('').finally(() => {
+            console.log(`→ ChucK: /cadenza/loadPatchSet "${name}"`);
+            chuckClient.send('/cadenza/loadPatchSet', String(name));
+            broadcast({ type: 'patchSets', data: patchSets.ensurePatchSetsDir(songName) });
+          });
         }
         break;
       }
@@ -635,11 +666,13 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
             .then((res) => {
               const patchStates = (res && res.data && res.data.patchStates) || null;
               patchSets.createPatchSet(songName, shared.lastState, chuckClient, broadcast, patchStates);
+              clearedAuSynths.clear();
               shared.lastAuUiEdits = {};
               broadcast({ type: 'auUiEdits', data: {} });
             })
             .catch(() => {
               patchSets.createPatchSet(songName, shared.lastState, chuckClient, broadcast, null);
+              clearedAuSynths.clear();
               shared.lastAuUiEdits = {};
               broadcast({ type: 'auUiEdits', data: {} });
             });

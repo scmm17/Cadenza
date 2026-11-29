@@ -445,12 +445,26 @@ function seedStandalonePreferences(synth) {
   fs.mkdirSync(tmpDir, { recursive: true });
 
   const standalonePath = path.join(tmpDir, 'standalone.pref');
+  const setPropValue = (doc, name, val) => {
+    const re = new RegExp(`(<VALUE\\s+name="${name}"\\s+val=")[^"]*("\\s*/>)`);
+    if (re.test(doc)) {
+      return doc.replace(re, `$1${val}$2`);
+    }
+    if (doc.includes('</PROPERTIES>')) {
+      return doc.replace('</PROPERTIES>', `  <VALUE name="${name}" val="${val}"/>\n</PROPERTIES>`);
+    }
+    return doc;
+  };
   if (!fs.existsSync(standalonePath)) {
     const content = [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '',
       '<PROPERTIES>',
       '  <VALUE name="Tempo" val="120"/>',
+      '  <VALUE name="AudioDeviceOutputType" val="CoreAudio"/>',
+      '  <VALUE name="AudioDeviceOutputName" val="USB Audio CODEC"/>',
+      '  <VALUE name="AudioDeviceOutputSampleRate" val="44100"/>',
+      '  <VALUE name="AudioDeviceOutputBufferSize" val="512"/>',
       `  <VALUE name="MidiDevice_1" val="${synth.deviceName}"/>`,
       '</PROPERTIES>',
       '',
@@ -458,13 +472,18 @@ function seedStandalonePreferences(synth) {
     fs.writeFileSync(standalonePath, content, 'utf8');
   } else {
     let xml = fs.readFileSync(standalonePath, 'utf8');
-    const desiredLine = `  <VALUE name="MidiDevice_1" val="${synth.deviceName}"/>`;
-    const stripped = xml.replace(/^[ \t]*<VALUE\s+name="MidiDevice_\d+"\s+[^>]*\/>\r?\n?/gm, '');
-    if (stripped.includes('</PROPERTIES>')) {
-      const updated = stripped.replace('</PROPERTIES>', `${desiredLine}\n</PROPERTIES>`);
-      if (updated !== xml) {
-        fs.writeFileSync(standalonePath, updated, 'utf8');
-      }
+    let updated = xml.replace(/^[ \t]*<VALUE\s+name="MidiDevice_\d+"\s+[^>]*\/>\r?\n?/gm, '');
+    updated = setPropValue(updated, 'AudioDeviceOutputType', 'CoreAudio');
+    updated = setPropValue(updated, 'AudioDeviceOutputName', 'USB Audio CODEC');
+    if (!/<VALUE\s+name="AudioDeviceOutputSampleRate"\s+/.test(updated)) {
+      updated = setPropValue(updated, 'AudioDeviceOutputSampleRate', '44100');
+    }
+    if (!/<VALUE\s+name="AudioDeviceOutputBufferSize"\s+/.test(updated)) {
+      updated = setPropValue(updated, 'AudioDeviceOutputBufferSize', '512');
+    }
+    updated = setPropValue(updated, 'MidiDevice_1', synth.deviceName);
+    if (updated !== xml) {
+      fs.writeFileSync(standalonePath, updated, 'utf8');
     }
   }
 

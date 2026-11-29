@@ -243,9 +243,9 @@ function getNormalizedImagePoint(img, clientX, clientY) {
   return { x, y };
 }
 
-function sendMouseEvent(type, pt, deltaY = 0) {
+function sendMouseEvent(type, pt, deltaY = 0, deltaX = 0) {
   if (!pt) return;
-  postAuHost('/mouse', { type, x: pt.x, y: pt.y, deltaY }).catch(() => {});
+  postAuHost('/mouse', { type, x: pt.x, y: pt.y, deltaX, deltaY }).catch(() => {});
 }
 
 export function initSynthUi() {
@@ -325,11 +325,50 @@ export function initSynthUi() {
       sendMouseEvent('up', pt);
     });
 
+    let pendingWheelDeltaX = 0;
+    let pendingWheelDeltaY = 0;
+    let pendingWheelPt = null;
+    let wheelFlushTimer = null;
+    let lastWheelSentAt = 0;
+
+    const flushWheel = () => {
+      if (wheelFlushTimer) {
+        clearTimeout(wheelFlushTimer);
+        wheelFlushTimer = null;
+      }
+      if (!pendingWheelPt || (pendingWheelDeltaX === 0 && pendingWheelDeltaY === 0)) {
+        pendingWheelDeltaX = 0;
+        pendingWheelDeltaY = 0;
+        return;
+      }
+      const pt = pendingWheelPt;
+      const dx = pendingWheelDeltaX;
+      const dy = pendingWheelDeltaY;
+      pendingWheelDeltaX = 0;
+      pendingWheelDeltaY = 0;
+      lastWheelSentAt = performance.now();
+      sendMouseEvent('wheel', pt, dy, dx);
+    };
+
     img.addEventListener('wheel', (e) => {
       const pt = getNormalizedImagePoint(img, e.clientX, e.clientY);
       if (!pt) return;
       e.preventDefault();
-      sendMouseEvent('wheel', pt, e.deltaY);
+      const unitScale = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 120 : 1);
+      const dx = (e.deltaX || 0) * unitScale;
+      const dy = (e.deltaY || 0) * unitScale;
+      if (dx === 0 && dy === 0) return;
+
+      pendingWheelDeltaX += dx;
+      pendingWheelDeltaY += dy;
+      pendingWheelPt = pt;
+
+      const elapsed = performance.now() - lastWheelSentAt;
+      if (elapsed >= 16) {
+        flushWheel();
+      } else if (!wheelFlushTimer) {
+        wheelFlushTimer = setTimeout(flushWheel, 16 - elapsed);
+      }
     }, { passive: false });
   }
 }

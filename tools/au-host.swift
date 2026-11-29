@@ -270,7 +270,11 @@ final class HostedSynth {
 final class AUHostController {
     private let engine = AVAudioEngine()
     private var engineStarted = false
-    private var outputDeviceConfigured = false
+    private var preferredOutputDeviceName: String = "USB Audio CODEC"
+    private var outputDeviceListenersInstalled = false
+    private var isApplyingOutputDevice = false
+    private var currentOutputDeviceName: String = ""
+    private var currentOutputDeviceId: UInt32 = 0
     private var midiEnabled = true
     private var midiClient = MIDIClientRef()
     private var midiInPort = MIDIPortRef()
@@ -601,9 +605,11 @@ final class AUHostController {
                 }
             }
         }
-        if let name = extractPresetName(from: hosted.avUnit), !name.isEmpty {
-            hosted.currentPresetName = name
-            hosted.baselinePresetName = name
+        if CACurrentMediaTime() > hosted.programmaticSyncUntil || hosted.currentPresetName.isEmpty {
+            if let name = extractPresetName(from: hosted.avUnit), !name.isEmpty {
+                hosted.currentPresetName = name
+                hosted.baselinePresetName = name
+            }
         }
     }
 
@@ -617,10 +623,13 @@ final class AUHostController {
     }
 
     private func inspectHostedSynthPreset(_ hosted: HostedSynth) {
+        guard CACurrentMediaTime() > hosted.programmaticSyncUntil else { return }
         guard let newPreset = extractPresetName(from: hosted.avUnit), !newPreset.isEmpty else { return }
         if newPreset != hosted.currentPresetName {
             hosted.currentPresetName = newPreset
             hosted.presetChangedInUi = true
+            hosted.lastSyncedBank = -1
+            hosted.lastSyncedProgram = -1
             hosted.savedAuParams.removeAll()
             hosted.unsavedParams.removeAll()
             hosted.programmaticSyncUntil = max(hosted.programmaticSyncUntil, CACurrentMediaTime() + 0.7)
@@ -725,76 +734,230 @@ final class AUHostController {
         }
     }
 
-    private func configureOutputDeviceIfNeeded(appName: String) {
-        guard !outputDeviceConfigured else { return }
-        outputDeviceConfigured = true
-        var preferredName = "USB Audio CODEC"
-        if !appName.isEmpty {
-            let prefPath = "/Library/Arturia/\(appName)/tmp/standalone.pref"
-            if let xml = try? String(contentsOfFile: prefPath, encoding: .utf8),
-               let re = try? NSRegularExpression(pattern: "name=\"AudioDeviceOutputName\"\\s+val=\"([^\"]+)\""),
-               let m = re.firstMatch(in: xml, range: NSRange(location: 0, length: (xml as NSString).length)) {
-                preferredName = (xml as NSString).substring(with: m.range(at: 1))
-            }
+    private func audioDeviceName(_ devId: AudioDeviceID) -> String {
+        guard devId != 0 else { return "" }
+        var nameAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioObjectPropertyName,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var cfName: Unmanaged<CFString>?
+        var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(devId, &nameAddr, 0, nil, &nameSize, &cfName) == noErr,
+              let name = cfName?.takeRetainedValue() as String? else {
+            return ""
         }
+        return name
+    }
+
+    private func currentEngineOutputDeviceID() -> AudioDeviceID {
+        guard let outUnit = engine.outputNode.audioUnit else { return 0 }
+        var curDev: AudioDeviceID = 0
+        var sz = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let err = AudioUnitGetProperty(
+            outUnit,
+            kAudioOutputUnitProperty_CurrentDevice,
+            kAudioUnitScope_Global,
+            0,
+            &curDev,
+            &sz
+        )
+        return err == noErr ? curDev : 0
+    }
+
+    private func deviceHasOutputChannels(_ devId: AudioDeviceID) -> Bool {
+        var outAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamConfiguration,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var bufSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(devId, &outAddr, 0, nil, &bufSize) == noErr,
+              bufSize >= UInt32(MemoryLayout<AudioBufferList>.size) else {
+            return false
+        }
+        let rawBuf = UnsafeMutableRawPointer.allocate(byteCount: Int(bufSize), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { rawBuf.deallocate() }
+        guard AudioObjectGetPropertyData(devId, &outAddr, 0, nil, &bufSize, rawBuf) == noErr else {
+            return false
+        }
+        let list = rawBuf.assumingMemoryBound(to: AudioBufferList.self).pointee
+        return list.mNumberBuffers > 0
+    }
+
+    private func findPreferredOutputDeviceID(preferredName: String) -> (id: AudioDeviceID, name: String)? {
         var propAddr = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
         var dataSize: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize) == noErr else { return }
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize) == noErr else {
+            return nil
+        }
         let count = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
         var devices = [AudioDeviceID](repeating: 0, count: count)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize, &devices) == noErr else { return }
-        for devId in devices {
-            var nameAddr = AudioObjectPropertyAddress(
-                mSelector: kAudioObjectPropertyName,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain
-            )
-            var cfName: Unmanaged<CFString>?
-            var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-            if AudioObjectGetPropertyData(devId, &nameAddr, 0, nil, &nameSize, &cfName) == noErr,
-               let name = cfName?.takeRetainedValue() as String?,
-               name.caseInsensitiveCompare(preferredName) == .orderedSame {
-                var outAddr = AudioObjectPropertyAddress(
-                    mSelector: kAudioDevicePropertyStreamConfiguration,
-                    mScope: kAudioDevicePropertyScopeOutput,
-                    mElement: kAudioObjectPropertyElementMain
-                )
-                var bufSize: UInt32 = 0
-                if AudioObjectGetPropertyDataSize(devId, &outAddr, 0, nil, &bufSize) == noErr,
-                   bufSize >= UInt32(MemoryLayout<AudioBufferList>.size) {
-                    let rawBuf = UnsafeMutableRawPointer.allocate(byteCount: Int(bufSize), alignment: MemoryLayout<AudioBufferList>.alignment)
-                    defer { rawBuf.deallocate() }
-                    if AudioObjectGetPropertyData(devId, &outAddr, 0, nil, &bufSize, rawBuf) == noErr {
-                        let list = rawBuf.assumingMemoryBound(to: AudioBufferList.self).pointee
-                        if list.mNumberBuffers > 0, let outUnit = engine.outputNode.audioUnit {
-                            var target = devId
-                            AudioUnitSetProperty(
-                                outUnit,
-                                kAudioOutputUnitProperty_CurrentDevice,
-                                kAudioUnitScope_Global,
-                                0,
-                                &target,
-                                UInt32(MemoryLayout<AudioDeviceID>.size)
-                            )
-                            return
-                        }
-                    }
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize, &devices) == noErr else {
+            return nil
+        }
+        let candidates = preferredName.caseInsensitiveCompare("USB Audio CODEC") == .orderedSame
+            ? [preferredName]
+            : [preferredName, "USB Audio CODEC"]
+        for targetName in candidates where !targetName.isEmpty {
+            for devId in devices {
+                let name = audioDeviceName(devId)
+                if !name.isEmpty,
+                   name.caseInsensitiveCompare(targetName) == .orderedSame,
+                   deviceHasOutputChannels(devId) {
+                    return (devId, name)
                 }
+            }
+        }
+        return nil
+    }
+
+    private func installOutputDeviceListenersIfNeeded() {
+        guard !outputDeviceListenersInstalled, let outUnit = engine.outputNode.audioUnit else { return }
+        outputDeviceListenersInstalled = true
+
+        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+        AudioUnitAddPropertyListener(
+            outUnit,
+            kAudioOutputUnitProperty_CurrentDevice,
+            { inRefCon, inUnit, _, _, _ in
+                let ctrl = Unmanaged<AUHostController>.fromOpaque(inRefCon).takeUnretainedValue()
+                var cur: AudioDeviceID = 0
+                var sz = UInt32(MemoryLayout<AudioDeviceID>.size)
+                AudioUnitGetProperty(inUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &cur, &sz)
+                runOnMainCommonModes {
+                    ctrl.handleEngineOutputDeviceChanged(observedDeviceId: cur)
+                }
+            },
+            selfPtr
+        )
+
+        var defaultOutAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &defaultOutAddr,
+            DispatchQueue.main
+        ) { [weak self] _, _ in
+            runOnMainCommonModes {
+                self?.ensurePreferredOutputDevice()
+                runOnMainCommonModesAfter(0.25) {
+                    self?.ensurePreferredOutputDevice()
+                }
+            }
+        }
+
+        var devicesAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &devicesAddr,
+            DispatchQueue.main
+        ) { [weak self] _, _ in
+            runOnMainCommonModes {
+                self?.ensurePreferredOutputDevice()
+                runOnMainCommonModesAfter(0.25) {
+                    self?.ensurePreferredOutputDevice()
+                }
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: .main
+        ) { [weak self] _ in
+            runOnMainCommonModes {
+                self?.ensurePreferredOutputDevice()
+            }
+        }
+    }
+
+    private func handleEngineOutputDeviceChanged(observedDeviceId: AudioDeviceID) {
+        if let match = findPreferredOutputDeviceID(preferredName: preferredOutputDeviceName),
+           observedDeviceId != match.id {
+            fputs("[au-host] Detected output device drift to '\(audioDeviceName(observedDeviceId))' (AudioDeviceID=\(observedDeviceId)); re-pinning to '\(match.name)'\n", stderr)
+            ensurePreferredOutputDevice()
+            runOnMainCommonModesAfter(0.15) { [weak self] in
+                self?.ensurePreferredOutputDevice()
+            }
+        } else {
+            let cur = currentEngineOutputDeviceID()
+            currentOutputDeviceId = cur
+            currentOutputDeviceName = audioDeviceName(cur)
+        }
+    }
+
+    func ensurePreferredOutputDevice(appName: String = "") {
+        if !appName.isEmpty {
+            let prefPath = "/Library/Arturia/\(appName)/tmp/standalone.pref"
+            if let xml = try? String(contentsOfFile: prefPath, encoding: .utf8),
+               let re = try? NSRegularExpression(pattern: "name=\"AudioDeviceOutputName\"\\s+val=\"([^\"]+)\""),
+               let m = re.firstMatch(in: xml, range: NSRange(location: 0, length: (xml as NSString).length)) {
+                let parsed = (xml as NSString).substring(with: m.range(at: 1))
+                if !parsed.isEmpty {
+                    preferredOutputDeviceName = parsed
+                }
+            }
+        }
+
+        installOutputDeviceListenersIfNeeded()
+
+        if let match = findPreferredOutputDeviceID(preferredName: preferredOutputDeviceName),
+           let outUnit = engine.outputNode.audioUnit {
+            let cur = currentEngineOutputDeviceID()
+            if cur != match.id && !isApplyingOutputDevice {
+                isApplyingOutputDevice = true
+                defer { isApplyingOutputDevice = false }
+                var target = match.id
+                let err = AudioUnitSetProperty(
+                    outUnit,
+                    kAudioOutputUnitProperty_CurrentDevice,
+                    kAudioUnitScope_Global,
+                    0,
+                    &target,
+                    UInt32(MemoryLayout<AudioDeviceID>.size)
+                )
+                if err == noErr {
+                    print("[au-host] Pinned audio output device to '\(match.name)' (AudioDeviceID=\(match.id))")
+                    fflush(stdout)
+                } else {
+                    fputs("[au-host] Failed to pin audio output device to '\(match.name)' (AudioDeviceID=\(match.id)): OSStatus \(err)\n", stderr)
+                }
+            }
+        }
+
+        let activeId = currentEngineOutputDeviceID()
+        currentOutputDeviceId = activeId
+        currentOutputDeviceName = audioDeviceName(activeId)
+
+        if engineStarted && !engine.isRunning {
+            do {
+                try engine.start()
+            } catch {
+                fputs("[au-host] AVAudioEngine restart failed: \(error)\n", stderr)
             }
         }
     }
 
     private func ensureEngineRunning(appName: String = "") {
-        configureOutputDeviceIfNeeded(appName: appName)
+        ensurePreferredOutputDevice(appName: appName)
         engine.mainMixerNode.outputVolume = midiEnabled ? 1.0 : 0.0
         guard !engineStarted else { return }
         do {
             try engine.start()
             engineStarted = true
+            ensurePreferredOutputDevice(appName: appName)
         } catch {
             fputs("[au-host] AVAudioEngine start failed: \(error)\n", stderr)
         }
@@ -854,6 +1017,9 @@ final class AUHostController {
             "captureMode": lastCaptureMode,
             "hasFrame": latestJpegData != nil,
             "editRevision": editRevision,
+            "outputDevice": currentOutputDeviceName,
+            "outputDeviceId": Int(currentOutputDeviceId),
+            "preferredOutputDevice": preferredOutputDeviceName,
             "synths": synthsDict
         ]
     }
@@ -940,7 +1106,8 @@ final class AUHostController {
             hosted.pendingControllerUpdates.removeAll()
             hosted.presetChangedInUi = false
             hosted.lastAppliedLoadSig = ""
-            snapshotBaselines(for: hosted, preserveSavedOverrides: false)
+            hosted.lastSyncedBank = -1
+            hosted.lastSyncedProgram = -1
         }
         editRevision += 1
     }
@@ -1046,6 +1213,9 @@ final class AUHostController {
                 if delay >= 1.4 && hosted.unsavedParams.isEmpty && !hosted.presetChangedInUi {
                     self.snapshotBaselines(for: hosted, preserveSavedOverrides: !auParams.isEmpty)
                 }
+                if (delay == 0.45 || delay == 1.5 || delay == 3.0) && hosted === self.activeSynth {
+                    self.captureCurrentWindow()
+                }
             }
         }
     }
@@ -1077,6 +1247,7 @@ final class AUHostController {
         let addrParams = convertAuParamsToAddresses(req.auParams)
         let sameBasePreset = (req.bank >= 0 && req.program >= 0)
             && (hosted.lastSyncedBank == req.bank && hosted.lastSyncedProgram == req.program)
+            && (req.patchName.isEmpty || hosted.currentPresetName == req.patchName)
 
         var resetParams: [UInt64: Float] = [:]
         if sameBasePreset {
@@ -1100,6 +1271,10 @@ final class AUHostController {
         hosted.lastSyncedBank = req.bank
         hosted.lastSyncedProgram = req.program
         hosted.lastAppliedLoadSig = loadSig
+        if !sameBasePreset && !req.patchName.isEmpty {
+            hosted.currentPresetName = req.patchName
+            hosted.baselinePresetName = req.patchName
+        }
 
         if sameBasePreset {
             hosted.programmaticSyncUntil = max(hosted.programmaticSyncUntil, CACurrentMediaTime() + 0.5)
@@ -1197,6 +1372,7 @@ final class AUHostController {
     }
 
     func syncActiveSynths(devices: [[String: Any]]) {
+        ensurePreferredOutputDevice()
         var activeKeys: Set<String> = []
         var requests: [SynthLoadRequest] = []
         for (idx, dev) in devices.enumerated() {
@@ -1260,6 +1436,7 @@ final class AUHostController {
         auState: [String] = [],
         completion: @escaping ([String: Any]) -> Void
     ) {
+        ensurePreferredOutputDevice(appName: appName)
         dismissOpenPopups()
         let req = SynthLoadRequest(
             uiName: uiName,
@@ -1289,15 +1466,16 @@ final class AUHostController {
             let hasUnsaved = !existing.unsavedParams.isEmpty || existing.presetChangedInUi
             let sameUiPreset = !req.patchName.isEmpty && existing.currentPresetName == req.patchName
             let presetChanged = (req.bank >= 0 && req.program >= 0)
-                && (existing.lastSyncedBank != req.bank || existing.lastSyncedProgram != req.program)
+                && ((existing.lastSyncedBank != req.bank || existing.lastSyncedProgram != req.program) || (!req.patchName.isEmpty && existing.currentPresetName != req.patchName))
                 && !sameUiPreset
             let hasExplicitAuPayload = !req.auState.isEmpty || !req.auParams.isEmpty
             let sigChanged = loadSig != existing.lastAppliedLoadSig
-            if !hasUnsaved && (presetChanged || (sigChanged && (req.bank >= 0 || req.program >= 0 || hasExplicitAuPayload))) {
+            if (presetChanged && !existing.presetChangedInUi) || (!hasUnsaved && sigChanged && (req.bank >= 0 || req.program >= 0 || hasExplicitAuPayload)) {
                 applyRestoredPatchState(to: existing, req: req, loadSig: loadSig)
             } else if sameUiPreset && !hasExplicitAuPayload && existing.savedAuParams.isEmpty {
                 existing.lastSyncedBank = req.bank
                 existing.lastSyncedProgram = req.program
+                existing.lastAppliedLoadSig = loadSig
             }
             syncMIDIConnections()
             if req.makeActive || activeSynth == nil {
@@ -1684,7 +1862,21 @@ final class AUHostController {
         }
     }
 
-    func handleMouse(type: String, normX: Double, normY: Double, deltaY: Double) {
+    private func attachWindowLocation(_ ev: NSEvent, window: NSWindow, location: NSPoint) {
+        if let locIvar = class_getInstanceVariable(NSEvent.self, "_location") {
+            let ptr = Unmanaged.passUnretained(ev).toOpaque().advanced(by: ivar_getOffset(locIvar))
+            ptr.assumingMemoryBound(to: NSPoint.self).pointee = location
+        }
+        if let winNumIvar = class_getInstanceVariable(NSEvent.self, "_windowNumber") {
+            let ptr = Unmanaged.passUnretained(ev).toOpaque().advanced(by: ivar_getOffset(winNumIvar))
+            ptr.assumingMemoryBound(to: Int.self).pointee = window.windowNumber
+        }
+        if let winIvar = class_getInstanceVariable(NSEvent.self, "_window") {
+            object_setIvar(ev, winIvar, window)
+        }
+    }
+
+    func handleMouse(type: String, normX: Double, normY: Double, deltaX: Double = 0.0, deltaY: Double = 0.0) {
         guard let hosted = activeSynth else { return }
         syncHostedWindowAndViewSize(hosted)
         let win = hosted.window
@@ -1831,15 +2023,43 @@ final class AUHostController {
                 refreshFramesAfterInteraction()
             }
         case "wheel":
-            if let cg = CGEvent(
-                scrollWheelEvent2Source: nil,
-                units: .pixel,
-                wheelCount: 1,
-                wheel1: Int32(-deltaY),
-                wheel2: 0,
-                wheel3: 0
+            if let moveEv = NSEvent.mouseEvent(
+                with: .mouseMoved,
+                location: winPt,
+                modifierFlags: [],
+                timestamp: ts,
+                windowNumber: targetWin.windowNumber,
+                context: nil,
+                eventNumber: eventCounter,
+                clickCount: 0,
+                pressure: 0.0
             ) {
+                targetView.mouseMoved(with: moveEv)
+            }
+            eventCounter += 1
+            let scrollDeltaInt: (Double) -> Int32 = { d in
+                let neg = -d
+                if neg == 0.0 { return 0 }
+                let rounded = Int32(neg.rounded())
+                if rounded == 0 { return neg > 0.0 ? 1 : -1 }
+                return rounded
+            }
+            let dy = scrollDeltaInt(deltaY)
+            let dx = scrollDeltaInt(deltaX)
+            if (dy != 0 || dx != 0),
+               let cg = CGEvent(
+                   scrollWheelEvent2Source: nil,
+                   units: .pixel,
+                   wheelCount: 2,
+                   wheel1: dy,
+                   wheel2: dx,
+                   wheel3: 0
+               ) {
+                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: -deltaY)
+                cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: -deltaX)
                 if let ev = NSEvent(cgEvent: cg) {
+                    attachWindowLocation(ev, window: targetWin, location: winPt)
                     targetView.scrollWheel(with: ev)
                 }
             }
@@ -2323,9 +2543,10 @@ final class LocalHTTPServer: @unchecked Sendable {
                 let type = (json["type"] as? String) ?? "move"
                 let x = (json["x"] as? Double) ?? 0.5
                 let y = (json["y"] as? Double) ?? 0.5
+                let deltaX = (json["deltaX"] as? Double) ?? 0.0
                 let deltaY = (json["deltaY"] as? Double) ?? 0.0
                 sendJSON(conn, dict: ["ok": true])
-                controller.handleMouse(type: type, normX: x, normY: y, deltaY: deltaY)
+                controller.handleMouse(type: type, normX: x, normY: y, deltaX: deltaX, deltaY: deltaY)
 
             case ("POST", "/midi"):
                 let json = parseJSONBody(body)
@@ -2336,6 +2557,15 @@ final class LocalHTTPServer: @unchecked Sendable {
             case ("POST", "/popout"):
                 let popped = controller.togglePopout()
                 sendJSON(conn, dict: ["ok": true, "poppedOut": popped])
+
+            case ("POST", "/audio-device"):
+                controller.ensurePreferredOutputDevice()
+                let st = controller.statusDict()
+                sendJSON(conn, dict: [
+                    "ok": true,
+                    "outputDevice": st["outputDevice"] as Any,
+                    "outputDeviceId": st["outputDeviceId"] as Any,
+                ])
 
             default:
                 sendJSON(conn, status: 404, dict: ["ok": false, "error": "Not found"])

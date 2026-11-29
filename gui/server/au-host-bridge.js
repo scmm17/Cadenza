@@ -54,7 +54,14 @@ async function getAuHostHealth() {
   try {
     const res = await httpRequest('GET', '/status', null, 500);
     if (res.status === 200 && res.data) {
-      return typeof res.data.editRevision === 'number' ? 'ok' : 'stale';
+      if (typeof res.data.editRevision === 'number' && typeof res.data.outputDevice === 'string') {
+        const preferred = res.data.preferredOutputDevice || 'USB Audio CODEC';
+        if (res.data.outputDevice && res.data.outputDevice.toLowerCase() !== preferred.toLowerCase()) {
+          httpRequest('POST', '/audio-device', {}, 500).catch(() => {});
+        }
+        return 'ok';
+      }
+      return 'stale';
     }
     return 'down';
   } catch (_) {
