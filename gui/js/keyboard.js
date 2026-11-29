@@ -24,7 +24,7 @@ import {
   saveDiffModal,
 } from './modals.js';
 import { toggleGraphWindow } from './fragment-graph.js';
-import { selectDeviceForSynthUi, synthUiVisible } from './synth-ui.js';
+import { selectDeviceForSynthUi } from './synth-ui.js';
 
 export function initKeyboard() {
   document.addEventListener('keydown', e => {
@@ -133,9 +133,7 @@ export function initKeyboard() {
     if (k >= '1' && k <= '8') {
       const devIdx = parseInt(k, 10);
       send('device', devIdx);
-      if (synthUiVisible()) {
-        selectDeviceForSynthUi(devIdx);
-      }
+      selectDeviceForSynthUi(devIdx);
       return;
     }
 

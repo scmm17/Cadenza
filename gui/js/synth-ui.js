@@ -12,6 +12,7 @@ let nativePoppedOut = false;
 let isDraggingMouse = false;
 let lastMoveSentAt = 0;
 let pendingSelectSynthUi = false;
+let needsAutoFit = false;
 
 function bottomRow() { return document.getElementById('bottomRow'); }
 function synthUiCard() { return document.getElementById('synthUiCard'); }
@@ -102,6 +103,19 @@ function setSynthUiWidth(w, persist) {
   if (persist) localStorage.setItem(SYNTH_UI_WIDTH_KEY, String(Math.round(clamped)));
 }
 
+function fitSynthUiWidthToAspect(aspectW, aspectH) {
+  if (!(aspectW > 0 && aspectH > 0) || !synthUiVisible()) return false;
+  const card = synthUiCard();
+  const body = document.getElementById('synthUiBody');
+  if (!card || !body) return false;
+  const availH = body.clientHeight;
+  if (availH <= 0) return false;
+  const horizChrome = Math.max(0, card.getBoundingClientRect().width - body.clientWidth);
+  const idealWidth = Math.ceil(availH * (aspectW / aspectH) + horizChrome);
+  setSynthUiWidth(idealWidth, false);
+  return true;
+}
+
 async function postAuHost(path, body) {
   const res = await fetch(`${AU_HOST_BASE}${path}`, {
     method: 'POST',
@@ -118,15 +132,30 @@ export function onSynthUiStatus(data) {
   if (data.width > 0 && data.height > 0) {
     activeViewWidth = data.width;
     activeViewHeight = data.height;
+    if (needsAutoFit && synthUiVisible()) {
+      requestAnimationFrame(() => fitSynthUiWidthToAspect(activeViewWidth, activeViewHeight));
+    }
   }
   if (pendingSelectSynthUi && (data.synth || data.ok === false)) {
     pendingSelectSynthUi = false;
     if (data.ok === false) {
+      needsAutoFit = false;
       setStatusMessage(data.error || 'Failed to load AudioUnit', true);
     } else if (data.ok) {
       const img = streamImg();
       if (img) {
-        img.onload = () => showStream();
+        img.onload = () => {
+          showStream();
+          if (needsAutoFit) {
+            const w = img.naturalWidth || activeViewWidth;
+            const h = img.naturalHeight || activeViewHeight;
+            requestAnimationFrame(() => {
+              if (fitSynthUiWidthToAspect(w, h)) {
+                needsAutoFit = false;
+              }
+            });
+          }
+        };
         img.src = `${AU_HOST_BASE}/stream.mjpeg?t=${Date.now()}`;
       }
     }
@@ -142,6 +171,7 @@ export function onSynthUiStatus(data) {
 export function closeSynthUi() {
   selectedDevIdx = null;
   pendingSelectSynthUi = false;
+  needsAutoFit = false;
   setSynthUiVisible(false);
   document.querySelectorAll('#devicesWrap tr.row-selected').forEach((tr) => tr.classList.remove('row-selected'));
 }
@@ -169,9 +199,8 @@ export async function selectDeviceForSynthUi(devIdx, { toggleIfSame = false } = 
   const meta = metaMap && metaMap[dev.uiName];
   if (!meta || !meta.appName) {
     pendingSelectSynthUi = false;
-    setSynthUiVisible(true);
-    updateHeaderForDevice(dev);
-    setStatusMessage(`${dev.uiName} is a hardware synth (no Arturia AU plugin).`);
+    needsAutoFit = false;
+    setSynthUiVisible(false);
     return;
   }
 
@@ -193,6 +222,7 @@ export async function selectDeviceForSynthUi(devIdx, { toggleIfSame = false } = 
   };
 
   pendingSelectSynthUi = true;
+  needsAutoFit = true;
   send('selectSynthUi', selectPayload);
 }
 
@@ -260,6 +290,7 @@ export function initSynthUi() {
     let dragging = false;
     divider.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      needsAutoFit = false;
       dragging = true;
       divider.classList.add('dragging');
       document.body.classList.add('graph-resizing');

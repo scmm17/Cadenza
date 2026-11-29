@@ -16,6 +16,8 @@ import OpenGL.CGLCurrent
 nonisolated(unsafe) var gActiveHostedWindowNumber: Int = 0
 nonisolated(unsafe) var gActiveHitWindowNumber: Int = 0
 nonisolated(unsafe) var gAllowAppActivation: Bool = false
+nonisolated(unsafe) var gVirtualMouseScreenLocation: NSPoint = .zero
+nonisolated(unsafe) var gHasVirtualMouseLocation: Bool = false
 nonisolated(unsafe) var gOrigCGWarpPtr: (@convention(c) (CGPoint) -> CGError)? = nil
 
 func runOnMainCommonModes(_ block: @escaping @MainActor () -> Void) {
@@ -71,6 +73,22 @@ extension NSWindow {
         }
         cadenza_order(place, relativeTo: otherWin)
     }
+
+    @objc func cadenza_isKeyWindow() -> Bool {
+        if !gAllowAppActivation && (self.windowNumber == gActiveHitWindowNumber || self.windowNumber == gActiveHostedWindowNumber) {
+            return true
+        }
+        return cadenza_isKeyWindow()
+    }
+}
+
+extension NSEvent {
+    @objc class func cadenza_mouseLocation() -> NSPoint {
+        if !gAllowAppActivation && gHasVirtualMouseLocation {
+            return gVirtualMouseScreenLocation
+        }
+        return cadenza_mouseLocation()
+    }
 }
 
 extension NSApplication {
@@ -102,6 +120,14 @@ func installOffscreenSwizzles() {
     if let origActive = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)),
        let replActive = class_getInstanceMethod(NSApplication.self, #selector(NSApplication.cadenza_isActive)) {
         method_exchangeImplementations(origActive, replActive)
+    }
+    if let origKey = class_getInstanceMethod(NSWindow.self, #selector(getter: NSWindow.isKeyWindow)),
+       let replKey = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.cadenza_isKeyWindow)) {
+        method_exchangeImplementations(origKey, replKey)
+    }
+    if let origLoc = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.mouseLocation)),
+       let replLoc = class_getClassMethod(NSEvent.self, #selector(NSEvent.cadenza_mouseLocation)) {
+        method_exchangeImplementations(origLoc, replLoc)
     }
 }
 
@@ -1851,7 +1877,7 @@ final class AUHostController {
         return findJuceView(root) ?? root
     }
 
-    private var hadPopupsOnDown = false
+    private var popupCountOnDown = 0
 
     private func openPopupWindows() -> [NSWindow] {
         return NSApp.windows.filter {
@@ -1909,6 +1935,8 @@ final class AUHostController {
             gAllowAppActivation = false
             gActiveHostedWindowNumber = win.windowNumber
             gActiveHitWindowNumber = targetWin.windowNumber
+            gVirtualMouseScreenLocation = screenPt
+            gHasVirtualMouseLocation = true
         }
 
         let ts = ProcessInfo.processInfo.systemUptime
@@ -1920,10 +1948,10 @@ final class AUHostController {
 
         switch type {
         case "down":
-            hadPopupsOnDown = !popups.isEmpty
             if !hitPopup && !popups.isEmpty {
                 dismissOpenPopups()
             }
+            popupCountOnDown = openPopupWindows().count
             lastDownPoint = mainWinPt
             if let moveEv = NSEvent.mouseEvent(
                 with: .mouseMoved,
@@ -1936,6 +1964,7 @@ final class AUHostController {
                 clickCount: 0,
                 pressure: 0.0
             ) {
+                attachWindowLocation(moveEv, window: targetWin, location: winPt)
                 targetView.mouseMoved(with: moveEv)
             }
             eventCounter += 1
@@ -1952,6 +1981,7 @@ final class AUHostController {
                 clickCount: 1,
                 pressure: 1.0
             ) {
+                attachWindowLocation(ev, window: targetWin, location: winPt)
                 let asyncSel = NSSelectorFromString("asyncMouseDown:")
                 if targetView.responds(to: asyncSel) {
                     targetView.perform(asyncSel, with: ev)
@@ -1972,13 +2002,14 @@ final class AUHostController {
                 clickCount: 1,
                 pressure: 1.0
             ) {
+                attachWindowLocation(ev, window: targetWin, location: winPt)
                 targetView.mouseDragged(with: ev)
             }
         case "up":
             let downPt = lastDownPoint
             lastDownPoint = nil
             refreshFramesAfterInteraction()
-            if !hitPopup && !popups.isEmpty && !hadPopupsOnDown, let downPt = downPt {
+            if !hitPopup && popups.count > popupCountOnDown, let downPt = downPt {
                 let dx = abs(mainWinPt.x - downPt.x)
                 let dy = abs(mainWinPt.y - downPt.y)
                 if dx < 8.0 && dy < 8.0 {
@@ -1997,6 +2028,7 @@ final class AUHostController {
                 clickCount: 1,
                 pressure: 0.0
             ) {
+                attachWindowLocation(ev, window: targetWin, location: winPt)
                 let asyncSel = NSSelectorFromString("asyncMouseUp:")
                 if targetView.responds(to: asyncSel) {
                     targetView.perform(asyncSel, with: ev)
@@ -2017,6 +2049,7 @@ final class AUHostController {
                 clickCount: 0,
                 pressure: 0.0
             ) {
+                attachWindowLocation(ev, window: targetWin, location: winPt)
                 targetView.mouseMoved(with: ev)
             }
             if hitPopup {
@@ -2034,6 +2067,7 @@ final class AUHostController {
                 clickCount: 0,
                 pressure: 0.0
             ) {
+                attachWindowLocation(moveEv, window: targetWin, location: winPt)
                 targetView.mouseMoved(with: moveEv)
             }
             eventCounter += 1
