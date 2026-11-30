@@ -33,6 +33,7 @@ export const state = {
   pendingPatchSetLoad: null,
   patchSetLoadTimer: null,
   auUiEdits: {},
+  ignoreNotesUntil: 0,
 };
 
 const ui = {
@@ -49,6 +50,7 @@ const ui = {
   renderDiffModal: () => {},
   syncTempoSlider: () => {},
   onSynthUiStatus: () => {},
+  closeSynthUi: () => {},
 };
 
 export function registerUiCallbacks(cbs) {
@@ -105,8 +107,13 @@ export function send(type, value) {
 
 export function syncSongInfo() {
   const s = state.chuckState;
-  if (!s) return;
   const songEl = document.getElementById('songNameDisplay');
+  const fragEl = document.getElementById('fragmentNameDisplay');
+  if (!s) {
+    if (songEl) songEl.textContent = '—';
+    if (fragEl) fragEl.textContent = '—';
+    return;
+  }
   if (songEl) {
     songEl.textContent = s.songName || '—';
     if (state.currentSongName !== s.songName) {
@@ -114,7 +121,6 @@ export function syncSongInfo() {
       state.currentSongName = s.songName;
     }
   }
-  const fragEl = document.getElementById('fragmentNameDisplay');
   if (fragEl) {
     fragEl.textContent = state.isSongReset ? '—' : (s.fragmentName || '—');
   }
@@ -246,7 +252,34 @@ export function beginSongLoad() {
   state.songLoadingSpawned = false;
   state.baselineState = null;
   state.auUiEdits = {};
+  state.ignoreNotesUntil = performance.now() + 500;
+  ui.closeSynthUi();
+  ui.clearNotes();
+  ui.clearDrumCache();
   syncPatchSetButton();
+}
+
+export function clearUiForShutdown() {
+  clearTimeout(state.patchSetLoadTimer);
+  state.chuckState = null;
+  state.chuckGraph = [];
+  state.lastTransition = null;
+  state.baselineState = null;
+  state.auUiEdits = {};
+  state.pendingSongLoad = false;
+  state.songLoadingSpawned = false;
+  state.pendingPatchSetLoad = null;
+  state.initialStateReceived = false;
+  state.isSongReset = true;
+  state.currentSongName = null;
+  state.activePatchSetName = 'Default';
+  state.patchSetsState = { songName: '', patchSets: ['Default'], defaultPatchSet: 'Default' };
+  state.ignoreNotesUntil = performance.now() + 500;
+  ui.closeSynthUi();
+  ui.clearNotes();
+  ui.clearDrumCache();
+  ui.render();
+  ui.updateGraph(true);
 }
 
 export function syncPatchSetButton() {
@@ -276,16 +309,26 @@ export function syncPatchSetButton() {
 
 export function syncModeButtons() {
   const s = state.chuckState;
-  if (!s) return;
   const btnGolden = document.getElementById('btnGolden');
   const btnAllMode = document.getElementById('btnAllMode');
+  const btn = document.getElementById('btnPlayPause');
+  if (!s) {
+    if (btnGolden) btnGolden.classList.remove('active');
+    if (btnAllMode) btnAllMode.classList.remove('active');
+    if (btn) {
+      btn.innerHTML = '▶';
+      btn.setAttribute('data-tooltip', 'Play');
+    }
+    syncSongInfo();
+    syncPatchSetButton();
+    return;
+  }
   if (btnGolden) btnGolden.classList.toggle('active', !!s.golden);
   if (btnAllMode) btnAllMode.classList.toggle('active', !!s.allMode);
   ui.syncTempoSlider(s.bpm);
   syncSongInfo();
   syncPatchSetButton();
 
-  const btn = document.getElementById('btnPlayPause');
   if (btn) {
     if (s.isPaused) {
       btn.innerHTML = '▶';
@@ -332,6 +375,7 @@ export function togglePlayPause() {
 export function doRestart() {
   state.isSongReset = true;
   state.lastTransition = null;
+  state.ignoreNotesUntil = performance.now() + 350;
   if (state.chuckState) {
     state.chuckState.isPaused = 1;
     state.chuckState.nextFragmentName = '';
@@ -396,12 +440,18 @@ export function connect() {
   state.ws.addEventListener('message', ({ data }) => {
     try {
       const msg = JSON.parse(data);
-      if (msg.type === 'songLoading') {
+      if (msg.type === 'shutdown') {
+        clearUiForShutdown();
+      } else if (msg.type === 'songLoading') {
         clearTimeout(state.patchSetLoadTimer);
         state.pendingPatchSetLoad = null;
         state.pendingSongLoad = true;
         state.songLoadingSpawned = true;
         state.baselineState = null;
+        state.ignoreNotesUntil = performance.now() + 500;
+        ui.closeSynthUi();
+        ui.clearNotes();
+        ui.clearDrumCache();
         syncPatchSetButton();
       } else if (msg.type === 'state') {
         const prevSongName = state.chuckState ? (state.chuckState.songName || '') : '';
@@ -459,6 +509,8 @@ export function connect() {
           state.patchSetsState.defaultPatchSet = state.chuckState.defaultPatchSetName;
         }
         if (songChanged) {
+          ui.closeSynthUi();
+          ui.clearNotes();
           send('getPatchSets', { songName: state.chuckState.songName });
         }
         ui.clearDrumCache();
@@ -500,7 +552,9 @@ export function connect() {
           ui.flashTransition(msg.from, msg.to);
         }
       } else if (msg.type === 'noteOn') {
-        ui.onNoteOn(msg.dev, msg.note, msg.vel);
+        if (!state.pendingSongLoad && performance.now() >= state.ignoreNotesUntil) {
+          ui.onNoteOn(msg.dev, msg.note, msg.vel);
+        }
       } else if (msg.type === 'noteOff') {
         ui.onNoteOff(msg.dev, msg.note);
       } else if (msg.type === 'allNotesOff') {

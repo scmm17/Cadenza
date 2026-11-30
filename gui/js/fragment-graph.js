@@ -1,5 +1,6 @@
 import { state, send, esc } from './state.js';
 import { DEVICE_COLORS } from './piano-roll.js';
+import { getSelectedSynthUiDevIdx, selectDeviceForSynthUi } from './synth-ui.js';
 
 const GRAPH_WIDTH_KEY = 'cadenza.graphWidth';
 const HOVER_DELAY_MS = 500;
@@ -442,8 +443,8 @@ export function updateGraph(forceLayout) {
     hideNodeTooltip();
     graphSignature = sig;
     cy.elements().remove();
-    const fs = Math.min(14, Math.max(7, 16 - 0.35 * frags.length));
-    const efs = Math.max(6, fs * 0.78);
+    const fs = Math.min(17, Math.max(10, 19 - 0.32 * frags.length));
+    const efs = Math.max(8.5, Math.round(fs * 0.82 * 10) / 10);
     const pad = Math.round(fs * 0.7);
     const nodeIds = new Set();
     const nodeEls = [];
@@ -582,6 +583,12 @@ export function initFragmentGraph() {
         : null;
       if (!dev || !dev.soloed) {
         send('soloDevice', devIdx);
+      }
+      if (!dev || !dev.active) {
+        send('device', devIdx);
+      }
+      if (getSelectedSynthUiDevIdx() !== devIdx) {
+        selectDeviceForSynthUi(devIdx);
       }
 
       const curLoop = state.chuckState && state.chuckState.loopFragmentName;

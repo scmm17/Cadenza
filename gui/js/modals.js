@@ -9,6 +9,7 @@ import {
   resetYamlBaseline,
   beginPatchSetLoad,
   beginSongLoad,
+  clearUiForShutdown,
 } from './state.js';
 import { render } from './devices-table.js';
 import { updateGraph } from './fragment-graph.js';
@@ -28,6 +29,7 @@ export function closeShutdown() {
 export function confirmShutdown() {
   closeShutdown();
   send('shutdown');
+  clearUiForShutdown();
 }
 
 // ─── Warning / Info Modal ─────────────────────────────────────────────────────

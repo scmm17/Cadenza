@@ -1,0 +1,51 @@
+song:
+  devices:
+    SEM V3-0:
+      deviceName: "IAC Driver SEM V3"
+      midiChannel: 0
+      patchName: "Atom Sawyer"
+      uiName: "SEM V3"
+      muted: 0
+      volume: 38
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 2
+      bank: 4
+    Emulator II V-0:
+      deviceName: "IAC Driver Emulator II V"
+      midiChannel: 0
+      patchName: "Counterpoint"
+      uiName: "Emulator II V"
+      muted: 0
+      volume: 43
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 10
+      bank: 4
+    CZ V-0:
+      deviceName: "IAC Driver CZ V"
+      midiChannel: 0
+      patchName: "Thick Pluck"
+      uiName: "CZ V"
+      muted: 0
+      volume: 51
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 49
+      bank: 0
+    Stage-73 V2-0:
+      deviceName: "IAC Driver Stage-73 V2"
+      midiChannel: 0
+      patchName: "Default Classic A"
+      uiName: "Stage-73 V2"
+      muted: 0
+      volume: 93
+      filterCutoff: 64
+      filterResonance: -1
+      pan: 64
+      program: 12
+      bank: 0
+  bpm: 100.000000

@@ -38,7 +38,7 @@ song:
       patchName: "Celeste On Vinyl"
       uiName: "Augmented Mallets"
       muted: 0
-      volume: 56
+      volume: 44
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -60,18 +60,18 @@ song:
       presetType: "tone"
       toneProgram: 49
       toneBank: 69
-    Emulator II V-0:
-      deviceName: "IAC Driver Emulator II V"
+    Jup-8000 V-0:
+      deviceName: "IAC Driver Jup-8000 V"
       midiChannel: 0
-      patchName: "Breathy Lowtone Keys"
-      uiName: "Emulator II V"
+      patchName: "Pad With Pulse"
+      uiName: "Jup-8000 V"
       muted: 0
-      volume: 75
+      volume: 56
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 0
-      bank: 13
+      program: 22
+      bank: 7
     SH-4d-9:
       deviceName: "SH-4d"
       midiChannel: 9
@@ -92,7 +92,7 @@ song:
       patchName: "Bright Moons"
       uiName: "Augmented Yangtze"
       muted: 0
-      volume: 127
+      volume: 30
       filterCutoff: -1
       filterResonance: -1
       pan: 64

@@ -19,7 +19,6 @@ const SIMPLE_OSC_COMMANDS = {
   device:        { addr: '/cadenza/device',        type: 'int' },
   golden:        { addr: '/cadenza/golden',        constVal: 1 },
   allMode:       { addr: '/cadenza/allMode',       constVal: 1 },
-  shutdown:      { addr: '/cadenza/shutdown',      constVal: 1 },
   play:          { addr: '/cadenza/play',          constVal: 1 },
   pause:         { addr: '/cadenza/pause',         constVal: 1 },
   restart:       { addr: '/cadenza/restart',       constVal: 1 },
@@ -485,6 +484,20 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     }
 
     switch (cmd.type) {
+      case 'shutdown': {
+        console.log('→ ChucK: /cadenza/shutdown 1');
+        chuckClient.send('/cadenza/shutdown', 1);
+        shared.lastState = null;
+        shared.lastGraph = null;
+        shared.graphBuf = [];
+        shared.lastSyncedSynthSig = '';
+        shared.lastBroadcastSong = null;
+        shared.lastLoadedSong = null;
+        shared.lastPatchSetInfo = null;
+        shared.lastAuUiEdits = {};
+        broadcast({ type: 'shutdown' });
+        break;
+      }
       case 'save': {
         console.log('→ ChucK: /cadenza/save 1');
         chuckClient.send('/cadenza/save', 1);

@@ -92,6 +92,7 @@ registerUiCallbacks({
   renderDiffModal,
   syncTempoSlider,
   onSynthUiStatus,
+  closeSynthUi,
 });
 
 registerDeviceModalCallbacks({

@@ -199,7 +199,11 @@ export function clearDeviceNotes() {
 }
 
 export function render() {
-  if (!state.chuckState) return;
+  if (!state.chuckState) {
+    renderDevicesTable();
+    syncModeButtons();
+    return;
+  }
   const activeSelect = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('cell-select');
   if (!state.isDragging && !activeSelect) renderDevicesTable();
   syncModeButtons();
@@ -255,7 +259,11 @@ function makeKnobCell(devIdx, param, val, min, max) {
 export function renderDevicesTable() {
   const s = state.chuckState;
   const wrap = document.getElementById('devicesWrap');
-  if (!wrap || !s || !s.devices || s.devices.length === 0) return;
+  if (!wrap) return;
+  if (!s || !s.devices || s.devices.length === 0) {
+    wrap.innerHTML = '<div class="empty"><div class="empty-icon">🎹</div><div class="empty-text">Waiting for ChucK…</div></div>';
+    return;
+  }
 
   const rows = s.devices.map(dev => {
     normalizeMoogDevicePatchName(dev);
@@ -672,6 +680,17 @@ export function initDevicesEvents() {
         const devIdx = parseInt(actionEl.dataset.dev, 10);
         if (action === 'soloDevice') {
           send('soloDevice', devIdx);
+          if (!isNaN(devIdx)) {
+            const dev = state.chuckState && Array.isArray(state.chuckState.devices)
+              ? state.chuckState.devices.find(d => d.index === devIdx)
+              : null;
+            if (!dev || !dev.active) {
+              send('device', devIdx);
+            }
+            if (getSelectedSynthUiDevIdx() !== devIdx) {
+              selectDeviceForSynthUi(devIdx);
+            }
+          }
           return;
         }
         if (action === 'muteDevice') {
