@@ -88,15 +88,58 @@ function renderTooltipContent(tip, fragName) {
   </div>${bodyHtml}`;
 }
 
-function positionTooltip(tip, node) {
+function getGraphCanvasLayer() {
   const canvas = document.getElementById('graphCanvas');
-  if (!canvas || !node || node.empty()) return;
-  const canvasRect = canvas.getBoundingClientRect();
-  const bb = node.renderedBoundingBox({ includeLabels: true });
-  const nodeLeft = canvasRect.left + bb.x1;
-  const nodeRight = canvasRect.left + bb.x2;
-  const nodeTop = canvasRect.top + bb.y1;
-  const nodeBottom = canvasRect.top + bb.y2;
+  if (!canvas) return null;
+  return canvas.querySelector('canvas[data-id="layer2-node"]') || canvas;
+}
+
+function getNodeRenderedBox(node) {
+  const pos = node.renderedPosition();
+  const hw = node.renderedOuterWidth() / 2;
+  const hh = node.renderedOuterHeight() / 2;
+  return {
+    x1: pos.x - hw,
+    x2: pos.x + hw,
+    y1: pos.y - hh,
+    y2: pos.y + hh,
+    cx: pos.x,
+    cy: pos.y,
+  };
+}
+
+function clientPointToCyRendered(clientX, clientY) {
+  if (!cy || !graphVisible()) return null;
+  const layer = getGraphCanvasLayer();
+  if (!layer) return null;
+  const rect = layer.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const cyW = cy.width();
+  const cyH = cy.height();
+  const sx = cyW > 0 ? cyW / rect.width : 1;
+  const sy = cyH > 0 ? cyH / rect.height : 1;
+  const x = (clientX - rect.left) * sx;
+  const y = (clientY - rect.top) * sy;
+  const maxX = cyW > 0 ? cyW : rect.width;
+  const maxY = cyH > 0 ? cyH : rect.height;
+  if (x < 0 || y < 0 || x > maxX || y > maxY) return null;
+  return { x, y };
+}
+
+function positionTooltip(tip, node) {
+  const layer = getGraphCanvasLayer();
+  if (!layer || !cy || !node || node.empty()) return;
+  const rect = layer.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const cyW = cy.width();
+  const cyH = cy.height();
+  const invSx = cyW > 0 ? rect.width / cyW : 1;
+  const invSy = cyH > 0 ? rect.height / cyH : 1;
+  const bb = getNodeRenderedBox(node);
+  const nodeLeft = rect.left + bb.x1 * invSx;
+  const nodeRight = rect.left + bb.x2 * invSx;
+  const nodeTop = rect.top + bb.y1 * invSy;
+  const nodeBottom = rect.top + bb.y2 * invSy;
   const nodeCenterX = (nodeLeft + nodeRight) / 2;
 
   const tipRect = tip.getBoundingClientRect();
@@ -242,32 +285,25 @@ function fmtProb(p) {
 }
 
 function findNodeAtClientPoint(clientX, clientY) {
-  if (!cy || !graphVisible()) return null;
-  const canvas = document.getElementById('graphCanvas');
-  if (!canvas) return null;
-  const rect = canvas.getBoundingClientRect();
-  const x = clientX - rect.left;
-  const y = clientY - rect.top;
-  if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
+  const pt = clientPointToCyRendered(clientX, clientY);
+  if (!pt) return null;
 
-  const hitPad = 4;
   let best = null;
-  let bestScore = Infinity;
-  cy.nodes().forEach((n) => {
-    const bb = n.renderedBoundingBox({ includeLabels: true });
-    if (x >= bb.x1 - hitPad && x <= bb.x2 + hitPad && y >= bb.y1 - hitPad && y <= bb.y2 + hitPad) {
-      const cx = (bb.x1 + bb.x2) / 2;
-      const cyPos = (bb.y1 + bb.y2) / 2;
-      const distSq = (x - cx) * (x - cx) + (y - cyPos) * (y - cyPos);
-      // Slightly prioritize highlighted nodes if padded boxes overlap
-      const priorityBias = (n.hasClass('current') || n.hasClass('looping') || n.hasClass('queued')) ? -1 : 0;
-      const score = distSq + priorityBias;
-      if (score < bestScore) {
-        bestScore = score;
+  let bestZ = -Infinity;
+  let bestOrder = -1;
+  const nodes = cy.nodes();
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    const box = getNodeRenderedBox(n);
+    if (pt.x >= box.x1 && pt.x <= box.x2 && pt.y >= box.y1 && pt.y <= box.y2) {
+      const z = parseFloat(n.style('z-index')) || 0;
+      if (z > bestZ || (z === bestZ && i > bestOrder)) {
         best = n;
+        bestZ = z;
+        bestOrder = i;
       }
     }
-  });
+  }
   return best;
 }
 
@@ -383,6 +419,9 @@ function initCy() {
       handleHoveredNode(null);
     });
     canvas.addEventListener('pointerdown', (e) => {
+      if (cy && cy.renderer && typeof cy.renderer().invalidateContainerClientCoordsCache === 'function') {
+        cy.renderer().invalidateContainerClientCoordsCache();
+      }
       if (e.button !== 0) return;
       downPos = { x: e.clientX, y: e.clientY };
     });
@@ -641,6 +680,14 @@ export function initFragmentGraph() {
     graphDiv.addEventListener('pointercancel', end);
   }
 
+  const headerEl = document.querySelector('header');
+  if (headerEl) {
+    new ResizeObserver(() => {
+      syncMainRowHeight();
+      if (cy && graphVisible()) cy.resize();
+    }).observe(headerEl);
+  }
+
   const graphBody = document.getElementById('graphBody');
   if (graphBody) {
     new ResizeObserver(() => {
@@ -649,6 +696,16 @@ export function initFragmentGraph() {
       clearTimeout(relayoutTimer);
       relayoutTimer = setTimeout(() => runGraphLayout(false), 120);
     }).observe(graphBody);
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (cy && graphVisible() && cy.nodes().length > 0) {
+        cy.style().update();
+        cy.resize();
+        runGraphLayout(false);
+      }
+    });
   }
 
   document.addEventListener('visibilitychange', () => {

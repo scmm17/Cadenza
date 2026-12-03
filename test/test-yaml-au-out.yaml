@@ -1,0 +1,13 @@
+MiniBrute V-0:
+  deviceName: "IAC Driver MiniBrute V"
+  midiChannel: 0
+  patchName: "Dark Atmos"
+  uiName: "MiniBrute V"
+  program: 4
+  bank: 0
+  auParams:
+    p75_FX1_Dry_Wet: 0.770000
+    p74_FX_Routing: 0.125000
+  auState:
+    - "eJztwTEBAAAAwqD1T20Hb6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    - "AAA4GAB4nO2dXWhcVx3H/3fOvbNzN7tJbdI2TY22aau2tWmbtmnTNE1b07Rt0zRt27Zt27Zt27Zt27Zt27Zt27Zt27Ztm20="
