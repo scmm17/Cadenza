@@ -28,7 +28,7 @@ All song scripts import a single entry point: `@import "../framework/cadenza.ck"
 |---|---|
 | `framework/cadenza.ck` | Umbrella import for the entire framework in topological order |
 | `framework/core/constants.ck` | `CadenzaConstants` (OSC ports, MIDI CCs, LaunchControl mappings) |
-| `framework/core/gui-link.ck` | `GuiLink` (shared `OscSend` to `localhost:9450`) |
+| `framework/core/gui-link.ck` | `GuiLink` (shared `OscOut` to `localhost:9450`) |
 | `framework/core/yaml.ck` | `YamlNode`, `YamlParser` (YAML parser and writer) |
 | `framework/devices/patch.ck` | `Patch` base class and polymorphic preset/state hooks |
 | `framework/devices/presets/` | `Preset`, `PresetCollection`, and `generated/*.ck` (from `presets/catalog.json` via `tools/gen-presets.js`) |
@@ -85,7 +85,7 @@ The base class for all MIDI devices. It owns the `MidiOut` connection, handles n
 - `setPreset()` — override in subclasses to send program change messages.
 - `saveConfig(YamlNode config)` / `loadConfig(YamlNode config)` — override in subclasses for YAML persistence.
 
-**OSC bridge**: All `noteOn` / `noteOff` messages are also sent via `OscSend` to `localhost:9450`. The path `/cadenza/noteOn` carries `devIndex, note, velocity`. This is how the GUI's piano roll is populated.
+**OSC bridge**: All `noteOn` / `noteOff` messages are also sent via `OscOut` to `localhost:9450`. The path `/cadenza/noteOn` carries `devIndex, note, velocity`. This is how the GUI's piano roll is populated.
 
 #### Adding a New Device
 

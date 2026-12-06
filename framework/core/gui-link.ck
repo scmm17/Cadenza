@@ -7,7 +7,7 @@
 
 public class GuiLink
 {
-    static OscSend @ xmit;
+    static OscOut @ xmit;
     static int disabled;
 
     fun static void setEnabled(int on)
@@ -22,8 +22,8 @@ public class GuiLink
     fun static void init()
     {
         if (GuiLink.xmit == null) {
-            new OscSend @=> GuiLink.xmit;
-            GuiLink.xmit.setHost("localhost", CadenzaConstants.OSC_GUI_PORT());
+            new OscOut @=> GuiLink.xmit;
+            GuiLink.xmit.dest("localhost", CadenzaConstants.OSC_GUI_PORT());
         }
     }
 
@@ -31,61 +31,68 @@ public class GuiLink
     {
         if (GuiLink.disabled || devIndex <= 0) return;
         init();
-        GuiLink.xmit.startMsg("/cadenza/noteOn", "i i i");
-        devIndex => GuiLink.xmit.addInt;
-        note => GuiLink.xmit.addInt;
-        velocity => GuiLink.xmit.addInt;
+        GuiLink.xmit.start("/cadenza/noteOn");
+        devIndex => GuiLink.xmit.add;
+        note => GuiLink.xmit.add;
+        velocity => GuiLink.xmit.add;
+        GuiLink.xmit.send();
     }
 
     fun static void sendNoteOff(int devIndex, int note)
     {
         if (GuiLink.disabled || devIndex <= 0) return;
         init();
-        GuiLink.xmit.startMsg("/cadenza/noteOff", "i i");
-        devIndex => GuiLink.xmit.addInt;
-        note => GuiLink.xmit.addInt;
+        GuiLink.xmit.start("/cadenza/noteOff");
+        devIndex => GuiLink.xmit.add;
+        note => GuiLink.xmit.add;
+        GuiLink.xmit.send();
     }
 
     fun static void sendAllNotesOff(int devIndex)
     {
         if (GuiLink.disabled || devIndex <= 0) return;
         init();
-        GuiLink.xmit.startMsg("/cadenza/allNotesOff", "i");
-        devIndex => GuiLink.xmit.addInt;
+        GuiLink.xmit.start("/cadenza/allNotesOff");
+        devIndex => GuiLink.xmit.add;
+        GuiLink.xmit.send();
     }
 
     fun static void sendTransition(string fromName, string toName)
     {
         if (GuiLink.disabled) return;
         init();
-        GuiLink.xmit.startMsg("/cadenza/transition", "s s");
-        fromName => GuiLink.xmit.addString;
-        toName => GuiLink.xmit.addString;
+        GuiLink.xmit.start("/cadenza/transition");
+        fromName => GuiLink.xmit.add;
+        toName => GuiLink.xmit.add;
+        GuiLink.xmit.send();
     }
 
     fun static void sendState(string json)
     {
         if (GuiLink.disabled) return;
         init();
-        GuiLink.xmit.startMsg("/cadenza/state", "s");
-        json => GuiLink.xmit.addString;
+        GuiLink.xmit.start("/cadenza/state");
+        json => GuiLink.xmit.add;
+        GuiLink.xmit.send();
     }
 
     fun static void sendGraphNode(int index, int total, string json)
     {
         if (GuiLink.disabled) return;
         init();
-        GuiLink.xmit.startMsg("/cadenza/graphNode", "i i s");
-        index => GuiLink.xmit.addInt;
-        total => GuiLink.xmit.addInt;
-        json => GuiLink.xmit.addString;
+        GuiLink.xmit.start("/cadenza/graphNode");
+        index => GuiLink.xmit.add;
+        total => GuiLink.xmit.add;
+        json => GuiLink.xmit.add;
+        GuiLink.xmit.send();
     }
 
     fun static void sendActivateSynth(string synthUiName)
     {
         if (GuiLink.disabled || synthUiName == "") return;
         init();
-        GuiLink.xmit.startMsg("/cadenza/activateSynth", "s");
-        synthUiName => GuiLink.xmit.addString;
+        GuiLink.xmit.start("/cadenza/activateSynth");
+        synthUiName => GuiLink.xmit.add;
+        GuiLink.xmit.send();
     }
 }
