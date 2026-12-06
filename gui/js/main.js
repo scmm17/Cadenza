@@ -55,6 +55,10 @@ import {
   closeDiffModal,
   saveDiffModal,
   renderDiffModal,
+  openAudioOutputModal,
+  closeAudioOutputModal,
+  confirmAudioOutputModal,
+  onAudioOutputDevices,
   initModals,
 } from './modals.js';
 import { initKeyboard } from './keyboard.js';
@@ -93,6 +97,7 @@ registerUiCallbacks({
   syncTempoSlider,
   onSynthUiStatus,
   closeSynthUi,
+  onAudioOutputDevices,
 });
 
 registerDeviceModalCallbacks({
@@ -127,6 +132,9 @@ const ACTIONS = {
   toggleSynthUiAudio: () => toggleSynthUiAudio(),
   popoutSynthUi: () => popoutSynthUi(),
   closeSynthUi: () => closeSynthUi(),
+  openAudioOutputModal: () => openAudioOutputModal(),
+  closeAudioOutputModal: () => closeAudioOutputModal(),
+  confirmAudioOutputModal: () => confirmAudioOutputModal(),
 };
 
 document.addEventListener('click', (e) => {

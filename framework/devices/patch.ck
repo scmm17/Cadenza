@@ -25,6 +25,12 @@ public class Patch
     int bank;
     int devIndex;         // 1-based device index (1-16)
     int activeNotes[128];
+    int noteGen[128];
+    int pendingOffNotes[0];
+    dur pendingOffDurs[0];
+    int pendingOffGens[0];
+    Event noteOffScheduleEvent;
+    int noteOffSchedulerRunning;
 
     MidiOut gma;
     string openedDeviceName;
@@ -207,10 +213,45 @@ public class Patch
     {
     }
 
+    fun void startNoteOffScheduler()
+    {
+        if (noteOffSchedulerRunning) return;
+        1 => noteOffSchedulerRunning;
+        spork ~ noteOffDispatcherLoop();
+    }
+
+    fun void stopNoteOffScheduler()
+    {
+        if (!noteOffSchedulerRunning) return;
+        0 => noteOffSchedulerRunning;
+        noteOffScheduleEvent.broadcast();
+    }
+
+    fun void noteOffDispatcherLoop()
+    {
+        while (noteOffSchedulerRunning) {
+            while (noteOffSchedulerRunning && pendingOffNotes.cap() == 0) {
+                noteOffScheduleEvent => now;
+            }
+            if (!noteOffSchedulerRunning) break;
+            pendingOffNotes.cap() => int count;
+            for (0 => int i; i < count; i++) {
+                spork ~ noteOffFun(pendingOffNotes[i], pendingOffDurs[i], pendingOffGens[i]);
+            }
+            pendingOffNotes.clear();
+            pendingOffDurs.clear();
+            pendingOffGens.clear();
+        }
+    }
+
     fun void sendAllNotesOff()
     {
         cancelPendingControllers();
+        pendingOffNotes.clear();
+        pendingOffDurs.clear();
+        pendingOffGens.clear();
         for (0 => int n; n < 128; n++) {
+            noteGen[n]++;
             while (activeNotes[n] > 0) {
                 noteOff(n);
             }
@@ -234,8 +275,14 @@ public class Patch
             return;
         }
         beforeNoteOn();
+        0 => int gen;
         if (note >= 0 && note < 128) {
-            activeNotes[note]++;
+            if (activeNotes[note] > 0) {
+                noteOff(note);
+            }
+            noteGen[note]++;
+            noteGen[note] => gen;
+            1 => activeNotes[note];
         }
         GuiLink.sendNoteOn(devIndex, note, velocity);
         MidiMsg msg;
@@ -244,13 +291,25 @@ public class Patch
         velocity => msg.data3;
         gma.send(msg);
         if (duration > 0::ms) {
-            spork ~ noteOffFun(note, duration - 1::ms);
+            duration - 1::ms => dur offDur;
+            if (offDur < 0::ms) {
+                0::ms => offDur;
+            }
+            if (noteOffSchedulerRunning) {
+                pendingOffNotes << note;
+                pendingOffDurs << offDur;
+                pendingOffGens << gen;
+                noteOffScheduleEvent.broadcast();
+            } else {
+                spork ~ noteOffFun(note, offDur, gen);
+            }
         }
     }
 
     fun void noteOff(int note)
     {
         if (note >= 0 && note < 128) {
+            noteGen[note]++;
             if (activeNotes[note] > 0) {
                 activeNotes[note]--;
             }
@@ -261,6 +320,15 @@ public class Patch
         note => msg.data2;
         0 => msg.data3;
         gma.send(msg);
+    }
+
+    fun void noteOffFun(int note, dur duration, int gen)
+    {
+        duration => now;
+        if (note >= 0 && note < 128 && noteGen[note] != gen) {
+            return;
+        }
+        noteOff(note);
     }
 
     fun noteOffFun(int note, dur duration)

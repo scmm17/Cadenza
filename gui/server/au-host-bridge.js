@@ -107,11 +107,20 @@ function httpRequest(method, urlPath, bodyObj = null, timeoutMs = 1500) {
 
 async function getAuHostHealth() {
   try {
-    const res = await httpRequest('GET', '/status', null, 500);
+    const res = await httpRequest('GET', '/status', null, 1500);
     if (res.status === 200 && res.data) {
-      if (typeof res.data.editRevision === 'number' && typeof res.data.outputDevice === 'string') {
-        const preferred = res.data.preferredOutputDevice || 'USB Audio CODEC';
-        if (res.data.outputDevice && res.data.outputDevice.toLowerCase() !== preferred.toLowerCase()) {
+      if (
+        typeof res.data.editRevision === 'number'
+        && typeof res.data.outputDevice === 'string'
+        && Array.isArray(res.data.outputDevices)
+      ) {
+        const preferred = res.data.preferredOutputDevice || '';
+        const preferredUid = res.data.preferredOutputDeviceUid || '';
+        const preferredAvailable = Boolean(preferred) && res.data.outputDevices.some((d) => (
+          d && ((preferredUid && d.uid === preferredUid)
+            || (d.name && d.name.toLowerCase() === preferred.toLowerCase()))
+        ));
+        if (preferredAvailable && res.data.outputDevice.toLowerCase() !== preferred.toLowerCase()) {
           httpRequest('POST', '/audio-device', {}, 500).catch(() => {});
         }
         return 'ok';
@@ -119,20 +128,24 @@ async function getAuHostHealth() {
       return 'stale';
     }
     return 'down';
-  } catch (_) {
+  } catch (err) {
+    if (err && typeof err.message === 'string' && err.message.includes('timed out')) {
+      return 'busy';
+    }
     return 'down';
   }
 }
 
 async function isAuHostAlive() {
-  return (await getAuHostHealth()) === 'ok';
+  const health = await getAuHostHealth();
+  return health === 'ok' || health === 'busy';
 }
 
 async function ensureAuHostRunning() {
   if (process.platform !== 'darwin') return false;
   const needsBuild = needsAuHostBuild();
   const health = await getAuHostHealth();
-  if (health === 'ok' && !needsBuild) return true;
+  if ((health === 'ok' || health === 'busy') && !needsBuild) return true;
   if (startPromise) return startPromise;
 
   startPromise = (async () => {

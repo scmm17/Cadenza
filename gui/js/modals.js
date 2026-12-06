@@ -614,6 +614,227 @@ export function renderDiffModal() {
   }).join('');
 }
 
+// ─── Audio Output Device Modal ────────────────────────────────────────────────
+function findMatchingAudioDeviceIdx(devices, name, uid) {
+  if (!Array.isArray(devices) || devices.length === 0) return -1;
+  if (uid) {
+    const byUid = devices.findIndex(d => d && d.uid === uid);
+    if (byUid >= 0) return byUid;
+  }
+  if (name) {
+    const lower = name.toLowerCase();
+    const byName = devices.findIndex(d => d && d.name && d.name.toLowerCase() === lower);
+    if (byName >= 0) return byName;
+  }
+  return -1;
+}
+
+export function syncAudioOutputTooltip() {
+  const btn = document.getElementById('btnAudioOutput');
+  if (!btn) return;
+  const ao = state.audioOutputState;
+  const activeName = ao.currentDevice || ao.preferredDevice;
+  btn.setAttribute(
+    'data-tooltip',
+    activeName ? ('Arturia audio output: ' + activeName) : 'Arturia audio output device'
+  );
+}
+
+export function openAudioOutputModal() {
+  state.audioOutputState.loading = true;
+  state.audioOutputState.error = null;
+  send('getAudioOutputDevices');
+  renderAudioOutputList();
+  const dialog = document.getElementById('audioOutputModal');
+  if (dialog && !dialog.open) {
+    dialog.showModal();
+  }
+}
+
+export function closeAudioOutputModal() {
+  const dialog = document.getElementById('audioOutputModal');
+  if (dialog && dialog.open) {
+    dialog.close();
+  }
+}
+
+export function onAudioOutputDevices(data) {
+  const ao = state.audioOutputState;
+  ao.loading = false;
+  if (!data || typeof data !== 'object') {
+    ao.error = 'Failed to load audio output devices.';
+  } else {
+    ao.error = data.ok === false ? (data.error || 'Failed to load audio output devices.') : null;
+    ao.devices = Array.isArray(data.devices) ? data.devices : [];
+    ao.currentDevice = data.currentDevice || '';
+    ao.currentDeviceUid = data.currentDeviceUid || '';
+    ao.preferredDevice = data.preferredDevice || '';
+    ao.preferredDeviceUid = data.preferredDeviceUid || '';
+    ao.hasSavedPreference = Boolean(data.hasSavedPreference);
+  }
+
+  let nextIdx = -1;
+  if (ao.hasSavedPreference) {
+    nextIdx = findMatchingAudioDeviceIdx(ao.devices, ao.preferredDevice, ao.preferredDeviceUid);
+  }
+  if (nextIdx < 0) {
+    nextIdx = ao.devices.findIndex(d => d && d.isCurrent);
+  }
+  if (nextIdx < 0 && ao.devices.length > 0) {
+    nextIdx = 0;
+  }
+  ao.selectedIdx = nextIdx;
+
+  syncAudioOutputTooltip();
+  const dialog = document.getElementById('audioOutputModal');
+  if (dialog && dialog.open) {
+    renderAudioOutputList();
+  }
+}
+
+export function renderAudioOutputList() {
+  const container = document.getElementById('audioOutputListContainer');
+  const noteEl = document.getElementById('audioOutputStatusNote');
+  const confirmBtn = document.getElementById('btnAudioOutputConfirm');
+  const ao = state.audioOutputState;
+  if (!container) return;
+
+  if (noteEl) {
+    const hasConnectedMatch = findMatchingAudioDeviceIdx(
+      ao.devices,
+      ao.preferredDevice,
+      ao.preferredDeviceUid
+    ) >= 0;
+    if (!ao.loading && !ao.error && ao.hasSavedPreference && ao.preferredDevice && !hasConnectedMatch) {
+      noteEl.textContent = 'Saved device "' + ao.preferredDevice + '" is not currently connected. Currently using "' + (ao.currentDevice || 'System Default') + '".';
+      noteEl.hidden = false;
+    } else {
+      noteEl.textContent = '';
+      noteEl.hidden = true;
+    }
+  }
+
+  container.innerHTML = '';
+  container.removeAttribute('aria-activedescendant');
+
+  if (ao.loading) {
+    const div = document.createElement('div');
+    div.className = 'audio-device-empty';
+    div.textContent = 'Loading audio output devices…';
+    container.appendChild(div);
+    if (confirmBtn) confirmBtn.disabled = true;
+    return;
+  }
+
+  if (ao.error) {
+    const div = document.createElement('div');
+    div.className = 'audio-device-empty';
+    div.style.color = '#f87171';
+    div.textContent = ao.error;
+    container.appendChild(div);
+    if (confirmBtn) confirmBtn.disabled = true;
+    return;
+  }
+
+  if (!ao.devices || ao.devices.length === 0) {
+    const div = document.createElement('div');
+    div.className = 'audio-device-empty';
+    div.textContent = 'No audio output devices found.';
+    container.appendChild(div);
+    if (confirmBtn) confirmBtn.disabled = true;
+    return;
+  }
+
+  if (ao.selectedIdx < 0 || ao.selectedIdx >= ao.devices.length) {
+    ao.selectedIdx = 0;
+  }
+
+  ao.devices.forEach((dev, idx) => {
+    const isSelected = idx === ao.selectedIdx;
+    const row = document.createElement('div');
+    row.id = 'audio-output-opt-' + idx;
+    row.className = 'song-item audio-device-item' + (isSelected ? ' selected' : '');
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'audio-device-name';
+    nameSpan.textContent = dev.name || 'Unknown Device';
+
+    const metaSpan = document.createElement('span');
+    metaSpan.className = 'audio-device-meta';
+
+    if (dev.channels != null) {
+      const chSpan = document.createElement('span');
+      chSpan.textContent = dev.channels + ' ch';
+      metaSpan.appendChild(chSpan);
+    }
+
+    if (dev.isDefault) {
+      const defBadge = document.createElement('span');
+      defBadge.className = 'audio-device-default-badge';
+      defBadge.textContent = 'System Default';
+      metaSpan.appendChild(defBadge);
+    }
+
+    if (dev.isCurrent) {
+      const dot = document.createElement('span');
+      dot.className = 'audio-device-active-dot';
+      dot.title = 'Currently active output device';
+      dot.textContent = '●';
+      metaSpan.appendChild(dot);
+    }
+
+    row.appendChild(nameSpan);
+    row.appendChild(metaSpan);
+
+    row.addEventListener('click', () => {
+      ao.selectedIdx = idx;
+      Array.from(container.children).forEach((el, i) => {
+        const sel = i === idx;
+        el.classList.toggle('selected', sel);
+        el.setAttribute('aria-selected', sel ? 'true' : 'false');
+      });
+      container.setAttribute('aria-activedescendant', row.id);
+    });
+    row.addEventListener('dblclick', () => {
+      ao.selectedIdx = idx;
+      confirmAudioOutputModal(dev);
+    });
+
+    container.appendChild(row);
+  });
+
+  if (ao.selectedIdx >= 0) {
+    const selectedEl = container.children[ao.selectedIdx];
+    if (selectedEl) {
+      container.setAttribute('aria-activedescendant', selectedEl.id);
+      selectedEl.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  if (confirmBtn) confirmBtn.disabled = false;
+}
+
+export function moveAudioOutputSelection(delta) {
+  const ao = state.audioOutputState;
+  if (!ao.devices || ao.devices.length === 0) return;
+  const cur = ao.selectedIdx >= 0 ? ao.selectedIdx : 0;
+  ao.selectedIdx = Math.max(0, Math.min(ao.devices.length - 1, cur + delta));
+  renderAudioOutputList();
+}
+
+export function confirmAudioOutputModal(explicitDevice = null) {
+  const ao = state.audioOutputState;
+  const target = explicitDevice || (ao.selectedIdx >= 0 ? ao.devices[ao.selectedIdx] : null);
+  if (!target || !target.name) return;
+  ao.preferredDevice = target.name;
+  ao.preferredDeviceUid = target.uid || '';
+  ao.hasSavedPreference = true;
+  syncAudioOutputTooltip();
+  send('setAudioOutputDevice', { name: target.name, uid: target.uid || '' });
+  closeAudioOutputModal();
+}
+
 export function initModals() {
   const songSearch = document.getElementById('songSearchInput');
   if (songSearch) songSearch.addEventListener('input', renderSongList);
@@ -664,5 +885,26 @@ export function initModals() {
     diffModal.addEventListener('click', (e) => {
       if (e.target === diffModal) closeDiffModal();
     });
+  }
+
+  const audioOutputModal = document.getElementById('audioOutputModal');
+  if (audioOutputModal) {
+    audioOutputModal.addEventListener('close', () => {
+      audioOutputModal.returnValue = '';
+    });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const isOutsideDialog = (e) => {
+        const r = audioOutputModal.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      audioOutputModal.addEventListener('pointerdown', (e) => {
+        pressedOutside = isOutsideDialog(e);
+      });
+      audioOutputModal.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutsideDialog(e)) audioOutputModal.close();
+        pressedOutside = false;
+      });
+    }
   }
 }

@@ -22,6 +22,8 @@ import {
   openSongModal,
   closeDiffModal,
   saveDiffModal,
+  confirmAudioOutputModal,
+  moveAudioOutputSelection,
 } from './modals.js';
 import { toggleGraphWindow } from './fragment-graph.js';
 import { selectDeviceForSynthUi } from './synth-ui.js';
@@ -38,6 +40,33 @@ export function initKeyboard() {
     const isPresetModalOpen = document.getElementById('presetModal').classList.contains('open');
     const isPatchSetModalOpen = document.getElementById('patchSetModal').classList.contains('open');
     const isDeletePatchSetModalOpen = document.getElementById('deletePatchSetModal').classList.contains('open');
+    const audioOutputModal = document.getElementById('audioOutputModal');
+    const isAudioOutputModalOpen = Boolean(audioOutputModal && audioOutputModal.open);
+
+    if (isAudioOutputModalOpen) {
+      if (k === 'Escape') {
+        return; // Let native <dialog> handle Escape dismissal
+      }
+      if (k === 'ArrowDown') {
+        e.preventDefault();
+        moveAudioOutputSelection(1);
+        return;
+      }
+      if (k === 'ArrowUp') {
+        e.preventDefault();
+        moveAudioOutputSelection(-1);
+        return;
+      }
+      if (k === 'Enter') {
+        if (document.activeElement && document.activeElement.id === 'btnAudioOutputCancel') {
+          return;
+        }
+        e.preventDefault();
+        confirmAudioOutputModal();
+        return;
+      }
+      return;
+    }
 
     if (isWarningModalOpen) {
       if (k === 'Enter' || k === 'Escape' || k === ' ') {

@@ -39,8 +39,8 @@
         <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="openSongModal" data-tooltip="Open song (o)">📂</button>
         <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="send" data-cmd="editSong" data-tooltip="Edit current song (e)">✏️</button>
         <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnGolden" data-action="send" data-cmd="golden" data-tooltip="Toggle golden (deterministic) mode (g)">✨</button>
-        <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnAllMode" data-action="send" data-cmd="allMode" data-tooltip="Toggle all-devices mode (a)">🔀</button>
         <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnGraph" data-action="toggleGraphWindow" data-tooltip="Fragment graph (f)">🕸️</button>
+        <button type="button" class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnAudioOutput" data-action="openAudioOutputModal" data-tooltip="Arturia audio output device">🔊</button>
         <button id="btnSave" class="btn-action" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="doSave" data-tooltip="Write config YAML to disk (w)">💾</button>
       </div>
     </div>
@@ -52,7 +52,7 @@
       <div class="ctrl-label">Playback</div>
       <div class="btn-row">
         <button class="btn-action" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnReset" data-action="doRestart" data-tooltip="Reset song (r)">⏮</button>
-        <button class="btn-action" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnPlayPause" data-action="togglePlayPause" data-tooltip="Pause">⏸</button>
+        <button class="btn-action" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnPlayPause" data-action="togglePlayPause" data-tooltip="Play" disabled>▶</button>
       </div>
     </div>
 
@@ -249,6 +249,17 @@
     </div>
   </div>
 </div>
+
+<dialog id="audioOutputModal" class="cadenza-dialog" closedby="any" aria-labelledby="audioOutputModalTitle">
+  <h3 id="audioOutputModalTitle" class="cadenza-dialog-title">🔊 Arturia Audio Output</h3>
+  <p class="cadenza-dialog-desc">Select the audio output device for Arturia synths on this Mac. Saved locally on this machine.</p>
+  <div id="audioOutputStatusNote" class="audio-device-status-note" hidden></div>
+  <div class="song-list" id="audioOutputListContainer" role="listbox" aria-labelledby="audioOutputModalTitle" tabindex="0"></div>
+  <div class="modal-btns">
+    <button type="button" class="btn-cancel" id="btnAudioOutputCancel" data-action="closeAudioOutputModal">Cancel</button>
+    <button type="button" class="btn-action" id="btnAudioOutputConfirm" style="padding: 8px 18px; border-radius: 9px;" data-action="confirmAudioOutputModal" autofocus>Select</button>
+  </div>
+</dialog>
 
 <script src="/vendor/cytoscape.min.js"></script>
 <script type="module" src="/js/main.js"></script>

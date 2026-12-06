@@ -6,6 +6,7 @@ const { spawn, exec, execFile } = require('child_process');
 const { Client, Server: OscServer } = require('node-osc');
 const patchSets = require('./patch-sets');
 const auHost = require('./au-host-bridge');
+const localPrefs = require('./local-prefs');
 
 const ARTURIA_APPS_DIR = '/Applications/Arturia';
 const ARTURIA_LIB_ROOT = '/Library/Arturia';
@@ -59,10 +60,60 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     lastPatchSetInfo: null,
     lastSyncedSynthSig: '',
     lastAuUiEdits: {},
+    lastSynthReadiness: { ready: true, reason: '', pending: [], settling: [] },
   };
 
+  const AUTO_RESYNC_COOLDOWN_MS = 15000;
+  const AUTO_RESTART_COOLDOWN_MS = 5000;
   let lastAuEditRevision = -1;
+  let lastAuHostPid = 0;
+  let lastAutoResyncAt = 0;
+  let lastAutoRestartAt = 0;
+  let auHostWasDown = false;
+  let lastAuLoadedCount = 0;
+  let lastAutoResyncMissingSig = '';
+  let autoResyncAttempts = 0;
   const clearedAuSynths = new Set();
+
+  function normalizeAuSynthKey(name) {
+    return String(name || '')
+      .toLowerCase()
+      .replace(/arturia:/g, '')
+      .replace(/[\s\-_]+/g, '');
+  }
+
+  function getExpectedArturiaKeys(devices) {
+    if (!Array.isArray(devices) || devices.length === 0) return [];
+    const catalog = loadPresetCatalog();
+    const synthMeta = (catalog && catalog.synthMeta) || {};
+    const keys = [];
+    const seen = new Set();
+    for (const dev of devices) {
+      if (!dev || !dev.uiName) continue;
+      const meta = synthMeta[dev.uiName];
+      if (!meta || !meta.appName) continue;
+      const key = normalizeAuSynthKey(meta.appName || dev.uiName);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        keys.push(key);
+      }
+    }
+    return keys;
+  }
+
+  function broadcastSynthReadiness(next) {
+    const normalized = {
+      ready: Boolean(next && next.ready),
+      reason: String((next && next.reason) || ''),
+      pending: Array.isArray(next && next.pending) ? next.pending : [],
+      settling: Array.isArray(next && next.settling) ? next.settling : [],
+    };
+    if (JSON.stringify(normalized) === JSON.stringify(shared.lastSynthReadiness)) {
+      return;
+    }
+    shared.lastSynthReadiness = normalized;
+    broadcast({ type: 'synthReadiness', data: normalized });
+  }
 
   function getActivePatchSetName(stateOverride = null) {
     const st = stateOverride || shared.lastState;
@@ -106,8 +157,79 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
   async function pollAuHostStatus() {
     if (process.platform === 'darwin') {
       try {
-        const res = await auHost.httpRequest('GET', '/status', null, 800);
+        const res = await auHost.httpRequest('GET', '/status', null, 1500);
         const st = res && res.data;
+        if (st && st.ok) {
+          const loadedList = Array.isArray(st.loadedSynths) ? st.loadedSynths : [];
+          const loadedSet = new Set(loadedList);
+          const currentPid = typeof st.pid === 'number' ? st.pid : 0;
+          const pidChanged = currentPid > 0 && lastAuHostPid > 0 && currentPid !== lastAuHostPid;
+          if (currentPid > 0) {
+            lastAuHostPid = currentPid;
+          }
+          const stateDevices = (shared.lastState && Array.isArray(shared.lastState.devices))
+            ? shared.lastState.devices
+            : [];
+          const expectedKeys = getExpectedArturiaKeys(stateDevices);
+          const failedSet = new Set(Array.isArray(st.failedSynths) ? st.failedSynths : []);
+          const missingUnfailed = expectedKeys.filter(k => !loadedSet.has(k) && !failedSet.has(k));
+          const settlingList = Array.isArray(st.settlingSynths)
+            ? st.settlingSynths.filter(k => expectedKeys.includes(k))
+            : [];
+
+          if (expectedKeys.length === 0) {
+            broadcastSynthReadiness({ ready: true, reason: '', pending: [], settling: [] });
+          } else {
+            const isReady = !st.isLoading && missingUnfailed.length === 0 && settlingList.length === 0;
+            let reason = '';
+            if (!isReady) {
+              if (st.isLoading || missingUnfailed.length > 0) {
+                reason = `Loading synths (${expectedKeys.length - missingUnfailed.length}/${expectedKeys.length})…`;
+              } else {
+                reason = 'Settling synths…';
+              }
+            }
+            broadcastSynthReadiness({
+              ready: isReady,
+              reason,
+              pending: missingUnfailed,
+              settling: settlingList,
+            });
+          }
+
+          if (st.isLoading) {
+            auHostWasDown = false;
+            lastAutoRestartAt = 0;
+            lastAuLoadedCount = loadedList.length;
+          } else {
+            const restartedCold = auHostWasDown || pidChanged || (lastAuLoadedCount > 0 && loadedList.length === 0);
+            const missingKeys = expectedKeys.filter(k => !loadedSet.has(k));
+
+            if (missingKeys.length === 0) {
+              auHostWasDown = false;
+              lastAutoRestartAt = 0;
+              autoResyncAttempts = 0;
+              lastAutoResyncMissingSig = '';
+            } else {
+              const missingSig = missingKeys.slice().sort().join(',');
+              if (restartedCold || loadedList.length > lastAuLoadedCount || missingSig !== lastAutoResyncMissingSig) {
+                autoResyncAttempts = 0;
+              }
+              lastAutoResyncMissingSig = missingSig;
+
+              const now = Date.now();
+              const cooldownElapsed = (now - lastAutoResyncAt) >= AUTO_RESYNC_COOLDOWN_MS;
+              if ((restartedCold || cooldownElapsed) && autoResyncAttempts < 2) {
+                auHostWasDown = false;
+                autoResyncAttempts += 1;
+                lastAutoResyncAt = now;
+                console.log(`→ AU Host missing ${missingKeys.length} synth(s) (${missingKeys.join(', ')}); auto re-syncing...`);
+                syncVirtualSynths(stateDevices, shared.lastState);
+              }
+            }
+            lastAuLoadedCount = loadedList.length;
+          }
+        }
         if (st && st.ok && typeof st.editRevision === 'number' && st.editRevision !== lastAuEditRevision) {
           lastAuEditRevision = st.editRevision;
           const synths = st.synths || {};
@@ -157,8 +279,34 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
 
           broadcast({ type: 'auUiEdits', data: synths });
         }
-      } catch (_) {
-        // AU Host not running yet or busy
+      } catch (err) {
+        // Distinguish between slow AU instantiation timeout and unreachable/dead AU Host
+        const code = err && err.code;
+        const isUnreachable = code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'EPIPE';
+        const stateDevices = (shared.lastState && Array.isArray(shared.lastState.devices))
+          ? shared.lastState.devices
+          : [];
+        const expectedKeys = getExpectedArturiaKeys(stateDevices);
+        if (expectedKeys.length > 0) {
+          broadcastSynthReadiness({
+            ready: false,
+            reason: isUnreachable ? 'Starting AU Host…' : 'Loading synths…',
+            pending: expectedKeys,
+            settling: [],
+          });
+        }
+        if (isUnreachable) {
+          auHostWasDown = true;
+          lastAuHostPid = 0;
+          lastAuEditRevision = -1;
+          lastAuLoadedCount = 0;
+          const now = Date.now();
+          if (expectedKeys.length > 0 && (now - lastAutoRestartAt) >= AUTO_RESTART_COOLDOWN_MS) {
+            lastAutoRestartAt = now;
+            console.log(`→ AU Host unreachable with ${expectedKeys.length} active Arturia synth(s); restarting & re-syncing...`);
+            syncVirtualSynths(stateDevices, shared.lastState);
+          }
+        }
       }
     }
     setTimeout(pollAuHostStatus, 400);
@@ -176,19 +324,26 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     try {
       if (!fs.existsSync(prefPath)) return;
       const xml = fs.readFileSync(prefPath, 'utf8');
+      const escapeXmlAttr = (val) => String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
       const setPropValue = (doc, name, val) => {
+        const safeVal = escapeXmlAttr(val);
         const re = new RegExp(`(<VALUE\\s+name="${name}"\\s+val=")[^"]*("\\s*/>)`);
         if (re.test(doc)) {
-          return doc.replace(re, `$1${val}$2`);
+          return doc.replace(re, `$1${safeVal}$2`);
         }
         if (doc.includes('</PROPERTIES>')) {
-          return doc.replace('</PROPERTIES>', `  <VALUE name="${name}" val="${val}"/>\n</PROPERTIES>`);
+          return doc.replace('</PROPERTIES>', `  <VALUE name="${name}" val="${safeVal}"/>\n</PROPERTIES>`);
         }
         return doc;
       };
+      const preferredOut = localPrefs.getPreferredAudioOutput().name || 'USB Audio CODEC';
       let updated = xml.replace(/^[ \t]*<VALUE\s+name="MidiDevice_\d+"\s+[^>]*\/>\r?\n?/gm, '');
       updated = setPropValue(updated, 'AudioDeviceOutputType', 'CoreAudio');
-      updated = setPropValue(updated, 'AudioDeviceOutputName', 'USB Audio CODEC');
+      updated = setPropValue(updated, 'AudioDeviceOutputName', preferredOut);
       if (!/<VALUE\s+name="AudioDeviceOutputSampleRate"\s+/.test(updated)) {
         updated = setPropValue(updated, 'AudioDeviceOutputSampleRate', '44100');
       }
@@ -374,6 +529,14 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
       stopVirtualSynthIfRunning(meta.appName);
     }
 
+    const expectedKeys = getExpectedArturiaKeys(devices);
+    if (expectedKeys.length === 0) {
+      broadcastSynthReadiness({ ready: true, reason: '', pending: [], settling: [] });
+    } else {
+      broadcastSynthReadiness({ ready: false, reason: 'Loading synths…', pending: expectedKeys, settling: [] });
+    }
+
+    lastAutoResyncAt = Date.now();
     auHost.ensureAuHostRunning().then((ok) => {
       if (!ok) return;
       return auHost.httpRequest('POST', '/sync', { devices: activeArturiaList }, 5000);
@@ -396,6 +559,8 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         ].join('|');
         if (synthSig !== shared.lastSyncedSynthSig) {
           shared.lastSyncedSynthSig = synthSig;
+          autoResyncAttempts = 0;
+          lastAutoResyncMissingSig = '';
           syncVirtualSynths(state.devices, state);
         }
         if (state.songName) {
@@ -457,9 +622,68 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     }
   });
 
+  async function fetchAudioOutputDevices({ startHost = true } = {}) {
+    const pref = localPrefs.getPreferredAudioOutput();
+    if (process.platform !== 'darwin') {
+      return {
+        ok: false,
+        error: 'Audio output selection is only supported on macOS.',
+        devices: [],
+        currentDevice: '',
+        preferredDevice: pref.name,
+        preferredDeviceUid: pref.uid,
+        hasSavedPreference: Boolean(pref.name),
+      };
+    }
+    if (startHost) {
+      const ok = await auHost.ensureAuHostRunning().catch(() => false);
+      if (!ok) {
+        return {
+          ok: false,
+          error: 'AU Host unavailable',
+          devices: [],
+          currentDevice: '',
+          preferredDevice: pref.name,
+          preferredDeviceUid: pref.uid,
+          hasSavedPreference: Boolean(pref.name),
+        };
+      }
+    }
+    try {
+      const res = await auHost.httpRequest('GET', '/audio-devices', null, startHost ? 3000 : 600);
+      if (res && res.status === 200 && res.data && res.data.ok) {
+        return res.data;
+      }
+    } catch (_) {
+      // AU Host not running yet or busy
+    }
+    return {
+      ok: !startHost,
+      error: startHost ? 'Failed to query audio output devices' : null,
+      devices: [],
+      currentDevice: '',
+      preferredDevice: pref.name,
+      preferredDeviceUid: pref.uid,
+      hasSavedPreference: Boolean(pref.name),
+    };
+  }
+
+  function sendAudioOutputStatus(ws) {
+    fetchAudioOutputDevices({ startHost: false }).then((data) => {
+      if (!ws || ws.readyState !== 1) return;
+      if ((data.devices && data.devices.length > 0) || data.preferredDevice) {
+        ws.send(JSON.stringify({ type: 'audioOutputDevices', data }));
+      }
+    }).catch(() => {});
+  }
+
   function handleBrowserCommand(cmd, ws) {
     const simple = SIMPLE_OSC_COMMANDS[cmd.type];
     if (simple) {
+      if (cmd.type === 'play' && shared.lastSynthReadiness && !shared.lastSynthReadiness.ready) {
+        console.log('→ Blocked /cadenza/play (synths not ready)');
+        return;
+      }
       let arg = simple.constVal;
       if (simple.type === 'int') arg = parseInt(cmd.value, 10);
       else if (simple.type === 'str') arg = String(cmd.value || '');
@@ -495,6 +719,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         shared.lastLoadedSong = null;
         shared.lastPatchSetInfo = null;
         shared.lastAuUiEdits = {};
+        broadcastSynthReadiness({ ready: true, reason: '', pending: [], settling: [] });
         broadcast({ type: 'shutdown' });
         break;
       }
@@ -562,6 +787,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         const startNewProcess = () => {
           shared.lastState = null;
           shared.lastSyncedSynthSig = '';
+          broadcastSynthReadiness({ ready: false, reason: 'Loading song…', pending: [], settling: [] });
           broadcast({ type: 'songLoading', songName: patchSets.normalizeSongName(cmd.value) });
           const songPath = path.join('music', cmd.value);
           console.log(`Spawning: chuck --dac:6 --in:0 ${songPath}`);
@@ -664,6 +890,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         const songName = patchSets.getActiveSongName(null, shared.lastState, shared.lastLoadedSong);
         if (name && songName) {
           shared.lastSyncedSynthSig = '';
+          broadcastSynthReadiness({ ready: false, reason: 'Loading patch set…', pending: [], settling: [] });
           clearAuEdits('').finally(() => {
             console.log(`→ ChucK: /cadenza/loadPatchSet "${name}"`);
             chuckClient.send('/cadenza/loadPatchSet', String(name));
@@ -781,12 +1008,83 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
           .catch(() => {});
         break;
       }
+      case 'getAudioOutputDevices': {
+        fetchAudioOutputDevices({ startHost: true }).then((data) => {
+          if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: 'audioOutputDevices', data }));
+          }
+        }).catch((err) => {
+          if (ws && ws.readyState === 1) {
+            const pref = localPrefs.getPreferredAudioOutput();
+            ws.send(JSON.stringify({
+              type: 'audioOutputDevices',
+              data: {
+                ok: false,
+                error: err.message,
+                devices: [],
+                currentDevice: '',
+                preferredDevice: pref.name,
+                preferredDeviceUid: pref.uid,
+                hasSavedPreference: Boolean(pref.name),
+              },
+            }));
+          }
+        });
+        break;
+      }
+      case 'setAudioOutputDevice': {
+        const { name, uid } = cmd.value || cmd || {};
+        if (!name || typeof name !== 'string' || !name.trim()) break;
+        const saved = localPrefs.setPreferredAudioOutput({ name, uid: uid || '' });
+        if (process.platform !== 'darwin') {
+          broadcast({
+            type: 'audioOutputDevices',
+            data: {
+              ok: false,
+              error: 'Audio output selection is only supported on macOS.',
+              devices: [],
+              currentDevice: '',
+              preferredDevice: saved.name,
+              preferredDeviceUid: saved.uid,
+              hasSavedPreference: true,
+            },
+          });
+          break;
+        }
+        auHost.ensureAuHostRunning().then((ok) => {
+          if (!ok) {
+            throw new Error('AU Host unavailable');
+          }
+          return auHost.httpRequest('POST', '/audio-device', {
+            deviceName: saved.name,
+            deviceUid: saved.uid,
+          }, 4000);
+        }).then((res) => {
+          if (res && res.data) {
+            broadcast({ type: 'audioOutputDevices', data: res.data });
+          }
+        }).catch((err) => {
+          broadcast({
+            type: 'audioOutputDevices',
+            data: {
+              ok: false,
+              error: err.message,
+              devices: [],
+              currentDevice: '',
+              preferredDevice: saved.name,
+              preferredDeviceUid: saved.uid,
+              hasSavedPreference: true,
+            },
+          });
+        });
+        break;
+      }
       default:
         console.warn('WS: Unknown command type:', cmd.type);
     }
   }
 
-  return { shared, handleBrowserCommand };
+  return { shared, handleBrowserCommand, sendAudioOutputStatus };
 }
 
 module.exports = { createOscBridge };

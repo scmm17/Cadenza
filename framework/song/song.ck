@@ -106,6 +106,7 @@ public class Song extends SongState
             if (devices[i] != null) {
                 (i + 1) => devices[i].devIndex;
                 devices[i].syncPresetCursor();
+                devices[i].startNoteOffScheduler();
             }
         }
     }
@@ -163,8 +164,12 @@ public class Song extends SongState
     {
         if (idx < 0 || idx >= devices.cap() || newPatch == null) return;
         devices[idx] @=> Patch @ oldPatch;
+        if (oldPatch != null && oldPatch != newPatch) {
+            oldPatch.stopNoteOffScheduler();
+        }
         (idx + 1) => newPatch.devIndex;
         newPatch @=> devices[idx];
+        newPatch.startNoteOffScheduler();
 
         if (currentDevice == oldPatch) {
             newPatch @=> currentDevice;
@@ -375,6 +380,7 @@ public class Song extends SongState
         for (Patch device : devices) {
             if (device != null) {
                 device.sendAllNotesOff();
+                device.stopNoteOffScheduler();
             }
         }
 

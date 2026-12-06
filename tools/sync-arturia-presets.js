@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const { getPreferredAudioOutput } = require('../gui/server/local-prefs');
 
 const ROOT = path.resolve(__dirname, '..');
 const CATALOG_PATH = path.join(ROOT, 'presets', 'catalog.json');
@@ -445,13 +446,20 @@ function seedStandalonePreferences(synth) {
   fs.mkdirSync(tmpDir, { recursive: true });
 
   const standalonePath = path.join(tmpDir, 'standalone.pref');
+  const escapeXmlAttr = (val) => String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const preferredAudioOutput = getPreferredAudioOutput().name || 'USB Audio CODEC';
   const setPropValue = (doc, name, val) => {
+    const safeVal = escapeXmlAttr(val);
     const re = new RegExp(`(<VALUE\\s+name="${name}"\\s+val=")[^"]*("\\s*/>)`);
     if (re.test(doc)) {
-      return doc.replace(re, `$1${val}$2`);
+      return doc.replace(re, `$1${safeVal}$2`);
     }
     if (doc.includes('</PROPERTIES>')) {
-      return doc.replace('</PROPERTIES>', `  <VALUE name="${name}" val="${val}"/>\n</PROPERTIES>`);
+      return doc.replace('</PROPERTIES>', `  <VALUE name="${name}" val="${safeVal}"/>\n</PROPERTIES>`);
     }
     return doc;
   };
@@ -462,10 +470,10 @@ function seedStandalonePreferences(synth) {
       '<PROPERTIES>',
       '  <VALUE name="Tempo" val="120"/>',
       '  <VALUE name="AudioDeviceOutputType" val="CoreAudio"/>',
-      '  <VALUE name="AudioDeviceOutputName" val="USB Audio CODEC"/>',
+      `  <VALUE name="AudioDeviceOutputName" val="${escapeXmlAttr(preferredAudioOutput)}"/>`,
       '  <VALUE name="AudioDeviceOutputSampleRate" val="44100"/>',
       '  <VALUE name="AudioDeviceOutputBufferSize" val="512"/>',
-      `  <VALUE name="MidiDevice_1" val="${synth.deviceName}"/>`,
+      `  <VALUE name="MidiDevice_1" val="${escapeXmlAttr(synth.deviceName)}"/>`,
       '</PROPERTIES>',
       '',
     ].join('\n');
@@ -474,7 +482,7 @@ function seedStandalonePreferences(synth) {
     let xml = fs.readFileSync(standalonePath, 'utf8');
     let updated = xml.replace(/^[ \t]*<VALUE\s+name="MidiDevice_\d+"\s+[^>]*\/>\r?\n?/gm, '');
     updated = setPropValue(updated, 'AudioDeviceOutputType', 'CoreAudio');
-    updated = setPropValue(updated, 'AudioDeviceOutputName', 'USB Audio CODEC');
+    updated = setPropValue(updated, 'AudioDeviceOutputName', preferredAudioOutput);
     if (!/<VALUE\s+name="AudioDeviceOutputSampleRate"\s+/.test(updated)) {
       updated = setPropValue(updated, 'AudioDeviceOutputSampleRate', '44100');
     }

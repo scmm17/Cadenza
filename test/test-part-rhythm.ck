@@ -9,6 +9,33 @@ public class DummyPart extends Part {
     }
 }
 
+class NoteOffTestPatch extends Patch {
+    int noteOffCounts[128];
+
+    fun NoteOffTestPatch() {
+        GuiLink.setEnabled(false);
+        Patch();
+        "" => deviceName;
+    }
+
+    fun void noteOff(int note) {
+        if (note >= 0 && note < 128) {
+            noteGen[note]++;
+            if (activeNotes[note] > 0) {
+                activeNotes[note]--;
+            }
+            noteOffCounts[note]++;
+        }
+    }
+
+    fun void playChordAndExit() {
+        noteOn(60, 100, 100::ms);
+        noteOn(64, 100, 100::ms);
+        noteOn(67, 100, 100::ms);
+        20::ms => now;
+    }
+}
+
 public class PartRhythmTests {
     fun static void run() {
         <<< "--- Part Rhythm & Probability Tests ---" >>>;
@@ -146,5 +173,58 @@ public class PartRhythmTests {
         testPatch.sendAllNotesOff();
         Assert.equalInt("testPatch_activeNotesCleared 60", testPatch.activeNotes[60], 0);
         Assert.equalInt("testPatch_activeNotesCleared 64", testPatch.activeNotes[64], 0);
+
+        // testPatch_noteOffSurvivesPartShredExit
+        NoteOffTestPatch schedPatch;
+        schedPatch.startNoteOffScheduler();
+        spork ~ schedPatch.playChordAndExit() @=> Shred @ partShred;
+        30::ms => now;
+        partShred.exit();
+        120::ms => now;
+        Assert.equalInt("testNoteOffSurvivesExit active 60", schedPatch.activeNotes[60], 0);
+        Assert.equalInt("testNoteOffSurvivesExit active 64", schedPatch.activeNotes[64], 0);
+        Assert.equalInt("testNoteOffSurvivesExit active 67", schedPatch.activeNotes[67], 0);
+        Assert.equalInt("testNoteOffSurvivesExit count 60", schedPatch.noteOffCounts[60], 1);
+        Assert.equalInt("testNoteOffSurvivesExit count 64", schedPatch.noteOffCounts[64], 1);
+        Assert.equalInt("testNoteOffSurvivesExit count 67", schedPatch.noteOffCounts[67], 1);
+
+        // testPatch_overlappingSamePitchRetriggerAndStaleTimerSuppression
+        NoteOffTestPatch overlapPatch;
+        overlapPatch.startNoteOffScheduler();
+        overlapPatch.noteOn(60, 100, 200::ms);
+        50::ms => now;
+        overlapPatch.noteOn(60, 90, 80::ms);
+        Assert.equalInt("testOverlap retrigger immediate off count", overlapPatch.noteOffCounts[60], 1);
+        Assert.equalInt("testOverlap retrigger active", overlapPatch.activeNotes[60], 1);
+        90::ms => now; // t = 140ms: second note off (at 50+79=129ms) should have fired
+        Assert.equalInt("testOverlap second off count", overlapPatch.noteOffCounts[60], 2);
+        Assert.equalInt("testOverlap second off active", overlapPatch.activeNotes[60], 0);
+        overlapPatch.noteOn(60, 100, 200::ms);
+        80::ms => now; // t = 220ms: past t=199ms stale deadline of first note
+        Assert.equalInt("testOverlap stale timer suppressed active", overlapPatch.activeNotes[60], 1);
+        Assert.equalInt("testOverlap stale timer suppressed count", overlapPatch.noteOffCounts[60], 2);
+        overlapPatch.sendAllNotesOff();
+        overlapPatch.stopNoteOffScheduler();
+
+        // testPatch_sendAllNotesOffCancelsInFlightTimers
+        NoteOffTestPatch cancelPatch;
+        cancelPatch.startNoteOffScheduler();
+        cancelPatch.noteOn(62, 100, 100::ms);
+        30::ms => now;
+        cancelPatch.sendAllNotesOff();
+        20::ms => now;
+        cancelPatch.noteOn(62, 100, 200::ms);
+        70::ms => now; // t = 120ms: past first note's 100ms deadline
+        Assert.equalInt("testAllNotesOff cancels inflight timer active", cancelPatch.activeNotes[62], 1);
+        cancelPatch.sendAllNotesOff();
+        cancelPatch.stopNoteOffScheduler();
+
+        // testPatch_subMillisecondDurationClamp
+        schedPatch.noteOn(65, 100, 0.5::ms);
+        5::ms => now;
+        Assert.equalInt("testSubMsClamp active 65", schedPatch.activeNotes[65], 0);
+        Assert.equalInt("testSubMsClamp count 65", schedPatch.noteOffCounts[65], 1);
+
+        schedPatch.stopNoteOffScheduler();
     }
 }

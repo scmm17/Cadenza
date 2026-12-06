@@ -200,6 +200,111 @@ func normalizeSynthKey(_ s: String) -> String {
         .replacingOccurrences(of: "_", with: "")
 }
 
+func midiDataByteCount(forStatus status: UInt8) -> Int {
+    if status < 0xF0 {
+        let msgType = status & 0xF0
+        return (msgType == 0xC0 || msgType == 0xD0) ? 1 : 2
+    }
+    switch status {
+    case 0xF1, 0xF3:
+        return 1
+    case 0xF2:
+        return 2
+    default:
+        return 0
+    }
+}
+
+func parseMIDIMessages(_ bytes: [UInt8]) -> [[UInt8]] {
+    var result: [[UInt8]] = []
+    var runningStatus: UInt8 = 0
+    var inSysEx = false
+    var sysExBuf: [UInt8] = []
+    var pendingStatus: UInt8 = 0
+    var pendingData: [UInt8] = []
+    var expectedDataLen = 0
+
+    for b in bytes {
+        if b >= 0xF8 {
+            result.append([b])
+            continue
+        }
+        if b == 0xF0 {
+            runningStatus = 0
+            pendingStatus = 0
+            pendingData.removeAll(keepingCapacity: true)
+            expectedDataLen = 0
+            inSysEx = true
+            sysExBuf = [0xF0]
+            continue
+        }
+        if b == 0xF7 {
+            runningStatus = 0
+            if inSysEx {
+                sysExBuf.append(0xF7)
+                result.append(sysExBuf)
+                inSysEx = false
+                sysExBuf.removeAll(keepingCapacity: true)
+            }
+            continue
+        }
+        if b >= 0x80 {
+            if inSysEx {
+                inSysEx = false
+                sysExBuf.removeAll(keepingCapacity: true)
+            }
+            pendingStatus = 0
+            pendingData.removeAll(keepingCapacity: true)
+            expectedDataLen = 0
+
+            if b < 0xF0 {
+                runningStatus = b
+                pendingStatus = b
+                expectedDataLen = midiDataByteCount(forStatus: b)
+            } else {
+                runningStatus = 0
+                if b == 0xF6 {
+                    result.append([0xF6])
+                } else {
+                    let len = midiDataByteCount(forStatus: b)
+                    if len > 0 {
+                        pendingStatus = b
+                        expectedDataLen = len
+                    }
+                }
+            }
+            continue
+        }
+
+        // Data byte (< 0x80)
+        if inSysEx {
+            sysExBuf.append(b)
+            continue
+        }
+        if pendingStatus == 0 {
+            if runningStatus != 0 {
+                pendingStatus = runningStatus
+                expectedDataLen = midiDataByteCount(forStatus: runningStatus)
+            } else {
+                continue
+            }
+        }
+        pendingData.append(b)
+        if pendingData.count == expectedDataLen {
+            var msg: [UInt8] = [pendingStatus]
+            msg.append(contentsOf: pendingData)
+            result.append(msg)
+            pendingStatus = 0
+            pendingData.removeAll(keepingCapacity: true)
+        }
+    }
+
+    if inSysEx && !sysExBuf.isEmpty {
+        result.append(sysExBuf)
+    }
+    return result
+}
+
 // MARK: - Hosted Synth Model
 
 struct MidiCCMapping {
@@ -241,6 +346,7 @@ final class HostedSynth {
     var viewHeight: Int
     var isPoppedOut: Bool = false
     var midiDest: MIDIEndpointRef = 0
+    var activeNotes: Set<UInt16> = []
     var paramToCC: [UInt64: MidiCCMapping] = [:]
     var paramObserverToken: AUParameterObserverToken?
     var suppressOutgoingUntil: TimeInterval = 0
@@ -261,6 +367,8 @@ final class HostedSynth {
     var programmaticSyncUntil: TimeInterval = 0
     var pendingControllerUpdates: [String: Int] = [:]
     var lastAppliedLoadSig: String = ""
+    var pendingInitialLoadSig: String = ""
+    var readyAt: TimeInterval = 0
     var inspectDebounceGen: Int = 0
     var overrideReapplyGen: Int = 0
 
@@ -297,6 +405,8 @@ final class AUHostController {
     private let engine = AVAudioEngine()
     private var engineStarted = false
     private var preferredOutputDeviceName: String = "USB Audio CODEC"
+    private var preferredOutputDeviceUid: String = ""
+    private var hasSavedOutputDevicePreference: Bool = false
     private var outputDeviceListenersInstalled = false
     private var isApplyingOutputDevice = false
     private var currentOutputDeviceName: String = ""
@@ -306,11 +416,15 @@ final class AUHostController {
     private var midiInPort = MIDIPortRef()
     private var midiOutPort = MIDIPortRef()
     private var connectedSources: [String: MIDIEndpointRef] = [:]
+    private var retainedKeyRefs: [String: NSString] = [:]
     private var totalOutgoingCCSent = 0
 
     private var hostedByKey: [String: HostedSynth] = [:]
+    private var standbyByKey: [String: HostedSynth] = [:]
     private(set) var activeSynth: HostedSynth?
     private var isLoadingSynth = false
+    private var loadingKey: String?
+    private var failedLoadKeys: Set<String> = []
     private var loadQueue: [SynthLoadRequest] = []
     private var pendingCompletions: [String: [([String: Any]) -> Void]] = [:]
 
@@ -325,7 +439,52 @@ final class AUHostController {
     private var editRevision = 0
 
     init() {
+        loadSavedOutputDevicePreference()
         setupMIDI()
+        ensurePreferredOutputDevice()
+    }
+
+    private func localPrefsFileURL() -> URL {
+        if let envPath = ProcessInfo.processInfo.environment["CADENZA_LOCAL_PREFS_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !envPath.isEmpty {
+            return URL(fileURLWithPath: envPath)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Cadenza/preferences.json")
+    }
+
+    private func loadSavedOutputDevicePreference() {
+        let url = localPrefsFileURL()
+        guard let data = try? Data(contentsOf: url),
+              let dict = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+            return
+        }
+        if let savedName = dict["arturiaOutputDevice"] as? String {
+            let trimmed = savedName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                preferredOutputDeviceName = trimmed
+                preferredOutputDeviceUid = (dict["arturiaOutputDeviceUid"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                hasSavedOutputDevicePreference = true
+            }
+        }
+    }
+
+    private func saveOutputDevicePreference(name: String, uid: String) {
+        let url = localPrefsFileURL()
+        var dict: [String: Any] = [:]
+        if let data = try? Data(contentsOf: url),
+           let existing = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] {
+            dict = existing
+        }
+        dict["arturiaOutputDevice"] = name
+        dict["arturiaOutputDeviceUid"] = uid
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let outData = try JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys])
+            try outData.write(to: url, options: .atomic)
+        } catch {
+            fputs("[au-host] Failed to write local preferences to \(url.path): \(error)\n", stderr)
+        }
     }
 
     private func setupMIDI() {
@@ -337,18 +496,24 @@ final class AUHostController {
         let portStatus = MIDIInputPortCreateWithBlock(midiClient, "CadenzaAUInput" as CFString, &midiInPort) { [weak self] pktListPtr, srcConnRefCon in
             guard let self = self else { return }
             let synthKey: String? = srcConnRefCon.map { Unmanaged<NSString>.fromOpaque($0).takeUnretainedValue() as String }
-            let packets = pktListPtr.pointee
-            var packet = packets.packet
+            let numPackets = Int(pktListPtr.pointee.numPackets)
             var events: [(String?, [UInt8])] = []
-            for _ in 0..<packets.numPackets {
-                let len = Int(packet.length)
-                if len > 0 {
-                    let bytes = withUnsafeBytes(of: packet.data) { raw -> [UInt8] in
-                        Array(raw.prefix(min(len, raw.count)))
+            if numPackets > 0 {
+                var pktPtr = UnsafeRawPointer(pktListPtr)
+                    .advanced(by: MemoryLayout<MIDIPacketList>.offset(of: \.packet)!)
+                    .assumingMemoryBound(to: MIDIPacket.self)
+                let dataOffset = MemoryLayout<MIDIPacket>.offset(of: \.data)!
+                for _ in 0..<numPackets {
+                    let len = Int(pktPtr.pointee.length)
+                    if len > 0 {
+                        let dataPtr = UnsafeRawPointer(pktPtr)
+                            .advanced(by: dataOffset)
+                            .assumingMemoryBound(to: UInt8.self)
+                        let bytes = Array(UnsafeBufferPointer(start: dataPtr, count: len))
+                        events.append((synthKey, bytes))
                     }
-                    events.append((synthKey, bytes))
+                    pktPtr = UnsafePointer(MIDIPacketNext(pktPtr))
                 }
-                packet = MIDIPacketNext(&packet).pointee
             }
             if !events.isEmpty {
                 DispatchQueue.main.async {
@@ -393,51 +558,126 @@ final class AUHostController {
         return false
     }
 
+    private func retainedKeyPointer(for key: String) -> UnsafeMutableRawPointer {
+        let nsKey: NSString
+        if let existing = retainedKeyRefs[key] {
+            nsKey = existing
+        } else {
+            nsKey = key as NSString
+            retainedKeyRefs[key] = nsKey
+        }
+        return Unmanaged.passUnretained(nsKey).toOpaque()
+    }
+
+    private func releaseAllActiveNotes(for hosted: HostedSynth, channel: UInt8? = nil) {
+        guard !hosted.activeNotes.isEmpty else { return }
+        guard let scheduleMIDI = hosted.avUnit.auAudioUnit.scheduleMIDIEventBlock else {
+            if let ch = channel {
+                hosted.activeNotes = hosted.activeNotes.filter { UInt8(($0 >> 8) & 0x0F) != ch }
+            } else {
+                hosted.activeNotes.removeAll()
+            }
+            return
+        }
+        let notesToRelease: [UInt16]
+        if let ch = channel {
+            notesToRelease = hosted.activeNotes.filter { UInt8(($0 >> 8) & 0x0F) == ch }
+        } else {
+            notesToRelease = Array(hosted.activeNotes)
+        }
+        for noteKey in notesToRelease {
+            let noteCh = UInt8((noteKey >> 8) & 0x0F)
+            let noteNum = UInt8(noteKey & 0x7F)
+            let offMsg: [UInt8] = [0x80 | noteCh, noteNum, 0]
+            offMsg.withUnsafeBufferPointer { buf in
+                if let base = buf.baseAddress {
+                    scheduleMIDI(AUEventSampleTimeImmediate, 0, offMsg.count, base)
+                }
+            }
+            hosted.activeNotes.remove(noteKey)
+        }
+    }
+
     private func dispatchMIDIEvents(_ events: [(String?, [UInt8])]) {
         let now = CACurrentMediaTime()
-        for (key, bytes) in events {
+        for (key, packetBytes) in events {
             guard let key = key, let hosted = hostedByKey[key] else { continue }
             guard let scheduleMIDI = hosted.avUnit.auAudioUnit.scheduleMIDIEventBlock else { continue }
-            if bytes.count >= 3 && (bytes[0] & 0xF0) == 0xB0 {
-                let ch = bytes[0] & 0x0F
-                let cc = bytes[1]
-                let val = bytes[2]
-                // Drop Bank Select (CC 0 / CC 32) from IAC; preset changes are handled via /sync and /select.
-                if cc == 0 || cc == 32 {
+            for msg in parseMIDIMessages(packetBytes) {
+                guard !msg.isEmpty else { continue }
+                let status = msg[0]
+                let msgType = status & 0xF0
+                let ch = status & 0x0F
+                if msgType == 0xB0 && msg.count >= 3 {
+                    let cc = msg[1]
+                    let val = msg[2]
+                    // Drop Bank Select (CC 0 / CC 32) from IAC; preset changes are handled via /sync and /select.
+                    if cc == 0 || cc == 32 {
+                        continue
+                    }
+                    if cc == 120 || cc == 123 {
+                        releaseAllActiveNotes(for: hosted, channel: ch)
+                    } else {
+                        let cacheKey = "\(ch):\(cc)"
+                        if let recent = hosted.recentOutgoingCC[cacheKey], recent.val == val, (now - recent.time) < 0.15 {
+                            continue
+                        }
+                        hosted.suppressOutgoingUntil = now + 0.08
+                    }
+                } else if msgType == 0xC0 && msg.count >= 2 {
+                    // Drop Program Change from IAC so it never races with post-preset auParams overrides.
                     continue
+                } else if msgType == 0x90 && msg.count >= 3 {
+                    let noteKey = (UInt16(ch) << 8) | UInt16(msg[1] & 0x7F)
+                    if msg[2] > 0 {
+                        hosted.activeNotes.insert(noteKey)
+                    } else {
+                        hosted.activeNotes.remove(noteKey)
+                    }
+                } else if msgType == 0x80 && msg.count >= 3 {
+                    let noteKey = (UInt16(ch) << 8) | UInt16(msg[1] & 0x7F)
+                    hosted.activeNotes.remove(noteKey)
                 }
-                let cacheKey = "\(ch):\(cc)"
-                if let recent = hosted.recentOutgoingCC[cacheKey], recent.val == val, (now - recent.time) < 0.15 {
-                    continue
-                }
-                hosted.suppressOutgoingUntil = now + 0.08
-            } else if bytes.count >= 2 && (bytes[0] & 0xF0) == 0xC0 {
-                // Drop Program Change from IAC so it never races with post-preset auParams overrides.
-                continue
-            }
-            bytes.withUnsafeBufferPointer { buf in
-                if let base = buf.baseAddress {
-                    scheduleMIDI(AUEventSampleTimeImmediate, 0, bytes.count, base)
+                msg.withUnsafeBufferPointer { buf in
+                    if let base = buf.baseAddress {
+                        scheduleMIDI(AUEventSampleTimeImmediate, 0, msg.count, base)
+                    }
                 }
             }
         }
     }
 
     private func syncMIDIConnections() {
-        for (_, src) in connectedSources {
-            MIDIPortDisconnectSource(midiInPort, src)
-        }
-        connectedSources.removeAll()
-
         let srcCount = MIDIGetNumberOfSources()
+        var allSources: [MIDIEndpointRef] = []
+        allSources.reserveCapacity(srcCount)
         for i in 0..<srcCount {
-            let src = MIDIGetSource(i)
-            for (key, hosted) in hostedByKey {
-                if connectedSources[key] == nil && matchesIACBus(src, hosted: hosted) {
-                    let ref = Unmanaged.passUnretained(hosted.key as NSString).toOpaque()
-                    if MIDIPortConnectSource(midiInPort, src, ref) == noErr {
-                        connectedSources[key] = src
-                    }
+            allSources.append(MIDIGetSource(i))
+        }
+
+        var desiredSources: [String: MIDIEndpointRef] = [:]
+        for (key, hosted) in hostedByKey {
+            if let current = connectedSources[key],
+               allSources.contains(current),
+               matchesIACBus(current, hosted: hosted) {
+                desiredSources[key] = current
+            } else if let match = allSources.first(where: { matchesIACBus($0, hosted: hosted) }) {
+                desiredSources[key] = match
+            }
+        }
+
+        for (key, oldSrc) in connectedSources {
+            if desiredSources[key] != oldSrc {
+                MIDIPortDisconnectSource(midiInPort, oldSrc)
+                connectedSources.removeValue(forKey: key)
+            }
+        }
+
+        for (key, newSrc) in desiredSources {
+            if connectedSources[key] != newSrc {
+                let ref = retainedKeyPointer(for: key)
+                if MIDIPortConnectSource(midiInPort, newSrc, ref) == noErr {
+                    connectedSources[key] = newSrc
                 }
             }
         }
@@ -692,6 +932,7 @@ final class AUHostController {
         hosted.paramObserverToken = tree.token(byAddingParameterObserver: { [weak self, weak hosted] address, value in
             DispatchQueue.main.async {
                 guard let self = self, let hosted = hosted else { return }
+                guard self.hostedByKey[hosted.key] === hosted else { return }
                 // Ignore transient MIDI performance parameters (Pitch Bend, AfterTouch, Hold, All Notes/Sounds Off)
                 if address >= 64 && address <= 69 { return }
 
@@ -760,6 +1001,14 @@ final class AUHostController {
         }
     }
 
+    private struct AudioOutputDeviceInfo {
+        let id: AudioDeviceID
+        let uid: String
+        let name: String
+        let channels: Int
+        let isDefault: Bool
+    }
+
     private func audioDeviceName(_ devId: AudioDeviceID) -> String {
         guard devId != 0 else { return "" }
         var nameAddr = AudioObjectPropertyAddress(
@@ -774,6 +1023,36 @@ final class AUHostController {
             return ""
         }
         return name
+    }
+
+    private func audioDeviceUID(_ devId: AudioDeviceID) -> String {
+        guard devId != 0 else { return "" }
+        var uidAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceUID,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var cfUid: Unmanaged<CFString>?
+        var uidSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(devId, &uidAddr, 0, nil, &uidSize, &cfUid) == noErr,
+              let uid = cfUid?.takeRetainedValue() as String? else {
+            return ""
+        }
+        return uid
+    }
+
+    private func defaultSystemOutputDeviceID() -> AudioDeviceID {
+        var defaultAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var devId: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &defaultAddr, 0, nil, &size, &devId) == noErr else {
+            return 0
+        }
+        return devId
     }
 
     private func currentEngineOutputDeviceID() -> AudioDeviceID {
@@ -791,7 +1070,7 @@ final class AUHostController {
         return err == noErr ? curDev : 0
     }
 
-    private func deviceHasOutputChannels(_ devId: AudioDeviceID) -> Bool {
+    private func outputChannelCount(_ devId: AudioDeviceID) -> Int {
         var outAddr = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyStreamConfiguration,
             mScope: kAudioDevicePropertyScopeOutput,
@@ -800,18 +1079,23 @@ final class AUHostController {
         var bufSize: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(devId, &outAddr, 0, nil, &bufSize) == noErr,
               bufSize >= UInt32(MemoryLayout<AudioBufferList>.size) else {
-            return false
+            return 0
         }
         let rawBuf = UnsafeMutableRawPointer.allocate(byteCount: Int(bufSize), alignment: MemoryLayout<AudioBufferList>.alignment)
         defer { rawBuf.deallocate() }
         guard AudioObjectGetPropertyData(devId, &outAddr, 0, nil, &bufSize, rawBuf) == noErr else {
-            return false
+            return 0
         }
-        let list = rawBuf.assumingMemoryBound(to: AudioBufferList.self).pointee
-        return list.mNumberBuffers > 0
+        let ablPtr = rawBuf.assumingMemoryBound(to: AudioBufferList.self)
+        let list = UnsafeMutableAudioBufferListPointer(ablPtr)
+        return list.reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 
-    private func findPreferredOutputDeviceID(preferredName: String) -> (id: AudioDeviceID, name: String)? {
+    private func deviceHasOutputChannels(_ devId: AudioDeviceID) -> Bool {
+        return outputChannelCount(devId) > 0
+    }
+
+    private func enumerateOutputDevices() -> [AudioOutputDeviceInfo] {
         var propAddr = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -819,25 +1103,53 @@ final class AUHostController {
         )
         var dataSize: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize) == noErr else {
-            return nil
+            return []
         }
         let count = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
         var devices = [AudioDeviceID](repeating: 0, count: count)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize, &devices) == noErr else {
+            return []
+        }
+        let defaultId = defaultSystemOutputDeviceID()
+        var results: [AudioOutputDeviceInfo] = []
+        for devId in devices {
+            let channels = outputChannelCount(devId)
+            guard channels > 0 else { continue }
+            let name = audioDeviceName(devId)
+            guard !name.isEmpty else { continue }
+            let uid = audioDeviceUID(devId)
+            results.append(AudioOutputDeviceInfo(
+                id: devId,
+                uid: uid,
+                name: name,
+                channels: channels,
+                isDefault: devId == defaultId
+            ))
+        }
+        results.sort {
+            let cmp = $0.name.localizedCaseInsensitiveCompare($1.name)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return $0.id < $1.id
+        }
+        return results
+    }
+
+    private func findPreferredOutputDeviceID() -> (id: AudioDeviceID, name: String)? {
+        let outputDevices = enumerateOutputDevices()
+        if hasSavedOutputDevicePreference {
+            if !preferredOutputDeviceUid.isEmpty,
+               let byUid = outputDevices.first(where: { $0.uid == preferredOutputDeviceUid }) {
+                return (byUid.id, byUid.name)
+            }
+            if !preferredOutputDeviceName.isEmpty,
+               let byName = outputDevices.first(where: { $0.name.caseInsensitiveCompare(preferredOutputDeviceName) == .orderedSame }) {
+                return (byName.id, byName.name)
+            }
             return nil
         }
-        let candidates = preferredName.caseInsensitiveCompare("USB Audio CODEC") == .orderedSame
-            ? [preferredName]
-            : [preferredName, "USB Audio CODEC"]
-        for targetName in candidates where !targetName.isEmpty {
-            for devId in devices {
-                let name = audioDeviceName(devId)
-                if !name.isEmpty,
-                   name.caseInsensitiveCompare(targetName) == .orderedSame,
-                   deviceHasOutputChannels(devId) {
-                    return (devId, name)
-                }
-            }
+        if !preferredOutputDeviceName.isEmpty,
+           let match = outputDevices.first(where: { $0.name.caseInsensitiveCompare(preferredOutputDeviceName) == .orderedSame }) {
+            return (match.id, match.name)
         }
         return nil
     }
@@ -910,7 +1222,8 @@ final class AUHostController {
     }
 
     private func handleEngineOutputDeviceChanged(observedDeviceId: AudioDeviceID) {
-        if let match = findPreferredOutputDeviceID(preferredName: preferredOutputDeviceName),
+        if isApplyingOutputDevice { return }
+        if let match = findPreferredOutputDeviceID(),
            observedDeviceId != match.id {
             fputs("[au-host] Detected output device drift to '\(audioDeviceName(observedDeviceId))' (AudioDeviceID=\(observedDeviceId)); re-pinning to '\(match.name)'\n", stderr)
             ensurePreferredOutputDevice()
@@ -925,26 +1238,18 @@ final class AUHostController {
     }
 
     func ensurePreferredOutputDevice(appName: String = "") {
-        if !appName.isEmpty {
-            let prefPath = "/Library/Arturia/\(appName)/tmp/standalone.pref"
-            if let xml = try? String(contentsOfFile: prefPath, encoding: .utf8),
-               let re = try? NSRegularExpression(pattern: "name=\"AudioDeviceOutputName\"\\s+val=\"([^\"]+)\""),
-               let m = re.firstMatch(in: xml, range: NSRange(location: 0, length: (xml as NSString).length)) {
-                let parsed = (xml as NSString).substring(with: m.range(at: 1))
-                if !parsed.isEmpty {
-                    preferredOutputDeviceName = parsed
-                }
-            }
-        }
-
         installOutputDeviceListenersIfNeeded()
 
-        if let match = findPreferredOutputDeviceID(preferredName: preferredOutputDeviceName),
+        if let match = findPreferredOutputDeviceID(),
            let outUnit = engine.outputNode.audioUnit {
             let cur = currentEngineOutputDeviceID()
             if cur != match.id && !isApplyingOutputDevice {
                 isApplyingOutputDevice = true
                 defer { isApplyingOutputDevice = false }
+                let wasRunning = engine.isRunning
+                if wasRunning {
+                    engine.stop()
+                }
                 var target = match.id
                 let err = AudioUnitSetProperty(
                     outUnit,
@@ -959,6 +1264,15 @@ final class AUHostController {
                     fflush(stdout)
                 } else {
                     fputs("[au-host] Failed to pin audio output device to '\(match.name)' (AudioDeviceID=\(match.id)): OSStatus \(err)\n", stderr)
+                }
+                if wasRunning || engineStarted {
+                    engine.prepare()
+                    do {
+                        try engine.start()
+                        engineStarted = true
+                    } catch {
+                        fputs("[au-host] AVAudioEngine restart failed: \(error)\n", stderr)
+                    }
                 }
             }
         }
@@ -976,10 +1290,53 @@ final class AUHostController {
         }
     }
 
+    func audioDevicesDict() -> [String: Any] {
+        let engineCurId = currentEngineOutputDeviceID()
+        let curId = engineCurId != 0 ? engineCurId : defaultSystemOutputDeviceID()
+        let curName = audioDeviceName(curId)
+        let curUid = audioDeviceUID(curId)
+        let devicesPayload: [[String: Any]] = enumerateOutputDevices().map { dev in
+            [
+                "id": Int(dev.id),
+                "uid": dev.uid,
+                "name": dev.name,
+                "channels": dev.channels,
+                "isDefault": dev.isDefault,
+                "isCurrent": dev.id == curId,
+            ]
+        }
+        return [
+            "ok": true,
+            "devices": devicesPayload,
+            "currentDevice": curName,
+            "currentDeviceId": Int(curId),
+            "currentDeviceUid": curUid,
+            "preferredDevice": preferredOutputDeviceName,
+            "preferredDeviceUid": preferredOutputDeviceUid,
+            "hasSavedPreference": hasSavedOutputDevicePreference,
+        ]
+    }
+
+    func setPreferredOutputDevice(name: String, uid: String = "") -> [String: Any] {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedUid = uid.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedName.isEmpty {
+            preferredOutputDeviceName = trimmedName
+            preferredOutputDeviceUid = trimmedUid
+            hasSavedOutputDevicePreference = true
+            saveOutputDevicePreference(name: trimmedName, uid: trimmedUid)
+        }
+        ensurePreferredOutputDevice()
+        var res = audioDevicesDict()
+        res["outputDevice"] = currentOutputDeviceName
+        res["outputDeviceId"] = Int(currentOutputDeviceId)
+        return res
+    }
+
     private func ensureEngineRunning(appName: String = "") {
         ensurePreferredOutputDevice(appName: appName)
         engine.mainMixerNode.outputVolume = midiEnabled ? 1.0 : 0.0
-        guard !engineStarted else { return }
+        guard !(engineStarted && engine.isRunning) else { return }
         do {
             try engine.start()
             engineStarted = true
@@ -1026,8 +1383,19 @@ final class AUHostController {
                 "controllers": hosted.pendingControllerUpdates
             ]
         }
+        let now = CACurrentMediaTime()
+        let settlingSynths = hostedByKey.values
+            .filter { !$0.pendingInitialLoadSig.isEmpty || now < $0.readyAt }
+            .map { $0.key }
+            .sorted()
         return [
             "ok": true,
+            "pid": Int(ProcessInfo.processInfo.processIdentifier),
+            "isLoading": isLoadingSynth || !loadQueue.isEmpty,
+            "pendingLoadCount": loadQueue.count + (isLoadingSynth ? 1 : 0),
+            "isSettling": !settlingSynths.isEmpty,
+            "settlingSynths": settlingSynths,
+            "failedSynths": Array(failedLoadKeys).sorted(),
             "activeSynth": activeSynth?.displayName as Any,
             "activeKey": activeSynth?.key as Any,
             "width": activeSynth?.viewWidth ?? 0,
@@ -1046,6 +1414,18 @@ final class AUHostController {
             "outputDevice": currentOutputDeviceName,
             "outputDeviceId": Int(currentOutputDeviceId),
             "preferredOutputDevice": preferredOutputDeviceName,
+            "preferredOutputDeviceUid": preferredOutputDeviceUid,
+            "hasSavedOutputDevicePreference": hasSavedOutputDevicePreference,
+            "outputDevices": enumerateOutputDevices().map { dev in
+                [
+                    "id": Int(dev.id),
+                    "uid": dev.uid,
+                    "name": dev.name,
+                    "channels": dev.channels,
+                    "isDefault": dev.isDefault,
+                    "isCurrent": dev.id == currentOutputDeviceId,
+                ]
+            },
             "synths": synthsDict
         ]
     }
@@ -1182,6 +1562,9 @@ final class AUHostController {
         guard let scheduleMIDI = avUnit.auAudioUnit.scheduleMIDIEventBlock else { return }
         var msgs: [[UInt8]] = []
         if includePreset && bank >= 0 && program >= 0 {
+            if let hosted = hosted {
+                releaseAllActiveNotes(for: hosted)
+            }
             hosted?.lastSyncedBank = bank
             hosted?.lastSyncedProgram = program
             msgs.append([0xB0, 0, 0])
@@ -1297,6 +1680,7 @@ final class AUHostController {
         hosted.lastSyncedBank = req.bank
         hosted.lastSyncedProgram = req.program
         hosted.lastAppliedLoadSig = loadSig
+        hosted.pendingInitialLoadSig = ""
         if !sameBasePreset && !req.patchName.isEmpty {
             hosted.currentPresetName = req.patchName
             hosted.baselinePresetName = req.patchName
@@ -1304,6 +1688,7 @@ final class AUHostController {
 
         if sameBasePreset {
             hosted.programmaticSyncUntil = max(hosted.programmaticSyncUntil, CACurrentMediaTime() + 0.5)
+            hosted.readyAt = max(hosted.readyAt, CACurrentMediaTime() + 0.5)
             if !resetParams.isEmpty {
                 applyParamOverrides(to: hosted, params: resetParams)
             }
@@ -1326,6 +1711,7 @@ final class AUHostController {
         }
 
         hosted.programmaticSyncUntil = max(hosted.programmaticSyncUntil, CACurrentMediaTime() + 3.5)
+        hosted.readyAt = max(hosted.readyAt, CACurrentMediaTime() + 3.1)
         if req.bank >= 0 && req.program >= 0 {
             syncDeviceState(
                 to: hosted,
@@ -1381,6 +1767,8 @@ final class AUHostController {
     private func unloadHostedSynth(key: String) {
         guard let hosted = hostedByKey.removeValue(forKey: key) else { return }
         hosted.volumeSyncGen += 1
+        hosted.overrideReapplyGen += 1
+        hosted.inspectDebounceGen += 1
         if let token = hosted.paramObserverToken,
            let tree = hosted.avUnit.auAudioUnit.parameterTree {
             tree.removeParameterObserver(token)
@@ -1389,16 +1777,21 @@ final class AUHostController {
         if let src = connectedSources.removeValue(forKey: key) {
             MIDIPortDisconnectSource(midiInPort, src)
         }
+        releaseAllActiveNotes(for: hosted)
+        // Park in standby rather than detaching/disposing in-process AUs mid-session;
+        // Arturia/JUCE AUs can crash if AudioComponentInstanceDispose runs while
+        // CFRunLoopSource callbacks are still queued on the main thread.
         engine.disconnectNodeOutput(hosted.avUnit)
-        engine.detach(hosted.avUnit)
         hosted.window.orderOut(nil)
         if activeSynth === hosted {
             activeSynth = nil
         }
+        standbyByKey[key] = hosted
     }
 
     func syncActiveSynths(devices: [[String: Any]]) {
         ensurePreferredOutputDevice()
+        failedLoadKeys.removeAll()
         var activeKeys: Set<String> = []
         var requests: [SynthLoadRequest] = []
         for (idx, dev) in devices.enumerated() {
@@ -1488,6 +1881,13 @@ final class AUHostController {
         stopStandaloneAppIfRunning(appName: req.appName)
         let loadSig = computeLoadSignature(req)
 
+        if let standby = standbyByKey.removeValue(forKey: key) {
+            engine.connect(standby.avUnit, to: engine.mainMixerNode, format: nil)
+            ensureEngineRunning(appName: req.appName)
+            installParameterObserver(for: standby)
+            hostedByKey[key] = standby
+        }
+
         if let existing = hostedByKey[key] {
             let hasUnsaved = !existing.unsavedParams.isEmpty || existing.presetChangedInUi
             let sameUiPreset = !req.patchName.isEmpty && existing.currentPresetName == req.patchName
@@ -1495,7 +1895,7 @@ final class AUHostController {
                 && ((existing.lastSyncedBank != req.bank || existing.lastSyncedProgram != req.program) || (!req.patchName.isEmpty && existing.currentPresetName != req.patchName))
                 && !sameUiPreset
             let hasExplicitAuPayload = !req.auState.isEmpty || !req.auParams.isEmpty
-            let sigChanged = loadSig != existing.lastAppliedLoadSig
+            let sigChanged = loadSig != existing.lastAppliedLoadSig && loadSig != existing.pendingInitialLoadSig
             if (presetChanged && !existing.presetChangedInUi) || (!hasUnsaved && sigChanged && (req.bank >= 0 || req.program >= 0 || hasExplicitAuPayload)) {
                 applyRestoredPatchState(to: existing, req: req, loadSig: loadSig)
             } else if sameUiPreset && !hasExplicitAuPayload && existing.savedAuParams.isEmpty {
@@ -1524,10 +1924,14 @@ final class AUHostController {
             pendingCompletions[key, default: []].append(completion)
         }
 
+        if isLoadingSynth && loadingKey == key {
+            return
+        }
+
         if let existingIdx = loadQueue.firstIndex(where: {
             normalizeSynthKey(!$0.appName.isEmpty ? $0.appName : $0.uiName) == key
         }) {
-            let prev = loadQueue.remove(at: existingIdx)
+            let prev = loadQueue[existingIdx]
             let merged = SynthLoadRequest(
                 uiName: req.uiName.isEmpty ? prev.uiName : req.uiName,
                 appName: req.appName.isEmpty ? prev.appName : req.appName,
@@ -1543,10 +1947,11 @@ final class AUHostController {
                 auState: req.auState.isEmpty ? prev.auState : req.auState,
                 makeActive: req.makeActive || prev.makeActive
             )
-            if merged.makeActive {
+            if merged.makeActive && !prev.makeActive {
+                loadQueue.remove(at: existingIdx)
                 loadQueue.insert(merged, at: 0)
             } else {
-                loadQueue.append(merged)
+                loadQueue[existingIdx] = merged
             }
         } else {
             if req.makeActive {
@@ -1591,6 +1996,7 @@ final class AUHostController {
         }
 
         guard let comp = findComponent(uiName: req.uiName, appName: req.appName) else {
+            failedLoadKeys.insert(key)
             finishPendingCompletions(for: key, result: [
                 "ok": false,
                 "error": "No Arturia AudioUnit found matching '\(lookupName)'"
@@ -1600,6 +2006,7 @@ final class AUHostController {
         }
 
         isLoadingSynth = true
+        loadingKey = key
         stopStandaloneAppIfRunning(appName: req.appName)
 
         AVAudioUnit.instantiate(with: comp.audioComponentDescription, options: [.loadInProcess]) { [weak self] avUnit, error in
@@ -1607,12 +2014,16 @@ final class AUHostController {
                 guard let self = self else { return }
                 if let error = error {
                     self.isLoadingSynth = false
+                    self.loadingKey = nil
+                    self.failedLoadKeys.insert(key)
                     self.finishPendingCompletions(for: key, result: ["ok": false, "error": "Instantiate failed: \(error.localizedDescription)"])
                     self.processNextInLoadQueue()
                     return
                 }
                 guard let avUnit = avUnit else {
                     self.isLoadingSynth = false
+                    self.loadingKey = nil
+                    self.failedLoadKeys.insert(key)
                     self.finishPendingCompletions(for: key, result: ["ok": false, "error": "Instantiate returned nil AVAudioUnit"])
                     self.processNextInLoadQueue()
                     return
@@ -1677,12 +2088,16 @@ final class AUHostController {
                             self.activateHostedSynth(hosted)
                         }
                         let loadSig = self.computeLoadSignature(req)
+                        hosted.pendingInitialLoadSig = loadSig
+                        hosted.readyAt = max(hosted.readyAt, CACurrentMediaTime() + 0.5)
+                        self.failedLoadKeys.remove(key)
                         runOnMainCommonModesAfter(0.35) { [weak self, weak hosted] in
                             guard let self = self, let hosted = hosted else { return }
                             self.applyRestoredPatchState(to: hosted, req: req, loadSig: loadSig)
                         }
 
                         self.isLoadingSynth = false
+                        self.loadingKey = nil
                         self.finishPendingCompletions(for: key, result: [
                             "ok": true,
                             "synth": hosted.displayName,
@@ -2592,14 +3007,26 @@ final class LocalHTTPServer: @unchecked Sendable {
                 let popped = controller.togglePopout()
                 sendJSON(conn, dict: ["ok": true, "poppedOut": popped])
 
+            case ("GET", "/audio-devices"):
+                sendJSON(conn, dict: controller.audioDevicesDict())
+
             case ("POST", "/audio-device"):
-                controller.ensurePreferredOutputDevice()
-                let st = controller.statusDict()
-                sendJSON(conn, dict: [
-                    "ok": true,
-                    "outputDevice": st["outputDevice"] as Any,
-                    "outputDeviceId": st["outputDeviceId"] as Any,
-                ])
+                let json = parseJSONBody(body)
+                let deviceName = ((json["deviceName"] as? String) ?? (json["name"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let deviceUid = ((json["deviceUid"] as? String) ?? (json["uid"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !deviceName.isEmpty {
+                    let res = controller.setPreferredOutputDevice(name: deviceName, uid: deviceUid)
+                    sendJSON(conn, dict: res)
+                } else {
+                    controller.ensurePreferredOutputDevice()
+                    let st = controller.statusDict()
+                    var res = controller.audioDevicesDict()
+                    res["outputDevice"] = st["outputDevice"] as Any
+                    res["outputDeviceId"] = st["outputDeviceId"] as Any
+                    sendJSON(conn, dict: res)
+                }
 
             default:
                 sendJSON(conn, status: 404, dict: ["ok": false, "error": "Not found"])

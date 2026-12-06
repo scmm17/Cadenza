@@ -30,7 +30,7 @@ function broadcast(data) {
   }
 }
 
-const { shared, handleBrowserCommand } = createOscBridge({
+const { shared, handleBrowserCommand, sendAudioOutputStatus } = createOscBridge({
   chuckHost: CHUCK_HOST,
   chuckOscIn: CHUCK_OSC_IN,
   guiOscIn: GUI_OSC_IN,
@@ -55,6 +55,10 @@ wss.on('connection', (ws) => {
   if (shared.lastAuUiEdits && Object.keys(shared.lastAuUiEdits).length > 0) {
     ws.send(JSON.stringify({ type: 'auUiEdits', data: shared.lastAuUiEdits }));
   }
+  if (shared.lastSynthReadiness) {
+    ws.send(JSON.stringify({ type: 'synthReadiness', data: shared.lastSynthReadiness }));
+  }
+  sendAudioOutputStatus(ws);
 
   ws.on('message', (raw) => {
     try {

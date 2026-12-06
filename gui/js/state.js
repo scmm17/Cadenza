@@ -33,7 +33,19 @@ export const state = {
   pendingPatchSetLoad: null,
   patchSetLoadTimer: null,
   auUiEdits: {},
+  synthReadiness: { ready: true, reason: '', pending: [], settling: [] },
   ignoreNotesUntil: 0,
+  audioOutputState: {
+    loading: false,
+    error: null,
+    devices: [],
+    currentDevice: '',
+    currentDeviceUid: '',
+    preferredDevice: '',
+    preferredDeviceUid: '',
+    hasSavedPreference: false,
+    selectedIdx: -1,
+  },
 };
 
 const ui = {
@@ -51,6 +63,7 @@ const ui = {
   syncTempoSlider: () => {},
   onSynthUiStatus: () => {},
   closeSynthUi: () => {},
+  onAudioOutputDevices: () => {},
 };
 
 export function registerUiCallbacks(cbs) {
@@ -235,13 +248,16 @@ export function beginPatchSetLoad(targetName = null) {
   state.pendingPatchSetLoad = { targetName: targetName || null };
   state.baselineState = null;
   state.auUiEdits = {};
+  state.synthReadiness = { ready: false, reason: 'Loading patch set…', pending: [], settling: [] };
   syncPatchSetButton();
+  syncModeButtons();
   state.patchSetLoadTimer = setTimeout(() => {
     state.pendingPatchSetLoad = null;
     if (!state.baselineState && state.chuckState) {
       state.baselineState = createYamlSnapshot(state.chuckState);
       syncPatchSetButton();
     }
+    syncModeButtons();
   }, 5000);
 }
 
@@ -252,11 +268,13 @@ export function beginSongLoad() {
   state.songLoadingSpawned = false;
   state.baselineState = null;
   state.auUiEdits = {};
+  state.synthReadiness = { ready: false, reason: 'Loading song…', pending: [], settling: [] };
   state.ignoreNotesUntil = performance.now() + 500;
   ui.closeSynthUi();
   ui.clearNotes();
   ui.clearDrumCache();
   syncPatchSetButton();
+  syncModeButtons();
 }
 
 export function clearUiForShutdown() {
@@ -266,6 +284,7 @@ export function clearUiForShutdown() {
   state.lastTransition = null;
   state.baselineState = null;
   state.auUiEdits = {};
+  state.synthReadiness = { ready: true, reason: '', pending: [], settling: [] };
   state.pendingSongLoad = false;
   state.songLoadingSpawned = false;
   state.pendingPatchSetLoad = null;
@@ -307,35 +326,48 @@ export function syncPatchSetButton() {
   }
 }
 
+export function isPlayBlocked() {
+  if (!state.chuckState) return true;
+  if (state.pendingSongLoad || state.pendingPatchSetLoad) return true;
+  if (state.synthReadiness && !state.synthReadiness.ready) return true;
+  return false;
+}
+
 export function syncModeButtons() {
   const s = state.chuckState;
   const btnGolden = document.getElementById('btnGolden');
-  const btnAllMode = document.getElementById('btnAllMode');
   const btn = document.getElementById('btnPlayPause');
   if (!s) {
     if (btnGolden) btnGolden.classList.remove('active');
-    if (btnAllMode) btnAllMode.classList.remove('active');
     if (btn) {
+      btn.disabled = true;
       btn.innerHTML = '▶';
-      btn.setAttribute('data-tooltip', 'Play');
+      btn.setAttribute('data-tooltip', state.pendingSongLoad ? 'Loading song…' : 'Play');
     }
     syncSongInfo();
     syncPatchSetButton();
     return;
   }
   if (btnGolden) btnGolden.classList.toggle('active', !!s.golden);
-  if (btnAllMode) btnAllMode.classList.toggle('active', !!s.allMode);
   ui.syncTempoSlider(s.bpm);
   syncSongInfo();
   syncPatchSetButton();
 
   if (btn) {
     if (s.isPaused) {
+      const blocked = isPlayBlocked();
+      btn.disabled = blocked;
       btn.innerHTML = '▶';
-      btn.setAttribute('data-tooltip', 'Play');
+      btn.setAttribute(
+        'data-tooltip',
+        blocked
+          ? ((state.synthReadiness && state.synthReadiness.reason) || 'Loading synths…')
+          : 'Play (Space / p)'
+      );
     } else {
+      btn.disabled = false;
       btn.innerHTML = '⏸';
-      btn.setAttribute('data-tooltip', 'Pause');
+      btn.setAttribute('data-tooltip', 'Pause (Space / p)');
     }
   }
 }
@@ -343,6 +375,7 @@ export function syncModeButtons() {
 export function togglePlayPause() {
   if (!state.chuckState) return;
   if (state.chuckState.isPaused) {
+    if (isPlayBlocked()) return;
     if (state.isSongReset) {
       state.isSongReset = false;
       state.lastTransition = null;
@@ -354,21 +387,13 @@ export function togglePlayPause() {
     }
     send('play');
     state.chuckState.isPaused = 0;
-    const btn = document.getElementById('btnPlayPause');
-    if (btn) {
-      btn.innerHTML = '⏸';
-      btn.setAttribute('data-tooltip', 'Pause');
-    }
+    syncModeButtons();
     ui.updateGraph(false);
     syncSongInfo();
   } else {
     send('pause');
     state.chuckState.isPaused = 1;
-    const btn = document.getElementById('btnPlayPause');
-    if (btn) {
-      btn.innerHTML = '▶';
-      btn.setAttribute('data-tooltip', 'Play');
-    }
+    syncModeButtons();
   }
 }
 
@@ -382,11 +407,7 @@ export function doRestart() {
   }
   send('restart');
   ui.clearNotes();
-  const btn = document.getElementById('btnPlayPause');
-  if (btn) {
-    btn.innerHTML = '▶';
-    btn.setAttribute('data-tooltip', 'Play');
-  }
+  syncModeButtons();
   ui.updateGraph(false);
   syncSongInfo();
 }
@@ -448,11 +469,13 @@ export function connect() {
         state.pendingSongLoad = true;
         state.songLoadingSpawned = true;
         state.baselineState = null;
+        state.synthReadiness = { ready: false, reason: 'Loading song…', pending: [], settling: [] };
         state.ignoreNotesUntil = performance.now() + 500;
         ui.closeSynthUi();
         ui.clearNotes();
         ui.clearDrumCache();
         syncPatchSetButton();
+        syncModeButtons();
       } else if (msg.type === 'state') {
         const prevSongName = state.chuckState ? (state.chuckState.songName || '') : '';
         const nextSongName = msg.data ? (msg.data.songName || '') : '';
@@ -572,6 +595,11 @@ export function connect() {
         state.auUiEdits = msg.data || {};
         syncPatchSetButton();
         ui.onSynthUiStatus({ auUiEdits: state.auUiEdits });
+      } else if (msg.type === 'synthReadiness') {
+        state.synthReadiness = msg.data || { ready: true, reason: '', pending: [], settling: [] };
+        syncModeButtons();
+      } else if (msg.type === 'audioOutputDevices') {
+        ui.onAudioOutputDevices(msg.data);
       }
     } catch (e) {
       console.error('Parse error:', e);
