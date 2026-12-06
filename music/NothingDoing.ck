@@ -268,17 +268,133 @@ class BluesCompPart extends BluesPart
         }
     }
 
+    fun void playPianoLeftHand(int lhRoot, int nextLhRoot, int qual, int bar, int s, dur stepDur, dur remain)
+    {
+        4 => int third;
+        7 => int fifth;
+        9 => int sixth;
+        10 => int b7;
+        if (qual == 2) {
+            // dim7
+            3 => third;
+            6 => fifth;
+            9 => sixth;
+        } else if (qual == 3) {
+            // min7
+            3 => third;
+            7 => fifth;
+            7 => sixth;
+            10 => b7;
+        }
+
+        stepDur => dur d;
+        if (numberOfMeasures == 12 && bar == 10) {
+            // Bar 11 turnaround walkdown: octave -> b7 -> 6 -> b6 over root pedal
+            if (s == 0 || s == 3 || s == 6 || s == 9) {
+                stepDur * 2.4 => d;
+                if (d > remain) remain => d;
+                if (d >= 15::ms) {
+                    (s == 0 ? 12 : (s == 3 ? 10 : (s == 6 ? 9 : 8))) => int stepInt;
+                    patch.noteOn(clampMidi(lhRoot + stepInt), clampVel(baseVel - 8 + Math.random2(-4, 4)), d);
+                    if (s == 0 || s == 6) {
+                        patch.noteOn(clampMidi(lhRoot), clampVel(baseVel - 12 + Math.random2(-4, 4)), d);
+                    }
+                }
+            }
+            return;
+        }
+        if (numberOfMeasures == 12 && bar == 11) {
+            // Bar 12 V7 walking turnaround + chromatic approach
+            if (s == 0 || s == 3 || s == 6 || s == 9) {
+                stepDur * 2.2 => d;
+                if (d > remain) remain => d;
+                if (d >= 15::ms) {
+                    (s == 0 ? lhRoot : (s == 3 ? lhRoot + third : (s == 6 ? lhRoot + fifth : nextLhRoot - 1))) => int n;
+                    patch.noteOn(clampMidi(n), clampVel(baseVel - 8 + Math.random2(-4, 4)), d);
+                }
+            } else if (s == 11) {
+                stepDur * 0.9 => d;
+                if (d > remain) remain => d;
+                if (d >= 15::ms) {
+                    patch.noteOn(clampMidi(nextLhRoot - 1), clampVel(baseVel - 14 + Math.random2(-4, 4)), d);
+                }
+            }
+            return;
+        }
+
+        // Standard bars: rocking Chicago blues shuffle/stride left hand
+        if (s == 0) {
+            stepDur * 2.2 => d;
+            if (d > remain) remain => d;
+            if (d >= 15::ms) {
+                patch.noteOn(clampMidi(lhRoot), clampVel(baseVel - 6 + Math.random2(-4, 4)), d);
+                patch.noteOn(clampMidi(lhRoot + fifth), clampVel(baseVel - 12 + Math.random2(-4, 4)), d);
+            }
+        } else if (s == 2 && Math.random2f(0.0, 1.0) < 0.80) {
+            stepDur * 0.85 => d;
+            if (d > remain) remain => d;
+            if (d >= 15::ms) {
+                patch.noteOn(clampMidi(lhRoot), clampVel(baseVel - 16 + Math.random2(-4, 4)), d);
+                patch.noteOn(clampMidi(lhRoot + sixth), clampVel(baseVel - 18 + Math.random2(-4, 4)), d);
+            }
+        } else if (s == 3) {
+            stepDur * 1.9 => d;
+            if (d > remain) remain => d;
+            if (d >= 15::ms) {
+                patch.noteOn(clampMidi(lhRoot + third), clampVel(baseVel - 10 + Math.random2(-4, 4)), d);
+            }
+        } else if (s == 5 && Math.random2f(0.0, 1.0) < 0.70) {
+            stepDur * 0.85 => d;
+            if (d > remain) remain => d;
+            if (d >= 15::ms) {
+                patch.noteOn(clampMidi(lhRoot + sixth), clampVel(baseVel - 16 + Math.random2(-4, 4)), d);
+            }
+        } else if (s == 6) {
+            stepDur * 2.1 => d;
+            if (d > remain) remain => d;
+            if (d >= 15::ms) {
+                patch.noteOn(clampMidi(lhRoot), clampVel(baseVel - 8 + Math.random2(-4, 4)), d);
+                patch.noteOn(clampMidi(lhRoot + fifth), clampVel(baseVel - 14 + Math.random2(-4, 4)), d);
+            }
+        } else if (s == 8 && Math.random2f(0.0, 1.0) < 0.75) {
+            stepDur * 0.85 => d;
+            if (d > remain) remain => d;
+            if (d >= 15::ms) {
+                patch.noteOn(clampMidi(lhRoot), clampVel(baseVel - 16 + Math.random2(-4, 4)), d);
+                patch.noteOn(clampMidi(lhRoot + b7), clampVel(baseVel - 18 + Math.random2(-4, 4)), d);
+            }
+        } else if (s == 9) {
+            stepDur * 1.8 => d;
+            if (d > remain) remain => d;
+            if (d >= 15::ms) {
+                patch.noteOn(clampMidi(lhRoot + sixth), clampVel(baseVel - 10 + Math.random2(-4, 4)), d);
+            }
+        } else if (s == 11 && Math.random2f(0.0, 1.0) < 0.65) {
+            stepDur * 0.9 => d;
+            if (d > remain) remain => d;
+            if (d >= 15::ms) {
+                patch.noteOn(clampMidi(nextLhRoot - 1), clampVel(baseVel - 12 + Math.random2(-4, 4)), d);
+            }
+        }
+    }
+
     fun void play(SongContext song)
     {
         song.whole() / notesPerMeasure => dur stepDur;
         song.rootNote + octOffset * 12 => int base;
+        song.rootNote - 12 => int lhBase;
         numberOfMeasures * notesPerMeasure => int totalSteps;
 
         for (0 => int bar; bar < numberOfMeasures; bar++) {
             roots[bar % roots.cap()] => int curR;
+            roots[(bar + 1) % roots.cap()] => int nextR;
             quals[bar % quals.cap()] => int curQ;
             base + curR => int chordRoot;
             if (chordRoot > base + 7) { chordRoot - 12 => chordRoot; }
+            lhBase + curR => int lhRoot;
+            if (lhRoot > lhBase + 3) { lhRoot - 12 => lhRoot; }
+            lhBase + nextR => int nextLhRoot;
+            if (nextLhRoot > lhBase + 3) { nextLhRoot - 12 => nextLhRoot; }
 
             for (0 => int s; s < 12; s++) {
                 if (song.restartRequested) return;
@@ -306,7 +422,8 @@ class BluesCompPart extends BluesPart
                         }
                     }
                 } else if (style == 1) {
-                    // Piano blues comping: chord on 1, swung syncopations on 5, 8, 11
+                    // Piano blues comping: left-hand shuffle/stride + right-hand chord syncopations
+                    playPianoLeftHand(lhRoot, nextLhRoot, curQ, bar, s, stepDur, remain);
                     if (s == 0) {
                         true => hit;
                         baseVel + 2 => vel;
@@ -464,21 +581,81 @@ class BluesImprovPart extends BluesPart
         return curIdx;
     }
 
+    fun void playBoogieLeftHand(int lhStyle, int lhRoot, int nextLhRoot, int bar, int s, dur stepDur, dur remain)
+    {
+        if (s % 3 == 1) return;
+        (s / 3) * 2 + (s % 3 == 2 ? 1 : 0) => int bi;
+        (s % 3 == 0) => int isDown;
+        (isDown ? stepDur * 1.65 : stepDur * 0.85) => dur d;
+        if (d > remain) remain => d;
+        if (d < 15::ms) return;
+
+        (isDown ? baseVel - 12 : baseVel - 22) => int v;
+
+        if (numberOfMeasures == 12 && bar == 10) {
+            // Bar 11 turnaround walkdown over pedal root
+            [12, 12, 10, 10, 9, 9, 8, 8] @=> int walkDown[];
+            patch.noteOn(clampMidi(lhRoot + walkDown[bi]), clampVel(v + Math.random2(-4, 4)), d);
+            if (isDown) {
+                patch.noteOn(clampMidi(lhRoot), clampVel(v - 6 + Math.random2(-4, 4)), d);
+            }
+            return;
+        }
+        if (numberOfMeasures == 12 && bar == 11) {
+            // Bar 12 rising V7 turnaround + chromatic approach into bar 1
+            [0, 0, 4, 4, 7, 7, 10, 10] @=> int vWalk[];
+            (bi == 7 ? nextLhRoot - 1 : lhRoot + vWalk[bi]) => int n;
+            patch.noteOn(clampMidi(n), clampVel(v + Math.random2(-4, 4)), d);
+            if (bi == 0) {
+                patch.noteOn(clampMidi(lhRoot + 7), clampVel(v - 8 + Math.random2(-4, 4)), d);
+            }
+            return;
+        }
+
+        if (lhStyle == 0) {
+            // Classic Eight-to-the-Bar Boogie Shuffle (Pinetop Perkins / Albert Ammons)
+            [7, 7, 9, 9, 10, 10, 9, 9] @=> int upper[];
+            patch.noteOn(clampMidi(lhRoot), clampVel(v + Math.random2(-4, 4)), d);
+            patch.noteOn(clampMidi(lhRoot + upper[bi]), clampVel(v - 4 + Math.random2(-4, 4)), d);
+        } else if (lhStyle == 1) {
+            // Honky-Tonk Walking Boogie (Meade Lux Lewis / Pete Johnson)
+            [0, 0, 4, 4, 7, 7, 9, 10] @=> int walk[];
+            patch.noteOn(clampMidi(lhRoot + walk[bi]), clampVel(v + 2 + Math.random2(-4, 4)), d);
+            if (bi == 0) {
+                patch.noteOn(clampMidi(lhRoot + 12), clampVel(v - 10 + Math.random2(-4, 4)), d);
+            }
+        } else {
+            // Rolling Arpeggiated Boogie (Pine Top's Boogie / Otis Spann)
+            [0, 4, 7, 9, 10, 9, 7, 4] @=> int roll[];
+            patch.noteOn(clampMidi(lhRoot + roll[bi]), clampVel(v + 2 + Math.random2(-4, 4)), d);
+            if (bi == 0) {
+                patch.noteOn(clampMidi(lhRoot + 7), clampVel(v - 8 + Math.random2(-4, 4)), d);
+            }
+        }
+    }
+
     fun void play(SongContext song)
     {
         song.whole() / notesPerMeasure => dur stepDur;
         song.rootNote + octOffset * 12 => int soloBase;
+        song.rootNote - 12 => int lhBase;
         numberOfMeasures * notesPerMeasure => int totalSteps;
 
         // Reset phrasing state cleanly at start of fragment
         (personality == 1 ? 5 : 4) => curIdx;
         1 => dir;
+        Math.random2(0, 2) => int boogieLhStyle;
 
         // Decide phrase density per 2-bar pair
         1 => int phraseActive;
 
         for (0 => int bar; bar < numberOfMeasures; bar++) {
             roots[bar % roots.cap()] => int chordRoot;
+            roots[(bar + 1) % roots.cap()] => int nextR;
+            lhBase + chordRoot => int lhRoot;
+            if (lhRoot > lhBase + 3) { lhRoot - 12 => lhRoot; }
+            lhBase + nextR => int nextLhRoot;
+            if (nextLhRoot > lhBase + 3) { nextLhRoot - 12 => nextLhRoot; }
             true => int barEnabled;
             if (barMask != null && barMask.cap() > 0) {
                 barMask[bar % barMask.cap()] != 0 => barEnabled;
@@ -500,6 +677,10 @@ class BluesImprovPart extends BluesPart
                 if (!barEnabled) {
                     song.advance(stepDur);
                     continue;
+                }
+
+                if (personality == 2 && !isOutro) {
+                    playBoogieLeftHand(boogieLhStyle, lhRoot, nextLhRoot, bar, s, stepDur, remain);
                 }
 
                 false => int playNote;
