@@ -590,7 +590,7 @@ class BluesImprovPart extends BluesPart
         if (d > remain) remain => d;
         if (d < 15::ms) return;
 
-        (isDown ? baseVel - 12 : baseVel - 22) => int v;
+        (isDown ? baseVel - 20 : baseVel - 30) => int v;
 
         if (numberOfMeasures == 12 && bar == 10) {
             // Bar 11 turnaround walkdown over pedal root
@@ -771,7 +771,7 @@ class BluesImprovPart extends BluesPart
                             soloBase + semitone => midiNote;
 
                             // Dynamic phrasing
-                            (s % 3 == 0 ? baseVel + 6 : baseVel - 8) + Math.random2(-6, 6) => vel;
+                            (s % 3 == 0 ? baseVel + 6 : baseVel - 6) + Math.random2(-6, 6) => vel;
 
                             // Duration by personality and phrasing
                             if (personality == 1 || personality == 5) {
@@ -1458,29 +1458,29 @@ mkComp(wurliDev, qcRoots, qcQuals, 12, 3, 0, 80) @=> BluesCompPart @ wurliCompQC
 mkComp(wurliDev, outroRoots, outroQuals, 5, 5, 0, 82) @=> BluesCompPart @ wurliOutro;
 
 // Lead / Soloist Parts (blues scale improv)
-mkImprov(leadGtrDev, qcRoots, 12, 0, 1, 90, maskLead, false) @=> BluesImprovPart @ headGtr;
+mkImprov(leadGtrDev, qcRoots, 12, 0, 1, 108, maskLead, false) @=> BluesImprovPart @ headGtr;
 mkImprov(harpDev, qcRoots, 12, 1, 1, 88, maskHarp, false) @=> BluesImprovPart @ headHarp;
 
-mkImprov(leadGtrDev, qcRoots, 12, 0, 1, 96, allBars, false) @=> BluesImprovPart @ soloGtrClean;
-mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 102, allBars, false) @=> BluesImprovPart @ soloGtrFire;
+mkImprov(leadGtrDev, qcRoots, 12, 0, 1, 114, allBars, false) @=> BluesImprovPart @ soloGtrClean;
+mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 120, allBars, false) @=> BluesImprovPart @ soloGtrFire;
 mkImprov(harpDev, stdRoots, 12, 1, 1, 94, allBars, false) @=> BluesImprovPart @ soloHarpSlow;
 mkImprov(harpDev, qcRoots, 12, 1, 1, 98, allBars, false) @=> BluesImprovPart @ soloHarpJuke;
-mkImprov(pianoDev, qcRoots, 12, 2, 1, 96, allBars, false) @=> BluesImprovPart @ soloPianoBoogie;
-mkImprov(organDev, jazzRoots, 12, 3, 1, 92, allBars, false) @=> BluesImprovPart @ soloOrganSmoky;
-mkImprov(wurliDev, stdRoots, 12, 4, 1, 96, allBars, false) @=> BluesImprovPart @ soloWurliFunk;
-mkImprov(synthLeadDev, jazzRoots, 12, 5, 1, 92, allBars, false) @=> BluesImprovPart @ soloSynthRainy;
+mkImprov(pianoDev, qcRoots, 12, 2, 1, 116, allBars, false) @=> BluesImprovPart @ soloPianoBoogie;
+mkImprov(organDev, jazzRoots, 12, 3, 1, 114, allBars, false) @=> BluesImprovPart @ soloOrganSmoky;
+mkImprov(wurliDev, stdRoots, 12, 4, 1, 116, allBars, false) @=> BluesImprovPart @ soloWurliFunk;
+mkImprov(synthLeadDev, jazzRoots, 12, 5, 1, 114, allBars, false) @=> BluesImprovPart @ soloSynthRainy;
 
-mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 96, maskLead, false) @=> BluesImprovPart @ tradeGtr;
+mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 116, maskLead, false) @=> BluesImprovPart @ tradeGtr;
 mkImprov(harpDev, stdRoots, 12, 1, 1, 94, maskHarp, false) @=> BluesImprovPart @ tradeHarp;
-mkImprov(synthLeadDev, stdRoots, 12, 5, 1, 92, maskSynth, false) @=> BluesImprovPart @ tradeSynth;
+mkImprov(synthLeadDev, stdRoots, 12, 5, 1, 114, maskSynth, false) @=> BluesImprovPart @ tradeSynth;
 
 mkImprov(harpDev, qcRoots, 12, 1, 1, 86, allBars, false) @=> BluesImprovPart @ breakdownHarp;
 
-mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 100, maskLead, false) @=> BluesImprovPart @ jamGtr;
-mkImprov(organDev, stdRoots, 12, 3, 1, 92, maskHarp, false) @=> BluesImprovPart @ jamOrgan;
-mkImprov(synthLeadDev, stdRoots, 12, 5, 1, 90, maskSynth, false) @=> BluesImprovPart @ jamSynth;
+mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 118, maskLead, false) @=> BluesImprovPart @ jamGtr;
+mkImprov(organDev, stdRoots, 12, 3, 1, 114, maskHarp, false) @=> BluesImprovPart @ jamOrgan;
+mkImprov(synthLeadDev, stdRoots, 12, 5, 1, 112, maskSynth, false) @=> BluesImprovPart @ jamSynth;
 
-mkImprov(leadGtrDev, outroRoots, 5, 0, 1, 90, allBars, true) @=> BluesImprovPart @ outroGtr;
+mkImprov(leadGtrDev, outroRoots, 5, 0, 1, 108, allBars, true) @=> BluesImprovPart @ outroGtr;
 mkImprov(harpDev, outroRoots, 5, 1, 1, 86, allBars, true) @=> BluesImprovPart @ outroHarp;
 
 // Silence Part (2 bars)
