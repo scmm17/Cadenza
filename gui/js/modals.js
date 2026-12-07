@@ -371,6 +371,15 @@ export function closePatchSetModal() {
   document.body.focus();
 }
 
+function updatePatchSetSelectionClasses(container, currentName, isDirty) {
+  if (!container) return;
+  Array.from(container.children).forEach((el) => {
+    const isSelected = el.dataset.patchSet === currentName;
+    el.classList.toggle('selected', isSelected);
+    el.classList.toggle('is-dirty', isSelected && isDirty);
+  });
+}
+
 export function renderPatchSetList(syncInput = false) {
   const container = document.getElementById('patchSetListContainer');
   if (!container) return;
@@ -396,6 +405,7 @@ export function renderPatchSetList(syncInput = false) {
     row.className = 'song-item patchset-item'
       + (isSelected ? ' selected' : '')
       + (isSelected && isDirty ? ' is-dirty' : '');
+    row.dataset.patchSet = setName;
 
     const nameSpan = document.createElement('span');
     nameSpan.className = 'patchset-item-name';
@@ -429,9 +439,6 @@ export function renderPatchSetList(syncInput = false) {
     row.appendChild(nameSpan);
     row.appendChild(actions);
 
-    row.addEventListener('click', () => selectPatchSet(setName, false));
-    row.addEventListener('dblclick', () => selectPatchSet(setName, true));
-
     container.appendChild(row);
   });
 }
@@ -443,7 +450,7 @@ function executeSelectPatchSet(name, closeModalAfter = false) {
   if (input) input.value = name;
   beginPatchSetLoad(name);
   syncPatchSetButton();
-  renderPatchSetList(true);
+  updatePatchSetSelectionClasses(document.getElementById('patchSetListContainer'), name, false);
   send('selectPatchSet', { name });
   if (closeModalAfter) {
     closePatchSetModal();
@@ -457,12 +464,22 @@ export function selectPatchSet(name, closeModalAfter = false) {
     if (closeModalAfter) pendingDiffAction.closePatchSetAfter = true;
     return;
   }
-  if (computeYamlDiffs().length > 0) {
+  const hasDiffs = computeYamlDiffs().length > 0;
+  if (hasDiffs) {
     openDiffModal({
       patchSetName: name,
       closePatchSetAfter: closeModalAfter,
       run: (_didSave, action) => executeSelectPatchSet(name, Boolean(action && action.closePatchSetAfter)),
     });
+    return;
+  }
+  if (name === state.activePatchSetName) {
+    if (closeModalAfter) {
+      const modal = document.getElementById('patchSetModal');
+      if (modal && modal.classList.contains('open')) {
+        closePatchSetModal();
+      }
+    }
     return;
   }
   executeSelectPatchSet(name, closeModalAfter);
@@ -864,6 +881,21 @@ export function initModals() {
   if (patchSetInput) {
     patchSetInput.addEventListener('keydown', onPatchSetNameKeydown);
     patchSetInput.addEventListener('blur', commitRenamePatchSet);
+  }
+  const patchSetListContainer = document.getElementById('patchSetListContainer');
+  if (patchSetListContainer) {
+    patchSetListContainer.addEventListener('click', (e) => {
+      if (e.target.closest('.patchset-item-actions')) return;
+      const row = e.target.closest('.patchset-item');
+      const setName = row && row.dataset.patchSet;
+      if (setName) selectPatchSet(setName, e.detail >= 2);
+    });
+    patchSetListContainer.addEventListener('dblclick', (e) => {
+      if (e.target.closest('.patchset-item-actions')) return;
+      const row = e.target.closest('.patchset-item');
+      const setName = row && row.dataset.patchSet;
+      if (setName) selectPatchSet(setName, true);
+    });
   }
 
   const deleteModal = document.getElementById('deletePatchSetModal');
