@@ -3,16 +3,75 @@
 // ============================================================
 // NothingDoing.ck -- 12-Bar Blues in A ("Nothing Doing")
 //
-// Specs (specs/blues.md):
-//   - 12-bar blues structure in the key of A (root = 57, A3)
-//   - Medium blues shuffle tempo (96 BPM, 12-triplet grid per bar)
-//   - Random fragment transitions (Windham01.ck style) with
-//     different featured lead instruments per section
-//   - Lead instruments improvise on the A blues scale with
-//     call-and-response phrasing, bends/blue notes, and turnarounds
-//   - Moog Messenger bass, SH-4d drums (with dedicated Drum Solo),
-//     two guitars (rhythm + lead), harmonica, piano, B-3 organ,
-//     Wurli electric piano, and CS-80 analog synth lead
+// ARCHITECTURE OVERVIEW
+// ---------------------
+// 1. Overview & Timing
+//    - 12-bar blues in A (root = 57, A3) at 96 BPM (specs/blues.md).
+//    - Standard grid: 12-triplet steps per bar (song.whole() / 12).
+//    - Double-time sextuplet grid: 24 steps per bar (song.whole() / 24)
+//      used by the 4-bar Drum Solo breaks (BluesDrumPart style 3) and
+//      the Piano Boogie & Wurli Funk solos (BluesImprovPart pers 2 & 4).
+//
+// 2. Devices & Registration Order (Slots 1-9)
+//    - Song assigns device indices 1-9 in the order each Patch is first
+//      added to `allP` (not declaration order). Per-song YAML patch
+//      sets in `music/NothingDoing.patch-sets/` can swap synths/presets
+//      while keeping these slot numbers stable:
+//        1: bassDev       (MoogMessenger -- bass)
+//        2: drumKit       (RolandSH4d    -- ch 10 drums)
+//        3: rhythmGtrDev  (DX7V          -- rhythm guitar)
+//        4: pianoDev      (PianoV3       -- piano comp & boogie solo)
+//        5: organDev      (B3V2          -- organ comp & jam)
+//        6: wurliDev      (WurliV3       -- Wurli comp & funky solo)
+//        7: leadGtrDev    (EmulatorIIV   -- lead / SQ80 V clean & fire)
+//        8: harpDev       (Jup8V4        -- blues harmonica)
+//        9: synthLeadDev  (CS80V4        -- synth lead / Clavinet solo)
+//
+// 3. Custom Part Classes (Live Real-Time Generation)
+//    - Every BluesPart subclass overrides `play(SongContext)` and
+//      generates notes live on each fragment pass (looping or
+//      revisiting a fragment always yields a fresh improvised take):
+//      * BluesPart: shared MIDI/velocity clamping and bar duration.
+//      * BluesBassPart: 5 styles (0=walking, 1=boogie shuffle,
+//        2=stop-time, 3=sparse breakdown, 4=5-bar outro) with bar 11-12
+//        turnarounds.
+//      * BluesCompPart: 6 styles (0=rhythm guitar shuffle, 1=two-handed
+//        piano comp, 2=organ swells, 3=Wurli comp, 4=stop-time hits,
+//        5=5-bar outro) across dom7/dom9/dim7/min7 voicings.
+//      * BluesImprovPart: live A-blues-scale soloist across 6
+//        personalities (0=Lead Guitar/SQ80 V, 1=Harmonica, 2=Piano,
+//        3=Organ/Clavinet, 4=Wurli, 5=Synth), 2-bar call-and-response
+//        phrasing with breathing rests, `barMask` splits, fixed bar
+//        11-12 turnarounds/outro tag, and 24-step double-time phrasing
+//        for Piano Boogie (2) and Wurli Funk (4) pairing 12-triplet
+//        left-hand grooves (`playBoogieLeftHand` / `playWurliFunkLeftHand`)
+//        with sparing crushed grace notes, syncopated accents, soft
+//        passing notes, soft trills, and held landing notes.
+//      * BluesDrumPart: 5 styles (0=Chicago shuffle, 1=laid-back ride,
+//        2=Texas shuffle, 3=4-bar 24-step Drum Breaks picking from 3
+//        randomized break grooves, 4=5-bar outro) plus bar 4/8/12 fills.
+//
+// 4. Progressions, Masks & Part Factories
+//    - Progressions: `stdRoots` (standard 12-bar), `qcRoots` (quick-
+//      change IV in bar 2), `jazzRoots` (ii-V-vi turnaround), plus
+//      4-bar `introRoots` / `soloStopRoots` and 5-bar `outroRoots`.
+//    - `barMask` arrays (`allBars`, `maskLead`, `maskHarp`, `maskSynth`)
+//      split trading/head/jam choruses across soloists.
+//    - Factory helpers (`mkBass`, `mkDrum`, `mkComp`, `mkImprov`) append
+//      all parts—alongside 2-bar `silPart`—into `allP`.
+//
+// 5. Fragments & Transition Graph
+//    - 16 Fragment sections wired via `link(from, tos[], w[])` with
+//      normalized random transition weights at script load.
+//    - `tos[0]` defines the deterministic Golden Mode tour:
+//        Intro -> SQ80 V — Fire -> SQ80 V — Clean ->
+//        Harmonica — Slow Burn -> Piano — Boogie -> Clavinet — Smoky ->
+//        Head (Full Band) -> Wurli — Funky -> Synth — Rainy Blues ->
+//        Harmonica — Juke Joint -> Trading Licks ->
+//        Breakdown (Keys & Harp) -> Drum Solo -> All-Out Jam ->
+//        Outro -> Silence -> Intro
+//    - Instantiates `Song("NothingDoing", BPM, root, fIntro, allP)`
+//      and starts the scheduler with `song.play()`.
 // ============================================================
 
 96 => float BPM;
@@ -1731,6 +1790,7 @@ mkComp(rhythmGtrDev, outroRoots, outroQuals, 5, 5, 0, 84) @=> BluesCompPart @ rg
 
 mkComp(pianoDev, stdRoots, stdQuals, 12, 1, 0, 82) @=> BluesCompPart @ pianoCompStd;
 mkComp(pianoDev, qcRoots, qcQuals, 12, 1, 0, 82) @=> BluesCompPart @ pianoCompQC;
+mkComp(pianoDev, qcRoots, qcQuals, 12, 1, 0, 68) @=> BluesCompPart @ pianoCompBreakdown;
 mkComp(pianoDev, jazzRoots, jazzQuals, 12, 1, 0, 80) @=> BluesCompPart @ pianoCompJazz;
 mkComp(pianoDev, soloStopRoots, soloStopQuals, 4, 4, 0, 90) @=> BluesCompPart @ pianoStop;
 mkComp(pianoDev, outroRoots, outroQuals, 5, 5, 0, 86) @=> BluesCompPart @ pianoOutro;
@@ -1762,7 +1822,7 @@ mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 116, maskLead, false) @=> BluesImprovPa
 mkImprov(harpDev, stdRoots, 12, 1, 1, 94, maskHarp, false) @=> BluesImprovPart @ tradeHarp;
 mkImprov(synthLeadDev, stdRoots, 12, 5, 1, 114, maskSynth, false) @=> BluesImprovPart @ tradeSynth;
 
-mkImprov(harpDev, qcRoots, 12, 1, 1, 86, allBars, false) @=> BluesImprovPart @ breakdownHarp;
+mkImprov(harpDev, qcRoots, 12, 1, 1, 96, allBars, false) @=> BluesImprovPart @ breakdownHarp;
 
 mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 118, maskLead, false) @=> BluesImprovPart @ jamGtr;
 mkImprov(organDev, stdRoots, 12, 3, 1, 114, maskHarp, false) @=> BluesImprovPart @ jamOrgan;
@@ -1789,17 +1849,17 @@ allP << silPart;
 // Fragments
 // ============================================================
 Fragment fIntro(      "Intro",                   1, [bassIntro, drumIntro, organIntro]);
-Fragment fHead(       "Head (Full Band)",        1, [bassWalkQC, drumChicago, rgtrQC, pianoCompQC, headGtr, headHarp]);
+Fragment fGtrFire(    "SQ80 V — Fire",           1, [bassBoogieStd, drumTexas, rgtrStd, wurliCompStd, soloGtrFire]);
 Fragment fGtrClean(   "SQ80 V — Clean",          1, [bassWalkQC, drumChicago, rgtrQC, organCompQC, soloGtrClean]);
 Fragment fHarpSlow(   "Harmonica — Slow Burn",   1, [bassWalkStd, drumRide, rgtrStd, pianoCompStd, soloHarpSlow]);
 Fragment fPianoSolo(  "Piano — Boogie",          1, [bassWalkQC, drumRide, rgtrQC, organCompQC, soloPianoBoogie]);
 Fragment fClavSolo(   "Clavinet — Smoky",        1, [bassWalkJazz, drumRide, rgtrJazz, pianoCompJazz, soloClavSmoky]);
-Fragment fGtrFire(    "SQ80 V — Fire",           1, [bassBoogieStd, drumTexas, rgtrStd, wurliCompStd, soloGtrFire]);
+Fragment fHead(       "Head (Full Band)",        1, [bassWalkQC, drumChicago, rgtrQC, pianoCompQC, headGtr, headHarp]);
 Fragment fWurliSolo(  "Wurli — Funky",           1, [bassBoogieStd, drumChicago, rgtrStd, organCompStd, soloWurliFunk]);
 Fragment fSynthSolo(  "Synth — Rainy Blues",     1, [bassWalkJazz, drumRide, rgtrJazz, pianoCompJazz, organCompStd, soloSynthRainy]);
 Fragment fHarpJuke(   "Harmonica — Juke Joint",  1, [bassBoogieQC, drumChicago, rgtrQC, organCompQC, soloHarpJuke]);
 Fragment fTrading(    "Trading Licks",           1, [bassWalkStd, drumChicago, rgtrStd, wurliCompStd, tradeGtr, tradeHarp, tradeSynth]);
-Fragment fBreakdown(  "Breakdown (Keys & Harp)", 1, [bassSparse, pianoCompQC, wurliCompQC, breakdownHarp]);
+Fragment fBreakdown(  "Breakdown (Keys & Harp)", 1, [bassSparse, pianoCompBreakdown, wurliCompQC, breakdownHarp]);
 Fragment fDrumSolo(   "Drum Solo",               1, [bassStop, drumSoloPart, rgtrStop, pianoStop, organStop]);
 Fragment fAllOut(     "All-Out Jam",             1, [bassBoogieStd, drumTexas, rgtrStd, pianoCompStd, jamGtr, jamOrgan, jamSynth]);
 Fragment fOutro(      "Outro",                   1, [bassOutro, drumOutro, rgtrOutro, pianoOutro, organOutro, wurliOutro, outroGtr, outroHarp]);
@@ -1822,14 +1882,14 @@ fun void link(Fragment from, Fragment tos[], float w[])
     fts @=> from.nextFragments;
 }
 
-link(fIntro,   [fHead],    [1.0]);
+link(fIntro,   [fGtrFire],    [1.0]);
 
-link(fHead,
+link(fGtrFire,
      [fGtrClean, fHarpSlow, fPianoSolo, fClavSolo, fWurliSolo],
      [Math.random2f(1.5, 3.0), Math.random2f(1.2, 2.5), Math.random2f(1.0, 2.0), Math.random2f(1.0, 2.0), Math.random2f(0.8, 1.8)]);
 
 link(fGtrClean,
-     [fHarpSlow, fPianoSolo, fClavSolo, fTrading, fGtrFire],
+     [fHarpSlow, fPianoSolo, fClavSolo, fTrading, fHead],
      [Math.random2f(1.5, 2.8), Math.random2f(1.0, 2.2), Math.random2f(1.0, 2.0), Math.random2f(1.0, 2.0), Math.random2f(0.8, 1.8)]);
 
 link(fHarpSlow,
@@ -1837,14 +1897,14 @@ link(fHarpSlow,
      [Math.random2f(1.4, 2.8), Math.random2f(1.2, 2.4), Math.random2f(1.0, 2.0), Math.random2f(0.9, 1.9), Math.random2f(0.9, 1.8)]);
 
 link(fPianoSolo,
-     [fClavSolo, fWurliSolo, fGtrFire, fHarpJuke, fTrading],
+     [fClavSolo, fWurliSolo, fHead, fHarpJuke, fTrading],
      [Math.random2f(1.4, 2.8), Math.random2f(1.1, 2.3), Math.random2f(1.0, 2.2), Math.random2f(1.0, 2.0), Math.random2f(0.9, 1.9)]);
 
 link(fClavSolo,
-     [fGtrFire, fSynthSolo, fWurliSolo, fTrading],
+     [fHead, fSynthSolo, fWurliSolo, fTrading],
      [Math.random2f(1.4, 2.8), Math.random2f(1.2, 2.4), Math.random2f(1.0, 2.1), Math.random2f(0.9, 1.8)]);
 
-link(fGtrFire,
+link(fHead,
      [fWurliSolo, fHarpJuke, fAllOut, fTrading, fDrumSolo],
      [Math.random2f(1.4, 2.6), Math.random2f(1.1, 2.3), Math.random2f(1.0, 2.2), Math.random2f(0.9, 1.8), Math.random2f(0.15, 0.35)]);
 
@@ -1857,7 +1917,7 @@ link(fSynthSolo,
      [Math.random2f(1.4, 2.7), Math.random2f(1.1, 2.2), Math.random2f(1.1, 2.2), Math.random2f(0.8, 1.8), Math.random2f(0.9, 1.9)]);
 
 link(fHarpJuke,
-     [fTrading, fAllOut, fGtrFire, fBreakdown],
+     [fTrading, fAllOut, fHead, fBreakdown],
      [Math.random2f(1.5, 2.8), Math.random2f(1.1, 2.2), Math.random2f(0.9, 1.9), Math.random2f(0.8, 1.6)]);
 
 link(fTrading,
@@ -1869,11 +1929,11 @@ link(fBreakdown,
      [Math.random2f(0.25, 0.55), Math.random2f(1.2, 2.4), Math.random2f(1.0, 2.0), Math.random2f(0.9, 1.8), Math.random2f(0.9, 1.8)]);
 
 link(fDrumSolo,
-     [fAllOut, fGtrFire, fHarpJuke, fTrading],
+     [fAllOut, fHead, fHarpJuke, fTrading],
      [Math.random2f(2.0, 3.5), Math.random2f(1.2, 2.2), Math.random2f(1.0, 2.0), Math.random2f(0.9, 1.8)]);
 
 link(fAllOut,
-     [fOutro, fHead, fTrading],
+     [fOutro, fGtrFire, fTrading],
      [Math.random2f(1.8, 3.2), Math.random2f(1.0, 2.0), Math.random2f(0.8, 1.8)]);
 
 link(fOutro,   [fSilence], [1.0]);
