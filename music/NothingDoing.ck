@@ -521,7 +521,7 @@ class BluesImprovPart extends BluesPart
     fun BluesImprovPart(Patch p, int r[], int numBars, int pers, int oct, int vel, int mask[], int outro)
     {
         initPart(p);
-        12 => notesPerMeasure;
+        ((pers == 2 || pers == 4) && !outro ? 24 : 12) => notesPerMeasure;
         numBars => numberOfMeasures;
         r @=> roots;
         pers => personality;
@@ -581,6 +581,51 @@ class BluesImprovPart extends BluesPart
         return curIdx;
     }
 
+    fun int pickPassingMidi(int soloBase, int chordRoot, int lastMidi)
+    {
+        if (lastMidi < 0) return soloBase + bluesScale[curIdx];
+        ((lastMidi - soloBase) % 12 + 12) % 12 => int pc;
+        if (dir > 0 && pc == 3 && chordRoot == 0) return lastMidi + 1;
+        if (dir > 0 && pc == 5) return lastMidi + 1;
+        if (dir < 0 && pc == 7) return lastMidi - 1;
+        curIdx + dir => int nextIdx;
+        if (nextIdx < 0) 0 => nextIdx;
+        if (nextIdx >= bluesScale.cap()) bluesScale.cap() - 1 => nextIdx;
+        nextIdx => curIdx;
+        return soloBase + bluesScale[nextIdx];
+    }
+
+    fun void pickGracePair(int soloBase, int targetChordRoot, int outPair[])
+    {
+        Math.random2(0, 2) => int kind;
+        0 => int semi;
+        if (kind == 0) targetChordRoot + 3 => semi;
+        else if (kind == 1) targetChordRoot + 6 => semi;
+        else targetChordRoot + 11 => semi;
+        while (semi > 17) { 12 -=> semi; }
+        while (semi < 3) { 12 +=> semi; }
+        soloBase + semi => outPair[0];
+        soloBase + semi + 1 => outPair[1];
+    }
+
+    fun void pickTrillPair(int soloBase, int chordRoot, int outPair[])
+    {
+        Math.random2(0, 3) => int kind;
+        if (kind == 0) {
+            soloBase + 17 => outPair[0];
+            soloBase + 19 => outPair[1];
+        } else if (kind == 1) {
+            soloBase + 10 => outPair[0];
+            soloBase + 12 => outPair[1];
+        } else if (kind == 2) {
+            soloBase + 6 => outPair[0];
+            soloBase + 7 => outPair[1];
+        } else {
+            soloBase + 15 => outPair[0];
+            soloBase + (chordRoot == 0 ? 16 : 17) => outPair[1];
+        }
+    }
+
     fun void playBoogieLeftHand(int lhStyle, int lhRoot, int nextLhRoot, int bar, int s, dur stepDur, dur remain)
     {
         if (s % 3 == 1) return;
@@ -634,9 +679,129 @@ class BluesImprovPart extends BluesPart
         }
     }
 
+    fun void lhHit(int midi, int vel, dur d, dur remain)
+    {
+        if (d > remain) remain => d;
+        if (d < 15::ms) return;
+        patch.noteOn(clampMidi(midi), clampVel(vel + Math.random2(-4, 4)), d);
+    }
+
+    fun void playWurliFunkLeftHand(int lhStyle, int lhBase, int chordRoot, int nextChordRoot, int bar, int s, dur stepDur, dur remain)
+    {
+        lhBase + chordRoot => int wRoot;
+        lhBase + chordRoot + 4 => int g3;
+        if (g3 > lhBase + 13) { 12 -=> g3; }
+        lhBase + chordRoot + 10 => int g7;
+        if (g7 > lhBase + 13) { 12 -=> g7; }
+        lhBase + nextChordRoot - 1 => int approach;
+        baseVel - 22 => int v;
+
+        if (numberOfMeasures == 12 && bar == 10) {
+            if (s == 0 || s == 3 || s == 6 || s == 9) {
+                [12, 10, 9, 8] @=> int walkDown[];
+                stepDur * 1.9 => dur d;
+                lhHit(wRoot + walkDown[s / 3], v, d, remain);
+                lhHit(wRoot, v - 6, d, remain);
+            }
+            return;
+        }
+        if (numberOfMeasures == 12 && bar == 11) {
+            if (s == 0) {
+                stepDur * 2.2 => dur d;
+                lhHit(wRoot, v, d, remain);
+                lhHit(g3, v - 4, d, remain);
+                lhHit(g7, v - 6, d, remain);
+            } else if (s == 5) {
+                stepDur * 0.90 => dur d;
+                lhHit(g3, v - 4, d, remain);
+                lhHit(g7, v - 4, d, remain);
+            } else if (s == 8) {
+                stepDur * 1.0 => dur d;
+                lhHit(g3, v - 2, d, remain);
+                lhHit(g7, v - 2, d, remain);
+            } else if (s == 11) {
+                lhHit(approach, v - 6, stepDur * 0.85, remain);
+            }
+            return;
+        }
+
+        if (lhStyle == 0) {
+            // Ray Charles "What'd I Say" syncopated riff
+            if (s == 0) {
+                lhHit(wRoot, v, stepDur * 1.6, remain);
+                lhHit(g3, v - 4, stepDur * 1.6, remain);
+            } else if (s == 2 && Math.random2f(0.0, 1.0) < 0.75) {
+                lhHit(g7, v - 10, stepDur * 0.80, remain);
+            } else if (s == 3 && Math.random2f(0.0, 1.0) < 0.85) {
+                lhHit(g3, v - 4, stepDur * 0.95, remain);
+                lhHit(g7, v - 4, stepDur * 0.95, remain);
+            } else if (s == 5 && Math.random2f(0.0, 1.0) < 0.80) {
+                lhHit(g3, v - 2, stepDur * 1.35, remain);
+                lhHit(g7, v - 2, stepDur * 1.35, remain);
+            } else if (s == 8 && Math.random2f(0.0, 1.0) < 0.70) {
+                lhHit(wRoot, v - 8, stepDur * 0.85, remain);
+            } else if (s == 9 && Math.random2f(0.0, 1.0) < 0.75) {
+                lhHit(g3, v - 4, stepDur * 1.1, remain);
+                lhHit(g7, v - 4, stepDur * 1.1, remain);
+            } else if (s == 11 && Math.random2f(0.0, 1.0) < 0.65) {
+                lhHit((nextChordRoot != chordRoot ? approach : wRoot + 10), v - 8, stepDur * 0.85, remain);
+            }
+        } else if (lhStyle == 1) {
+            // Dirty pocket shell comping
+            if (s == 0) {
+                lhHit(wRoot, v + 2, stepDur * 1.5, remain);
+            } else if (s == 2 && Math.random2f(0.0, 1.0) < 0.80) {
+                lhHit(g3, v - 8, stepDur * 0.75, remain);
+                lhHit(g7, v - 8, stepDur * 0.75, remain);
+            } else if (s == 6 && Math.random2f(0.0, 1.0) < 0.85) {
+                lhHit(wRoot, v, stepDur * 1.4, remain);
+                lhHit(g3, v - 4, stepDur * 1.4, remain);
+                lhHit(g7, v - 6, stepDur * 1.4, remain);
+            } else if (s == 8 && Math.random2f(0.0, 1.0) < 0.70) {
+                lhHit(g3, v - 10, stepDur * 0.80, remain);
+                lhHit(g7, v - 10, stepDur * 0.80, remain);
+            } else if (s == 10 && Math.random2f(0.0, 1.0) < 0.40) {
+                lhHit(g3, v - 8, stepDur * 0.75, remain);
+                lhHit(g7, v - 8, stepDur * 0.75, remain);
+            } else if (s == 11 && Math.random2f(0.0, 1.0) < 0.65) {
+                if (nextChordRoot != chordRoot) {
+                    lhHit(approach, v - 6, stepDur * 0.90, remain);
+                } else {
+                    lhHit(g3, v - 6, stepDur * 0.90, remain);
+                    lhHit(g7, v - 6, stepDur * 0.90, remain);
+                }
+            }
+        } else {
+            // Soul-blues sliding b3->3->5->6->b7 groove
+            if (s == 0) {
+                lhHit(wRoot, v + 2, stepDur * 1.7, remain);
+                lhHit(wRoot + 7, v - 4, stepDur * 1.7, remain);
+            } else if (s == 2 && Math.random2f(0.0, 1.0) < 0.80) {
+                lhHit(wRoot + 3, v - 10, stepDur * 0.80, remain);
+            } else if (s == 3) {
+                lhHit(wRoot + 4, v - 2, stepDur * 1.5, remain);
+                lhHit(wRoot + 7, v - 6, stepDur * 1.5, remain);
+            } else if (s == 5 && Math.random2f(0.0, 1.0) < 0.75) {
+                lhHit(wRoot + 9, v - 8, stepDur * 0.85, remain);
+            } else if (s == 6) {
+                lhHit(wRoot + 10, v, stepDur * 1.6, remain);
+                lhHit(g3, v - 6, stepDur * 1.6, remain);
+            } else if (s == 8 && Math.random2f(0.0, 1.0) < 0.70) {
+                lhHit(wRoot + 9, v - 10, stepDur * 0.80, remain);
+            } else if (s == 9) {
+                lhHit(wRoot + 7, v - 4, stepDur * 1.4, remain);
+                lhHit(g7, v - 8, stepDur * 1.4, remain);
+            } else if (s == 11 && Math.random2f(0.0, 1.0) < 0.70) {
+                lhHit((nextChordRoot != chordRoot ? approach : wRoot + 10), v - 8, stepDur * 0.85, remain);
+            }
+        }
+    }
+
     fun void play(SongContext song)
     {
-        song.whole() / notesPerMeasure => dur stepDur;
+        (notesPerMeasure == 24) => int isDoubleTime;
+        song.whole() / notesPerMeasure => dur tickDur;
+        song.whole() / 12 => dur tripletDur;
         song.rootNote + octOffset * 12 => int soloBase;
         song.rootNote - 12 => int lhBase;
         numberOfMeasures * notesPerMeasure => int totalSteps;
@@ -648,6 +813,19 @@ class BluesImprovPart extends BluesPart
 
         // Decide phrase density per 2-bar pair
         1 => int phraseActive;
+
+        // Double-time ornament tracking (Piano Boogie & Wurli Funk)
+        0 => int trillRemain;
+        0 => int trillStep;
+        0 => int trillCount;
+        0 => int nextTrillBar;
+        int trillPair[2];
+        int gracePair[2];
+        -1 => int pendingResolveMidi;
+        -1 => int lastPlayedMidi;
+        -10 => int lastExtraTick;
+        0 => int holdNextPassingLanding;
+        -1 => int holdUntilTick;
 
         for (0 => int bar; bar < numberOfMeasures; bar++) {
             roots[bar % roots.cap()] => int chordRoot;
@@ -668,133 +846,243 @@ class BluesImprovPart extends BluesPart
 
             // Classic blues turnaround signature in bar 11-12
             [12, 10, 9, 8, 7, 5, 3, 4] @=> int turnaroundOffsets[];
+            0 => int extraNotesThisBar;
 
-            for (0 => int s; s < 12; s++) {
+            for (0 => int tick; tick < notesPerMeasure; tick++) {
                 if (song.restartRequested) return;
-                bar * 12 + s => int absStep;
-                (totalSteps - absStep) * stepDur => dur remain;
+                bar * notesPerMeasure + tick => int absTick;
+                (totalSteps - absTick) * tickDur => dur remain;
+                (!isDoubleTime || tick % 2 == 0) => int isMainStep;
+                (isDoubleTime ? tick / 2 : tick) => int s;
 
                 if (!barEnabled) {
-                    song.advance(stepDur);
+                    0 => trillRemain;
+                    -1 => pendingResolveMidi;
+                    0 => holdNextPassingLanding;
+                    -1 => holdUntilTick;
+                    song.advance(tickDur);
                     continue;
                 }
 
-                if (personality == 2 && !isOutro) {
-                    playBoogieLeftHand(boogieLhStyle, lhRoot, nextLhRoot, bar, s, stepDur, remain);
+                if (personality == 2 && !isOutro && isMainStep) {
+                    playBoogieLeftHand(boogieLhStyle, lhRoot, nextLhRoot, bar, s, tripletDur, remain);
+                } else if (personality == 4 && !isOutro && isMainStep) {
+                    playWurliFunkLeftHand(boogieLhStyle, lhBase, chordRoot, nextR, bar, s, tripletDur, remain);
                 }
 
                 false => int playNote;
                 -1 => int midiNote;
                 baseVel => int vel;
-                stepDur * 1.4 => dur ndur;
+                tripletDur * 1.4 => dur ndur;
                 false => int addDoubleStop;
 
-                if (isOutro) {
-                    // Outro tag: descending blues sigh in bar 1-2, final bend in bar 3-4
-                    if (bar == 0 && (s == 0 || s == 3 || s == 6 || s == 9)) {
-                        true => playNote;
-                        soloBase + bluesScale[6 - (s / 3)] => midiNote;
-                        stepDur * 2.5 => ndur;
-                    } else if (bar == 1 && (s == 0 || s == 5 || s == 9)) {
-                        true => playNote;
-                        soloBase + (s == 0 ? 5 : (s == 5 ? 3 : 4)) => midiNote;
-                        stepDur * 3.0 => ndur;
-                    } else if (bar == 2 && s == 0) {
-                        true => playNote;
-                        soloBase + 12 => midiNote;
-                        stepDur * 8.0 => ndur;
-                    }
-                } else if (numberOfMeasures == 12 && bar == 10 && (s == 0 || s == 3 || s == 6 || s == 9)) {
-                    // Bar 11 turnaround melodic descent
+                if (isDoubleTime && trillRemain > 0) {
                     true => playNote;
-                    soloBase + turnaroundOffsets[s / 3] => midiNote;
-                    baseVel + 4 => vel;
-                    stepDur * 2.6 => ndur;
-                } else if (numberOfMeasures == 12 && bar == 11 && (s == 0 || s == 5 || s == 9)) {
-                    // Bar 12 turnaround resolve
+                    (trillStep % 2 == 0 ? trillPair[0] : trillPair[1]) => midiNote;
+                    if (trillRemain == 1) {
+                        baseVel - 6 + Math.random2(-3, 3) => vel;
+                        tripletDur * 2.6 => ndur;
+                        absTick + 4 => holdUntilTick;
+                    } else {
+                        (trillStep == 0 ? baseVel - 16 : baseVel - 20) + Math.random2(-3, 3) => vel;
+                        tickDur * 0.90 => ndur;
+                    }
+                    trillStep++;
+                    trillRemain--;
+                } else if (isDoubleTime && isMainStep && pendingResolveMidi > 0) {
                     true => playNote;
-                    soloBase + (s == 0 ? 7 : (s == 5 ? 10 : 12)) => midiNote;
-                    (s == 0 ? baseVel + 4 : baseVel - 4) => vel;
-                    stepDur * (s == 0 ? 4.2 : 2.4) => ndur;
-                } else {
-                    // 2-bar Call and Response structure:
-                    // Even bars (bar % 2 == 0): Call phrase
-                    // Odd bars (bar % 2 == 1): Resolve on beat 1-2, breathe beats 2.5-3, optional pickup on step 9..11
-                    (bar % 2 == 1) => int isResponseBar;
-                    false => int inBreathingRest;
-                    if (isResponseBar && s >= 4 && s <= 8) {
-                        true => inBreathingRest;
+                    pendingResolveMidi => midiNote;
+                    -1 => pendingResolveMidi;
+                    baseVel + 6 + Math.random2(-4, 4) => vel;
+                    tripletDur * 2.2 => ndur;
+                    if (Math.random2f(0.0, 1.0) < 0.20) {
+                        true => addDoubleStop;
+                    }
+                } else if (isDoubleTime && isMainStep && holdNextPassingLanding) {
+                    0 => holdNextPassingLanding;
+                    true => playNote;
+                    pickNextScaleIndex(bar, s, chordRoot) => int idx;
+                    bluesScale[idx] => int semitone;
+                    if (dir > 0 && (semitone % 12) == 3 && chordRoot == 0 && Math.random2f(0.0, 1.0) < 0.35) {
+                        semitone + 1 => semitone;
+                    }
+                    soloBase + semitone => midiNote;
+                    (s % 3 == 0 ? baseVel + 4 : baseVel - 4) + Math.random2(-5, 5) => vel;
+                    (tick >= 20 ? tripletDur * 2.0 : tripletDur * 2.5) => ndur;
+                    absTick + 3 => holdUntilTick;
+                } else if (isMainStep) {
+                    if (isDoubleTime && !(numberOfMeasures == 12 && bar >= 10) && trillCount < 2 && bar >= nextTrillBar &&
+                        absTick >= holdUntilTick) {
+                        (bar % 2 == 1 && s >= 4 && s <= 8) => int restNow;
+                        if (!restNow && (tick == 0 || tick == 12)) {
+                            0.0 => float trillProb;
+                            if ((bar == 4 || bar == 8) && tick == 0) 0.38 => trillProb;
+                            else if (bar % 2 == 0 && tick == 12) 0.22 => trillProb;
+                            if (trillProb > 0.0 && Math.random2f(0.0, 1.0) < trillProb) {
+                                pickTrillPair(soloBase, chordRoot, trillPair);
+                                true => playNote;
+                                trillPair[0] => midiNote;
+                                baseVel - 16 + Math.random2(-3, 3) => vel;
+                                tickDur * 0.90 => ndur;
+                                1 => trillStep;
+                                6 => trillRemain;
+                                trillCount++;
+                                bar + 4 => nextTrillBar;
+                            }
+                        }
                     }
 
-                    if (!inBreathingRest) {
-                        0.0 => float p;
-                        if (personality == 1) {
-                            // Harmonica: sustained wails & expressive pauses
-                            if (s == 0) 0.85 => p;
-                            else if (s == 2 || s == 5 || s == 8) 0.45 => p;
-                            else if (s == 3 || s == 6 || s == 9) 0.55 => p;
-                            else if (s == 11) 0.40 => p;
-                            else 0.15 => p;
-                        } else if (personality == 3) {
-                            // B-3 Organ: Jimmy Smith triplet runs
-                            if (s % 3 == 0) 0.80 => p;
-                            else if (s % 3 == 2) 0.65 => p;
-                            else if (phraseActive == 1) 0.55 => p;
-                            else 0.15 => p;
-                        } else if (personality == 5) {
-                            // CS-80 Synth: soaring lyrical lines
-                            if (s == 0 || s == 6) 0.85 => p;
-                            else if (s == 2 || s == 5 || s == 9) 0.50 => p;
-                            else 0.20 => p;
-                        } else {
-                            // Lead Guitar / Piano / Wurli: swung blues licks
-                            if (s == 0 || s == 6) 0.82 => p;
-                            else if (s == 2 || s == 5 || s == 8 || s == 11) 0.68 => p;
-                            else if (s == 3 || s == 9) 0.58 => p;
-                            else if (phraseActive == 1) 0.48 => p;
-                            else 0.12 => p;
-                        }
-
-                        if (isResponseBar && s >= 1 && s <= 3) {
-                            p * 0.6 => p;
-                        }
-
-                        if (Math.random2f(0.0, 1.0) < p) {
+                    if (!playNote) {
+                        if (isOutro) {
+                            // Outro tag: descending blues sigh in bar 1-2, final bend in bar 3-4
+                            if (bar == 0 && (s == 0 || s == 3 || s == 6 || s == 9)) {
+                                true => playNote;
+                                soloBase + bluesScale[6 - (s / 3)] => midiNote;
+                                tripletDur * 2.5 => ndur;
+                            } else if (bar == 1 && (s == 0 || s == 5 || s == 9)) {
+                                true => playNote;
+                                soloBase + (s == 0 ? 5 : (s == 5 ? 3 : 4)) => midiNote;
+                                tripletDur * 3.0 => ndur;
+                            } else if (bar == 2 && s == 0) {
+                                true => playNote;
+                                soloBase + 12 => midiNote;
+                                tripletDur * 8.0 => ndur;
+                            }
+                        } else if (numberOfMeasures == 12 && bar == 10 && (s == 0 || s == 3 || s == 6 || s == 9)) {
+                            // Bar 11 turnaround melodic descent
                             true => playNote;
-                            pickNextScaleIndex(bar, s, chordRoot) => int idx;
-                            bluesScale[idx] => int semitone;
-
-                            // Blues b3 -> maj3 sweetening on A7 or D7 when ascending
-                            if (dir > 0 && (semitone % 12) == 3 && chordRoot == 0 && Math.random2f(0.0, 1.0) < 0.35) {
-                                semitone + 1 => semitone;
-                            }
-                            soloBase + semitone => midiNote;
-
-                            // Dynamic phrasing
-                            (s % 3 == 0 ? baseVel + 6 : baseVel - 6) + Math.random2(-6, 6) => vel;
-
-                            // Duration by personality and phrasing
-                            if (personality == 1 || personality == 5) {
-                                // Harmonica / CS-80 hold long singing notes on downbeats
-                                (s == 0 || s == 6 ? stepDur * 4.2 : stepDur * 1.6) => ndur;
-                            } else if (isResponseBar && s == 0) {
-                                stepDur * 3.8 => ndur;
-                            } else if (s % 3 == 0 && Math.random2f(0.0, 1.0) < 0.35) {
-                                stepDur * 2.6 => ndur;
-                            } else {
-                                stepDur * 0.92 => ndur;
+                            soloBase + turnaroundOffsets[s / 3] => midiNote;
+                            baseVel + 4 => vel;
+                            tripletDur * 2.6 => ndur;
+                        } else if (numberOfMeasures == 12 && bar == 11 && (s == 0 || s == 5 || s == 9)) {
+                            // Bar 12 turnaround resolve
+                            true => playNote;
+                            soloBase + (s == 0 ? 7 : (s == 5 ? 10 : 12)) => midiNote;
+                            (s == 0 ? baseVel + 4 : baseVel - 4) => vel;
+                            tripletDur * (s == 0 ? 4.2 : (isDoubleTime && s == 9 ? 3.0 : 2.4)) => ndur;
+                        } else {
+                            // 2-bar Call and Response structure:
+                            // Even bars (bar % 2 == 0): Call phrase
+                            // Odd bars (bar % 2 == 1): Resolve on beat 1-2, breathe beats 2.5-3, optional pickup on step 9..11
+                            (bar % 2 == 1) => int isResponseBar;
+                            false => int inBreathingRest;
+                            if ((isResponseBar && s >= 4 && s <= 8) || (isDoubleTime && absTick < holdUntilTick)) {
+                                true => inBreathingRest;
                             }
 
-                            // Guitar / Piano / Wurli double-stop peak accent
-                            if ((personality == 0 || personality == 2 || personality == 4) &&
-                                (s == 0 || s == 6) && Math.random2f(0.0, 1.0) < 0.25) {
-                                true => addDoubleStop;
+                            if (!inBreathingRest) {
+                                0.0 => float p;
+                                if (personality == 1) {
+                                    // Harmonica: sustained wails & expressive pauses
+                                    if (s == 0) 0.85 => p;
+                                    else if (s == 2 || s == 5 || s == 8) 0.45 => p;
+                                    else if (s == 3 || s == 6 || s == 9) 0.55 => p;
+                                    else if (s == 11) 0.40 => p;
+                                    else 0.15 => p;
+                                } else if (personality == 3) {
+                                    // B-3 Organ: Jimmy Smith triplet runs
+                                    if (s % 3 == 0) 0.80 => p;
+                                    else if (s % 3 == 2) 0.65 => p;
+                                    else if (phraseActive == 1) 0.55 => p;
+                                    else 0.15 => p;
+                                } else if (personality == 5) {
+                                    // CS-80 Synth: soaring lyrical lines
+                                    if (s == 0 || s == 6) 0.85 => p;
+                                    else if (s == 2 || s == 5 || s == 9) 0.50 => p;
+                                    else 0.20 => p;
+                                } else {
+                                    // Lead Guitar / Piano / Wurli: swung blues licks
+                                    if (s == 0 || s == 6) 0.82 => p;
+                                    else if (s == 2 || s == 5 || s == 8 || s == 11) 0.68 => p;
+                                    else if (s == 3 || s == 9) 0.58 => p;
+                                    else if (phraseActive == 1) 0.48 => p;
+                                    else 0.12 => p;
+                                }
+
+                                if (isResponseBar && s >= 1 && s <= 3) {
+                                    p * 0.6 => p;
+                                }
+
+                                if (Math.random2f(0.0, 1.0) < p) {
+                                    true => playNote;
+                                    pickNextScaleIndex(bar, s, chordRoot) => int idx;
+                                    bluesScale[idx] => int semitone;
+
+                                    // Blues b3 -> maj3 sweetening on A7 or D7 when ascending
+                                    if (dir > 0 && (semitone % 12) == 3 && chordRoot == 0 && Math.random2f(0.0, 1.0) < 0.35) {
+                                        semitone + 1 => semitone;
+                                    }
+                                    soloBase + semitone => midiNote;
+
+                                    // Dynamic phrasing
+                                    (s % 3 == 0 ? baseVel + 6 : baseVel - 6) + Math.random2(-6, 6) => vel;
+
+                                    // Duration by personality and phrasing
+                                    if (personality == 1 || personality == 5) {
+                                        // Harmonica / CS-80 hold long singing notes on downbeats
+                                        (s == 0 || s == 6 ? tripletDur * 4.2 : tripletDur * 1.6) => ndur;
+                                    } else if (isResponseBar && s == 0) {
+                                        tripletDur * 3.8 => ndur;
+                                    } else if (s % 3 == 0 && Math.random2f(0.0, 1.0) < 0.35) {
+                                        tripletDur * 2.6 => ndur;
+                                    } else {
+                                        tripletDur * 0.92 => ndur;
+                                    }
+
+                                    // Guitar / Piano / Wurli double-stop peak accent
+                                    if ((personality == 0 || personality == 2 || personality == 4) &&
+                                        (s == 0 || s == 6) && Math.random2f(0.0, 1.0) < 0.25) {
+                                        true => addDoubleStop;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (numberOfMeasures == 12 && bar == 11 && tick == 17) {
+                        if (Math.random2f(0.0, 1.0) < 0.50) {
+                            true => playNote;
+                            soloBase + 11 => midiNote;
+                            baseVel - 20 => vel;
+                            tickDur * 0.85 => ndur;
+                        }
+                    } else if (!(numberOfMeasures == 12 && bar >= 10)) {
+                        ((bar % 2 == 1) && s >= 4 && s <= 8) => int inBreathingRest;
+                        if (!inBreathingRest && absTick >= holdUntilTick &&
+                            extraNotesThisBar < 2 && absTick >= lastExtraTick + 4) {
+                            if ((tick == 11 || (tick == 23 && bar < 9)) && Math.random2f(0.0, 1.0) < 0.24) {
+                                (tick == 23 ? nextR : chordRoot) => int targetR;
+                                pickGracePair(soloBase, targetR, gracePair);
+                                true => playNote;
+                                gracePair[0] => midiNote;
+                                gracePair[1] => pendingResolveMidi;
+                                baseVel - 6 + Math.random2(-3, 3) => vel;
+                                tickDur * 0.85 => ndur;
+                                extraNotesThisBar++;
+                                absTick => lastExtraTick;
+                            } else if ((tick == 5 || tick == 17) && Math.random2f(0.0, 1.0) < 0.10) {
+                                true => playNote;
+                                pickPassingMidi(soloBase, chordRoot, lastPlayedMidi) => midiNote;
+                                baseVel + 2 + Math.random2(-4, 4) => vel;
+                                tickDur * 0.80 => ndur;
+                                extraNotesThisBar++;
+                                absTick => lastExtraTick;
+                            } else if ((tick == 3 || tick == 7 || tick == 9 || tick == 15 || tick == 19 || tick == 21) &&
+                                       Math.random2f(0.0, 1.0) < (phraseActive == 1 ? 0.18 : 0.11)) {
+                                true => playNote;
+                                pickPassingMidi(soloBase, chordRoot, lastPlayedMidi) => midiNote;
+                                baseVel - 22 + Math.random2(-4, 4) => vel;
+                                tickDur * 0.90 => ndur;
+                                extraNotesThisBar++;
+                                absTick => lastExtraTick;
+                                1 => holdNextPassingLanding;
                             }
                         }
                     }
                 }
 
                 if (playNote && midiNote > 0) {
+                    midiNote => lastPlayedMidi;
                     if (ndur > remain) remain => ndur;
                     if (ndur >= 15::ms) {
                         patch.noteOn(clampMidi(midiNote), clampVel(vel), ndur);
@@ -804,7 +1092,7 @@ class BluesImprovPart extends BluesPart
                         }
                     }
                 }
-                song.advance(stepDur);
+                song.advance(tickDur);
             }
         }
     }
@@ -1466,7 +1754,7 @@ mkImprov(leadGtrDev, stdRoots, 12, 0, 1, 120, allBars, false) @=> BluesImprovPar
 mkImprov(harpDev, stdRoots, 12, 1, 1, 94, allBars, false) @=> BluesImprovPart @ soloHarpSlow;
 mkImprov(harpDev, qcRoots, 12, 1, 1, 98, allBars, false) @=> BluesImprovPart @ soloHarpJuke;
 mkImprov(pianoDev, qcRoots, 12, 2, 1, 116, allBars, false) @=> BluesImprovPart @ soloPianoBoogie;
-mkImprov(organDev, jazzRoots, 12, 3, 1, 114, allBars, false) @=> BluesImprovPart @ soloOrganSmoky;
+mkImprov(synthLeadDev, jazzRoots, 12, 3, 1, 114, allBars, false) @=> BluesImprovPart @ soloClavSmoky;
 mkImprov(wurliDev, stdRoots, 12, 4, 1, 116, allBars, false) @=> BluesImprovPart @ soloWurliFunk;
 mkImprov(synthLeadDev, jazzRoots, 12, 5, 1, 114, allBars, false) @=> BluesImprovPart @ soloSynthRainy;
 
@@ -1502,11 +1790,11 @@ allP << silPart;
 // ============================================================
 Fragment fIntro(      "Intro",                   1, [bassIntro, drumIntro, organIntro]);
 Fragment fHead(       "Head (Full Band)",        1, [bassWalkQC, drumChicago, rgtrQC, pianoCompQC, headGtr, headHarp]);
-Fragment fGtrClean(   "Lead Guitar — Clean",     1, [bassWalkQC, drumChicago, rgtrQC, organCompQC, soloGtrClean]);
+Fragment fGtrClean(   "SQ80 V — Clean",          1, [bassWalkQC, drumChicago, rgtrQC, organCompQC, soloGtrClean]);
 Fragment fHarpSlow(   "Harmonica — Slow Burn",   1, [bassWalkStd, drumRide, rgtrStd, pianoCompStd, soloHarpSlow]);
 Fragment fPianoSolo(  "Piano — Boogie",          1, [bassWalkQC, drumRide, rgtrQC, organCompQC, soloPianoBoogie]);
-Fragment fOrganSolo(  "B-3 Organ — Smoky",       1, [bassWalkJazz, drumRide, rgtrJazz, pianoCompJazz, soloOrganSmoky]);
-Fragment fGtrFire(    "Lead Guitar — Fire",      1, [bassBoogieStd, drumTexas, rgtrStd, wurliCompStd, soloGtrFire]);
+Fragment fClavSolo(   "Clavinet — Smoky",        1, [bassWalkJazz, drumRide, rgtrJazz, pianoCompJazz, soloClavSmoky]);
+Fragment fGtrFire(    "SQ80 V — Fire",           1, [bassBoogieStd, drumTexas, rgtrStd, wurliCompStd, soloGtrFire]);
 Fragment fWurliSolo(  "Wurli — Funky",           1, [bassBoogieStd, drumChicago, rgtrStd, organCompStd, soloWurliFunk]);
 Fragment fSynthSolo(  "Synth — Rainy Blues",     1, [bassWalkJazz, drumRide, rgtrJazz, pianoCompJazz, organCompStd, soloSynthRainy]);
 Fragment fHarpJuke(   "Harmonica — Juke Joint",  1, [bassBoogieQC, drumChicago, rgtrQC, organCompQC, soloHarpJuke]);
@@ -1537,22 +1825,22 @@ fun void link(Fragment from, Fragment tos[], float w[])
 link(fIntro,   [fHead],    [1.0]);
 
 link(fHead,
-     [fGtrClean, fHarpSlow, fPianoSolo, fOrganSolo, fWurliSolo],
+     [fGtrClean, fHarpSlow, fPianoSolo, fClavSolo, fWurliSolo],
      [Math.random2f(1.5, 3.0), Math.random2f(1.2, 2.5), Math.random2f(1.0, 2.0), Math.random2f(1.0, 2.0), Math.random2f(0.8, 1.8)]);
 
 link(fGtrClean,
-     [fHarpSlow, fPianoSolo, fOrganSolo, fTrading, fGtrFire],
+     [fHarpSlow, fPianoSolo, fClavSolo, fTrading, fGtrFire],
      [Math.random2f(1.5, 2.8), Math.random2f(1.0, 2.2), Math.random2f(1.0, 2.0), Math.random2f(1.0, 2.0), Math.random2f(0.8, 1.8)]);
 
 link(fHarpSlow,
-     [fPianoSolo, fOrganSolo, fSynthSolo, fBreakdown, fTrading],
+     [fPianoSolo, fClavSolo, fSynthSolo, fBreakdown, fTrading],
      [Math.random2f(1.4, 2.8), Math.random2f(1.2, 2.4), Math.random2f(1.0, 2.0), Math.random2f(0.9, 1.9), Math.random2f(0.9, 1.8)]);
 
 link(fPianoSolo,
-     [fOrganSolo, fWurliSolo, fGtrFire, fHarpJuke, fTrading],
+     [fClavSolo, fWurliSolo, fGtrFire, fHarpJuke, fTrading],
      [Math.random2f(1.4, 2.8), Math.random2f(1.1, 2.3), Math.random2f(1.0, 2.2), Math.random2f(1.0, 2.0), Math.random2f(0.9, 1.9)]);
 
-link(fOrganSolo,
+link(fClavSolo,
      [fGtrFire, fSynthSolo, fWurliSolo, fTrading],
      [Math.random2f(1.4, 2.8), Math.random2f(1.2, 2.4), Math.random2f(1.0, 2.1), Math.random2f(0.9, 1.8)]);
 
@@ -1577,7 +1865,7 @@ link(fTrading,
      [Math.random2f(1.4, 2.6), Math.random2f(1.2, 2.4), Math.random2f(0.8, 1.6), Math.random2f(0.8, 1.6), Math.random2f(0.15, 0.35)]);
 
 link(fBreakdown,
-     [fDrumSolo, fAllOut, fHarpSlow, fOrganSolo, fSynthSolo],
+     [fDrumSolo, fAllOut, fHarpSlow, fClavSolo, fSynthSolo],
      [Math.random2f(0.25, 0.55), Math.random2f(1.2, 2.4), Math.random2f(1.0, 2.0), Math.random2f(0.9, 1.8), Math.random2f(0.9, 1.8)]);
 
 link(fDrumSolo,
