@@ -30,6 +30,7 @@ const activeRetriggerAnims = new Map();
 
 const modalCallbacks = {
   openPresetModal: () => {},
+  openUniversalPresetModal: () => {},
   openWarningModal: () => {},
 };
 
@@ -370,7 +371,7 @@ function findFirstUnusedChannelForSynth(devIdx, targetName, maxChannels) {
   return null;
 }
 
-function resolveChannelForSynthChange(devIdx, synthName) {
+export function resolveChannelForSynthChange(devIdx, synthName) {
   const devices = (state.chuckState && Array.isArray(state.chuckState.devices)) ? state.chuckState.devices : [];
   const targetKey = synthName ? synthName.toLowerCase() : '';
   const metaMap = state.presetCatalog && state.presetCatalog.synthMeta;
@@ -725,9 +726,22 @@ export function initDevicesEvents() {
         const devIdx = parseInt(row.dataset.dev, 10);
         if (!isNaN(devIdx)) {
           send('device', devIdx);
-          selectDeviceForSynthUi(devIdx, { toggleIfSame: Boolean(e.target.closest('.device-badge')) });
+          selectDeviceForSynthUi(devIdx, { toggleIfSame: e.detail === 1 && Boolean(e.target.closest('.device-badge')) });
         }
       }
+    });
+
+    wrap.addEventListener('dblclick', (e) => {
+      if (e.target.closest('select, input, button, .knob-svg, .editable-num, .patch-title-clickable')) {
+        return;
+      }
+      const row = e.target.closest('tr[data-dev]');
+      if (!row) return;
+      const devIdx = parseInt(row.dataset.dev, 10);
+      if (isNaN(devIdx)) return;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      modalCallbacks.openUniversalPresetModal(devIdx);
     });
 
     wrap.addEventListener('change', (e) => {

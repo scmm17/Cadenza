@@ -74,6 +74,49 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
   let lastAutoResyncMissingSig = '';
   let autoResyncAttempts = 0;
   const clearedAuSynths = new Set();
+  const pendingSynthPreset = new Map();
+  const latestDevGen = new Map();
+  let synthPresetSeq = 0;
+
+  function clearPendingSynthPreset(devIdx) {
+    const idxNum = parseInt(devIdx, 10);
+    latestDevGen.set(idxNum, ++synthPresetSeq);
+    const pending = pendingSynthPreset.get(idxNum);
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingSynthPreset.delete(idxNum);
+    }
+  }
+
+  function clearAllPendingSynthPresets() {
+    for (const pending of pendingSynthPreset.values()) {
+      clearTimeout(pending.timer);
+    }
+    pendingSynthPreset.clear();
+  }
+
+  function finishPendingSynthPreset(entry) {
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    const cur = pendingSynthPreset.get(entry.devIdx);
+    if (cur && cur.gen === entry.gen) {
+      pendingSynthPreset.delete(entry.devIdx);
+    }
+    if (latestDevGen.get(entry.devIdx) !== entry.gen) return;
+    shared.lastSyncedSynthSig = '';
+    if (!entry.presetName) {
+      if (shared.lastState && Array.isArray(shared.lastState.devices)) {
+        syncVirtualSynths(shared.lastState.devices, shared.lastState);
+      }
+      return;
+    }
+    const clearPromise = entry.synthName ? clearAuEdits(entry.synthName) : Promise.resolve();
+    clearPromise.finally(() => {
+      if (latestDevGen.get(entry.devIdx) !== entry.gen) return;
+      console.log(`→ ChucK: /cadenza/setPreset dev=${entry.devIdx} preset="${entry.presetName}"`);
+      chuckClient.send('/cadenza/setPreset', entry.devIdx, String(entry.presetName));
+    });
+  }
 
   function normalizeAuSynthKey(name) {
     return String(name || '')
@@ -550,6 +593,29 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
       try {
         const state = JSON.parse(jsonStr);
         shared.lastState = state;
+        if (pendingSynthPreset.size > 0 && Array.isArray(state.devices)) {
+          for (const [idxNum, entry] of [...pendingSynthPreset.entries()]) {
+            const dev = state.devices.find(d => d && parseInt(d.index, 10) === idxNum);
+            if (!dev) continue;
+            if (entry.step === 'awaitSynth' && dev.uiName === entry.synthName) {
+              clearTimeout(entry.timer);
+              if (entry.channel != null && parseInt(dev.channel, 10) !== entry.channel) {
+                entry.step = 'awaitChannel';
+                entry.timer = setTimeout(() => finishPendingSynthPreset(entry), 400);
+                console.log(`→ ChucK: /cadenza/setChannel dev=${idxNum} channel=${entry.channel}`);
+                chuckClient.send('/cadenza/setChannel', idxNum, entry.channel);
+              } else {
+                finishPendingSynthPreset(entry);
+              }
+            } else if (
+              entry.step === 'awaitChannel' &&
+              dev.uiName === entry.synthName &&
+              parseInt(dev.channel, 10) === entry.channel
+            ) {
+              finishPendingSynthPreset(entry);
+            }
+          }
+        }
         const synthSig = [
           state.songName || '',
           state.patchSetName || '',
@@ -557,7 +623,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
             ? state.devices.map(d => d ? `${d.uiName || ''}:${d.bank}:${d.program}:${d.patchName || ''}` : '')
             : []),
         ].join('|');
-        if (synthSig !== shared.lastSyncedSynthSig) {
+        if (pendingSynthPreset.size === 0 && synthSig !== shared.lastSyncedSynthSig) {
           shared.lastSyncedSynthSig = synthSig;
           autoResyncAttempts = 0;
           lastAutoResyncMissingSig = '';
@@ -709,6 +775,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
 
     switch (cmd.type) {
       case 'shutdown': {
+        clearAllPendingSynthPresets();
         console.log('→ ChucK: /cadenza/shutdown 1');
         chuckClient.send('/cadenza/shutdown', 1);
         shared.lastState = null;
@@ -778,6 +845,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         break;
       }
       case 'loadSong': {
+        clearAllPendingSynthPresets();
         console.log(`→ ChucK: shutdown & load ${cmd.value}`);
         shared.lastLoadedSong = cmd.value;
         clearAuEdits('');
@@ -830,6 +898,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         const { devIdx, presetName } = cmd.value || {};
         if (devIdx != null && presetName) {
           const idxNum = parseInt(devIdx, 10);
+          clearPendingSynthPreset(idxNum);
           const devices = (shared.lastState && Array.isArray(shared.lastState.devices)) ? shared.lastState.devices : [];
           const targetDev = devices.find(d => d && parseInt(d.index, 10) === idxNum);
           shared.lastSyncedSynthSig = '';
@@ -847,6 +916,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         const { devIdx, synthName } = cmd.value || cmd || {};
         if (devIdx != null && synthName) {
           const targetIdx = parseInt(devIdx, 10);
+          clearPendingSynthPreset(targetIdx);
           const nextUiName = String(synthName);
           console.log(`→ ChucK: /cadenza/setSynth dev=${targetIdx} synth="${nextUiName}"`);
           chuckClient.send('/cadenza/setSynth', targetIdx, nextUiName);
@@ -861,6 +931,78 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         }
         break;
       }
+      case 'setSynthAndPreset': {
+        const { devIdx, synthName, channel, presetName } = cmd.value || cmd || {};
+        if (devIdx == null || !synthName) break;
+        const idxNum = parseInt(devIdx, 10);
+        const nextUiName = String(synthName);
+        const nextCh = channel != null ? parseInt(channel, 10) : null;
+        const nextPreset = presetName ? String(presetName) : '';
+
+        clearPendingSynthPreset(idxNum);
+        const gen = latestDevGen.get(idxNum);
+
+        const devices = (shared.lastState && Array.isArray(shared.lastState.devices))
+          ? shared.lastState.devices
+          : [];
+        const currentDev = devices.find(d => d && parseInt(d.index, 10) === idxNum);
+
+        if (currentDev && currentDev.uiName && currentDev.uiName !== nextUiName) {
+          clearAuEdits(currentDev.uiName);
+        }
+
+        if (!currentDev || currentDev.uiName !== nextUiName) {
+          const entry = {
+            gen,
+            devIdx: idxNum,
+            synthName: nextUiName,
+            channel: nextCh,
+            presetName: nextPreset,
+            step: 'awaitSynth',
+            timer: null,
+          };
+          entry.timer = setTimeout(() => {
+            const cur = pendingSynthPreset.get(idxNum);
+            if (!cur || cur.gen !== gen) return;
+            if (cur.step === 'awaitSynth' && cur.channel != null) {
+              cur.step = 'awaitChannel';
+              console.log(`→ ChucK: /cadenza/setChannel dev=${idxNum} channel=${cur.channel} (fallback)`);
+              chuckClient.send('/cadenza/setChannel', idxNum, cur.channel);
+              cur.timer = setTimeout(() => finishPendingSynthPreset(cur), 400);
+            } else {
+              finishPendingSynthPreset(cur);
+            }
+          }, 600);
+          pendingSynthPreset.set(idxNum, entry);
+          console.log(`→ ChucK: /cadenza/setSynth dev=${idxNum} synth="${nextUiName}"`);
+          chuckClient.send('/cadenza/setSynth', idxNum, nextUiName);
+        } else if (nextCh != null && parseInt(currentDev.channel, 10) !== nextCh) {
+          const entry = {
+            gen,
+            devIdx: idxNum,
+            synthName: nextUiName,
+            channel: nextCh,
+            presetName: nextPreset,
+            step: 'awaitChannel',
+            timer: null,
+          };
+          entry.timer = setTimeout(() => finishPendingSynthPreset(entry), 400);
+          pendingSynthPreset.set(idxNum, entry);
+          console.log(`→ ChucK: /cadenza/setChannel dev=${idxNum} channel=${nextCh}`);
+          chuckClient.send('/cadenza/setChannel', idxNum, nextCh);
+        } else {
+          shared.lastSyncedSynthSig = '';
+          const clearPromise = nextUiName ? clearAuEdits(nextUiName) : Promise.resolve();
+          clearPromise.finally(() => {
+            if (latestDevGen.get(idxNum) !== gen) return;
+            if (nextPreset) {
+              console.log(`→ ChucK: /cadenza/setPreset dev=${idxNum} preset="${nextPreset}"`);
+              chuckClient.send('/cadenza/setPreset', idxNum, nextPreset);
+            }
+          });
+        }
+        break;
+      }
       case 'openSynthApp': {
         const { uiName } = cmd.value || cmd || {};
         if (uiName) {
@@ -871,6 +1013,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
       case 'setChannel': {
         const { devIdx, channel } = cmd.value || cmd || {};
         if (devIdx != null && channel != null) {
+          clearPendingSynthPreset(devIdx);
           console.log(`→ ChucK: /cadenza/setChannel dev=${devIdx} channel=${channel}`);
           chuckClient.send('/cadenza/setChannel', parseInt(devIdx, 10), parseInt(channel, 10));
         }

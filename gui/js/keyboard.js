@@ -25,6 +25,10 @@ import {
   confirmAudioOutputModal,
   moveAudioOutputSelection,
 } from './modals.js';
+import {
+  confirmUniversalPresetModal,
+  moveUniversalPresetSelection,
+} from './universal-preset-modal.js';
 import { toggleGraphWindow } from './fragment-graph.js';
 import { selectDeviceForSynthUi } from './synth-ui.js';
 
@@ -42,6 +46,39 @@ export function initKeyboard() {
     const isDeletePatchSetModalOpen = document.getElementById('deletePatchSetModal').classList.contains('open');
     const audioOutputModal = document.getElementById('audioOutputModal');
     const isAudioOutputModalOpen = Boolean(audioOutputModal && audioOutputModal.open);
+    const universalPresetModal = document.getElementById('universalPresetModal');
+    const isUniversalPresetModalOpen = Boolean(universalPresetModal && universalPresetModal.open);
+
+    if (isUniversalPresetModalOpen) {
+      if (k === 'Escape') {
+        return; // Let native <dialog> handle Escape dismissal
+      }
+      if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'PageDown' || k === 'PageUp') {
+        if (e.target && e.target.id === 'universalPresetCategorySelect') {
+          return;
+        }
+        e.preventDefault();
+        const delta =
+          k === 'ArrowDown' ? 1 :
+          k === 'ArrowUp' ? -1 :
+          k === 'PageDown' ? 10 : -10;
+        moveUniversalPresetSelection(delta);
+        return;
+      }
+      if (k === 'Enter') {
+        if (
+          document.activeElement &&
+          (document.activeElement.id === 'btnUniversalPresetCancel' ||
+            document.activeElement.id === 'universalPresetCategorySelect')
+        ) {
+          return;
+        }
+        e.preventDefault();
+        confirmUniversalPresetModal();
+        return;
+      }
+      return;
+    }
 
     if (isAudioOutputModalOpen) {
       if (k === 'Escape') {

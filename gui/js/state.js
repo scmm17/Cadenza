@@ -15,7 +15,9 @@ export const state = {
   songs: [],
   selectedSongIdx: -1,
   presetCatalog: Object.assign({ V3: [], Hydrasynth: [], 'SH-4d': [], Moog: [] }, PRESET_CATALOG),
+  presetCatalogVersion: 0,
   presetModalState: null,
+  universalPresetModalState: null,
   patchSetsState: { songName: '', patchSets: ['Default'], defaultPatchSet: 'Default' },
   activePatchSetName: 'Default',
   pendingDeletePatchSetName: null,
@@ -104,6 +106,7 @@ export function mergePresetCatalog(incoming) {
         : p
     ));
   }
+  state.presetCatalogVersion += 1;
 }
 
 export function setConnected(ok) {

@@ -261,6 +261,22 @@
   </div>
 </dialog>
 
+<dialog id="universalPresetModal" class="cadenza-dialog universal-preset-dialog" closedby="any" aria-labelledby="universalPresetModalTitle">
+  <h2 id="universalPresetModalTitle" class="cadenza-dialog-title">🎹 Universal Preset Selector</h2>
+  <div class="universal-preset-controls">
+    <label class="preset-category-label" for="universalPresetCategorySelect">Category</label>
+    <select class="preset-category-select" id="universalPresetCategorySelect"></select>
+    <label class="preset-category-label" for="universalPresetSearchInput">Filter</label>
+    <input type="search" id="universalPresetSearchInput" class="universal-preset-search" placeholder="Filter by preset name or category…" autocomplete="off" autofocus>
+  </div>
+  <div id="universalPresetCount" class="universal-preset-count" aria-live="polite"></div>
+  <div class="song-list universal-preset-list" id="universalPresetListContainer" role="listbox" aria-labelledby="universalPresetModalTitle"></div>
+  <div class="modal-btns">
+    <button type="button" class="btn-cancel" id="btnUniversalPresetCancel" data-action="cancelUniversalPresetModal">Cancel</button>
+    <button type="button" class="btn-action" id="btnUniversalPresetConfirm" style="padding: 8px 18px; border-radius: 9px;" data-action="confirmUniversalPresetModal">Select</button>
+  </div>
+</dialog>
+
 <script src="/vendor/cytoscape.min.js"></script>
 <script type="module" src="/js/main.js"></script>
 </body>

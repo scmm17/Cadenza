@@ -61,6 +61,12 @@ import {
   onAudioOutputDevices,
   initModals,
 } from './modals.js';
+import {
+  openUniversalPresetModal,
+  cancelUniversalPresetModal,
+  confirmUniversalPresetModal,
+  initUniversalPresetModal,
+} from './universal-preset-modal.js';
 import { initKeyboard } from './keyboard.js';
 import {
   initSynthUi,
@@ -102,6 +108,7 @@ registerUiCallbacks({
 
 registerDeviceModalCallbacks({
   openPresetModal,
+  openUniversalPresetModal,
   openWarningModal,
 });
 
@@ -135,6 +142,8 @@ const ACTIONS = {
   openAudioOutputModal: () => openAudioOutputModal(),
   closeAudioOutputModal: () => closeAudioOutputModal(),
   confirmAudioOutputModal: () => confirmAudioOutputModal(),
+  cancelUniversalPresetModal: () => cancelUniversalPresetModal(),
+  confirmUniversalPresetModal: () => confirmUniversalPresetModal(),
 };
 
 document.addEventListener('click', (e) => {
@@ -146,6 +155,7 @@ document.addEventListener('click', (e) => {
 
 initDevicesEvents();
 initModals();
+initUniversalPresetModal();
 initKeyboard();
 initScrollCanvas();
 initFragmentGraph();
