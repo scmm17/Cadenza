@@ -65,6 +65,8 @@ import {
   openUniversalPresetModal,
   cancelUniversalPresetModal,
   confirmUniversalPresetModal,
+  toggleUniversalPresetSolo,
+  syncUniversalPresetSoloButton,
   initUniversalPresetModal,
 } from './universal-preset-modal.js';
 import { initKeyboard } from './keyboard.js';
@@ -104,6 +106,7 @@ registerUiCallbacks({
   onSynthUiStatus,
   closeSynthUi,
   onAudioOutputDevices,
+  syncUniversalPresetSolo: syncUniversalPresetSoloButton,
 });
 
 registerDeviceModalCallbacks({
@@ -144,6 +147,7 @@ const ACTIONS = {
   confirmAudioOutputModal: () => confirmAudioOutputModal(),
   cancelUniversalPresetModal: () => cancelUniversalPresetModal(),
   confirmUniversalPresetModal: () => confirmUniversalPresetModal(),
+  toggleUniversalPresetSolo: () => toggleUniversalPresetSolo(),
 };
 
 document.addEventListener('click', (e) => {

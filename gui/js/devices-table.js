@@ -300,6 +300,14 @@ export function renderDevicesTable() {
     const patchTitleHtml = hasPresets
       ? '<div class="patch-title patch-title-clickable" data-action="openPresetModal" data-dev="' + dev.index + '" title="Click to choose preset (' + esc(dev.patchName) + ')">' + esc(dev.patchName) + '</div>'
       : '<div class="patch-title" title="' + esc(dev.patchName) + '">' + esc(dev.patchName) + '</div>';
+    const universalPresetBtnHtml = '<button type="button" class="btn-universal-preset"'
+      + ' data-action="openUniversalPresetModal" data-dev="' + dev.index + '"'
+      + ' title="Open universal preset selector"'
+      + ' aria-label="Open universal preset selector for Device ' + dev.index + '">'
+      + '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
+      + '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'
+      + '</svg>'
+      + '</button>';
 
     const synthList = (state.presetCatalog && Array.isArray(state.presetCatalog.synths) && state.presetCatalog.synths.length > 0)
       ? state.presetCatalog.synths.slice()
@@ -324,7 +332,7 @@ export function renderDevicesTable() {
       + '<td style="text-align:center"><span class="status-icons">' + (icons || '&nbsp;') + '</span></td>'
       + '<td class="cell-synth">' + synthSelectHtml + '</td>'
       + '<td class="cell-mono">' + channelSelectHtml + '</td>'
-      + '<td class="cell-patch">' + patchTitleHtml + '</td>'
+      + '<td class="cell-patch"><div class="patch-cell-wrap">' + patchTitleHtml + universalPresetBtnHtml + '</div></td>'
       + '<td style="white-space:nowrap">' + makeVolCell(dev.index, dev.volume) + '</td>'
       + '<td style="white-space:nowrap">' + makeKnobCell(dev.index, 'cutoff', dev.filterCutoff, 0, 127) + '</td>'
       + '<td style="white-space:nowrap">' + makeKnobCell(dev.index, 'resonance', dev.filterResonance, 0, 127) + '</td>'
@@ -708,6 +716,11 @@ export function initDevicesEvents() {
         if (action === 'openPresetModal') {
           e.stopPropagation();
           modalCallbacks.openPresetModal(devIdx);
+          return;
+        }
+        if (action === 'openUniversalPresetModal') {
+          e.stopPropagation();
+          modalCallbacks.openUniversalPresetModal(devIdx);
           return;
         }
         if (action === 'editParamInline') {

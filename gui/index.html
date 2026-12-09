@@ -262,7 +262,10 @@
 </dialog>
 
 <dialog id="universalPresetModal" class="cadenza-dialog universal-preset-dialog" closedby="any" aria-labelledby="universalPresetModalTitle">
-  <h2 id="universalPresetModalTitle" class="cadenza-dialog-title">🎹 Universal Preset Selector</h2>
+  <div class="universal-preset-header">
+    <h2 id="universalPresetModalTitle" class="cadenza-dialog-title">🎹 Universal Preset Selector</h2>
+    <button type="button" class="btn-ms btn-solo universal-preset-solo-btn" id="btnUniversalPresetSolo" data-action="toggleUniversalPresetSolo" aria-pressed="false" title="Toggle Solo for this device">Solo</button>
+  </div>
   <div class="universal-preset-controls">
     <label class="preset-category-label" for="universalPresetCategorySelect">Category</label>
     <select class="preset-category-select" id="universalPresetCategorySelect"></select>

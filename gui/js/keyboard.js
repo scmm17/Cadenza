@@ -69,6 +69,7 @@ export function initKeyboard() {
         if (
           document.activeElement &&
           (document.activeElement.id === 'btnUniversalPresetCancel' ||
+            document.activeElement.id === 'btnUniversalPresetSolo' ||
             document.activeElement.id === 'universalPresetCategorySelect')
         ) {
           return;

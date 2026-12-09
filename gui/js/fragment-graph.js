@@ -3,7 +3,7 @@ import { DEVICE_COLORS } from './piano-roll.js';
 import { getSelectedSynthUiDevIdx, selectDeviceForSynthUi } from './synth-ui.js';
 
 const GRAPH_WIDTH_KEY = 'cadenza.graphWidth';
-const HOVER_DELAY_MS = 500;
+const HOVER_DELAY_MS = 1000;
 const HIDE_GRACE_MS = 160;
 const SUPPORTS_POPOVER = Object.hasOwn(HTMLElement.prototype, 'popover');
 

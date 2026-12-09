@@ -6,7 +6,7 @@ song:
       patchName: "Classic Bass: 1"
       uiName: "Moog"
       muted: 0
-      volume: 88
+      volume: 104
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -38,18 +38,18 @@ song:
       pan: 64
       program: 59
       bank: 25
-    Analog Lab V-0:
-      deviceName: "IAC Driver Analog Lab V"
+    Augmented Grand Piano-0:
+      deviceName: "IAC Driver Augmented Grand Piano"
       midiChannel: 0
-      patchName: "Mark V EP"
-      uiName: "Analog Lab V"
+      patchName: "Abdict"
+      uiName: "Augmented Grand Piano"
       muted: 0
-      volume: 119
+      volume: 57
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 4
-      bank: 3
+      program: 2
+      bank: 4
     Augmented Strings-0:
       deviceName: "IAC Driver Augmented Strings"
       midiChannel: 0
@@ -62,18 +62,18 @@ song:
       pan: 64
       program: 0
       bank: 0
-    Wurli V3-0:
-      deviceName: "IAC Driver Wurli V3"
+    Analog Lab V-0:
+      deviceName: "IAC Driver Analog Lab V"
       midiChannel: 0
-      patchName: "What'd He Say"
-      uiName: "Wurli V3"
+      patchName: "Mark V EP"
+      uiName: "Analog Lab V"
       muted: 0
       volume: 102
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 48
-      bank: 1
+      program: 4
+      bank: 3
     SQ80 V-0:
       deviceName: "IAC Driver SQ80 V"
       midiChannel: 0

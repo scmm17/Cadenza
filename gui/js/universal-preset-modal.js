@@ -588,6 +588,8 @@ export function openUniversalPresetModal(devIdx) {
     searchInput.value = '';
   }
 
+  syncUniversalPresetSoloButton();
+
   if (!dialog.open) {
     dialog.showModal();
   }
@@ -600,6 +602,42 @@ export function openUniversalPresetModal(devIdx) {
   if (searchInput) {
     searchInput.focus();
   }
+}
+
+export function syncUniversalPresetSoloButton() {
+  const btn = document.getElementById('btnUniversalPresetSolo');
+  if (!btn) return;
+  const ms = state.universalPresetModalState;
+  const devices = state.chuckState && Array.isArray(state.chuckState.devices)
+    ? state.chuckState.devices
+    : [];
+  const dev = ms ? devices.find((d) => d && d.index === ms.devIdx) : null;
+  const isSoloed = Boolean(dev && dev.soloed === 1);
+  btn.classList.toggle('on', isSoloed);
+  btn.setAttribute('aria-pressed', isSoloed ? 'true' : 'false');
+}
+
+export function toggleUniversalPresetSolo() {
+  const ms = state.universalPresetModalState;
+  if (!ms) return;
+  const devices = state.chuckState && Array.isArray(state.chuckState.devices)
+    ? state.chuckState.devices
+    : [];
+  const dev = devices.find((d) => d && d.index === ms.devIdx);
+  if (!dev) return;
+
+  const nextSoloed = dev.soloed === 1 ? 0 : 1;
+  if (nextSoloed === 1) {
+    for (const d of devices) {
+      if (d) d.soloed = d.index === ms.devIdx ? 1 : 0;
+    }
+  } else {
+    dev.soloed = 0;
+  }
+
+  syncUniversalPresetSoloButton();
+  render();
+  send('soloDevice', ms.devIdx);
 }
 
 export function moveUniversalPresetSelection(delta) {

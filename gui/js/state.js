@@ -66,6 +66,7 @@ const ui = {
   onSynthUiStatus: () => {},
   closeSynthUi: () => {},
   onAudioOutputDevices: () => {},
+  syncUniversalPresetSolo: () => {},
 };
 
 export function registerUiCallbacks(cbs) {
@@ -445,6 +446,10 @@ function scheduleUiFlush({ render = false, graph = false } = {}) {
       const patchSetModal = document.getElementById('patchSetModal');
       if (patchSetModal && patchSetModal.classList.contains('open')) {
         ui.renderPatchSetList();
+      }
+      const universalPresetModal = document.getElementById('universalPresetModal');
+      if (universalPresetModal && universalPresetModal.open) {
+        ui.syncUniversalPresetSolo();
       }
     }
     if (doGraph) {
