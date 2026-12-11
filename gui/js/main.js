@@ -14,6 +14,7 @@ import {
   onAllNotesOff,
   initScrollCanvas,
   toggleScrollMode,
+  toggleNotationTheme,
   toggleScrollFullscreen,
 } from './piano-roll.js';
 import {
@@ -151,6 +152,7 @@ const ACTIONS = {
   confirmUniversalPresetModal: () => confirmUniversalPresetModal(),
   toggleUniversalPresetSolo: () => toggleUniversalPresetSolo(),
   toggleScrollMode: () => toggleScrollMode(),
+  toggleNotationTheme: () => toggleNotationTheme(),
   toggleScrollFullscreen: () => toggleScrollFullscreen(),
 };
 

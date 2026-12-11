@@ -6,7 +6,7 @@ song:
       patchName: "Venus Pluck ET"
       uiName: "Hydrasynth"
       muted: 0
-      volume: 73
+      volume: 111
       filterCutoff: -1
       filterResonance: -1
       pan: 64

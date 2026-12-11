@@ -9,11 +9,17 @@ import {
 } from './notation-scroll.js';
 
 const SCROLL_MODE_KEY = 'cadenza.scrollMode';
+const NOTATION_THEME_KEY = 'cadenza.notationTheme';
 let scrollMode = 'piano-roll';
+let notationTheme = 'dark';
 try {
   const savedMode = typeof localStorage !== 'undefined' ? localStorage.getItem(SCROLL_MODE_KEY) : null;
   if (savedMode === 'notation' || savedMode === 'piano-roll') {
     scrollMode = savedMode;
+  }
+  const savedTheme = typeof localStorage !== 'undefined' ? localStorage.getItem(NOTATION_THEME_KEY) : null;
+  if (savedTheme === 'paper' || savedTheme === 'dark') {
+    notationTheme = savedTheme;
   }
 } catch (_) {}
 let scrollFullscreen = false;
@@ -169,12 +175,21 @@ export function onAllNotesOff(dev) {
 }
 
 export function syncScrollControlButtons() {
+  if (typeof document === 'undefined') return;
   const modeBtn = document.getElementById('btnScrollMode');
   if (modeBtn) {
     const isNotation = scrollMode === 'notation';
     modeBtn.classList.toggle('active', isNotation);
     modeBtn.setAttribute('aria-pressed', String(isNotation));
     modeBtn.textContent = isNotation ? '🎹 Piano Roll' : '🎼 Notation';
+  }
+  const themeBtn = document.getElementById('btnNotationTheme');
+  if (themeBtn) {
+    const isPaper = notationTheme === 'paper';
+    themeBtn.hidden = scrollMode !== 'notation';
+    themeBtn.classList.toggle('active', isPaper);
+    themeBtn.setAttribute('aria-pressed', String(isPaper));
+    themeBtn.textContent = isPaper ? '🎨 Color' : '📄 Paper';
   }
   const fsBtn = document.getElementById('btnScrollFullscreen');
   if (fsBtn) {
@@ -206,6 +221,22 @@ export function setScrollMode(mode) {
 
 export function toggleScrollMode() {
   setScrollMode(scrollMode === 'notation' ? 'piano-roll' : 'notation');
+}
+
+export function getNotationTheme() {
+  return notationTheme;
+}
+
+export function setNotationTheme(theme) {
+  notationTheme = theme === 'paper' ? 'paper' : 'dark';
+  try {
+    localStorage.setItem(NOTATION_THEME_KEY, notationTheme);
+  } catch (_) {}
+  syncScrollControlButtons();
+}
+
+export function toggleNotationTheme() {
+  setNotationTheme(notationTheme === 'paper' ? 'dark' : 'paper');
 }
 
 export function isScrollFullscreen() {
@@ -343,7 +374,7 @@ export function initScrollCanvas() {
     if (scrollMode === 'notation') {
       ctx.save();
       ctx.scale(dpr, dpr);
-      renderNotationFrame(ctx, w, h, now);
+      renderNotationFrame(ctx, w, h, now, notationTheme);
       ctx.restore();
       return;
     }

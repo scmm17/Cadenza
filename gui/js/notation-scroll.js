@@ -1,8 +1,8 @@
 import { state } from './state.js';
 import { DEVICE_COLORS, isDrumDevice } from './piano-roll.js';
 
-export const TICKS_PER_BEAT = 12;
-export const TICKS_PER_BAR = 48;
+export const TICKS_PER_BEAT = 24;
+export const TICKS_PER_BAR = 96;
 
 // Chromatic spelling: C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B
 const CHROMATIC_TABLE = [
@@ -21,17 +21,21 @@ const CHROMATIC_TABLE = [
 ];
 
 const DURATION_TABLE = [
-  { ticks: 48, type: 'whole',            hollow: true,  hasStem: false, beams: 0, dots: 0, tuplet: 0 },
-  { ticks: 36, type: 'dotted-half',      hollow: true,  hasStem: true,  beams: 0, dots: 1, tuplet: 0 },
-  { ticks: 24, type: 'half',             hollow: true,  hasStem: true,  beams: 0, dots: 0, tuplet: 0 },
-  { ticks: 18, type: 'dotted-quarter',   hollow: false, hasStem: true,  beams: 0, dots: 1, tuplet: 0 },
-  { ticks: 12, type: 'quarter',          hollow: false, hasStem: true,  beams: 0, dots: 0, tuplet: 0 },
-  { ticks: 9,  type: 'dotted-eighth',    hollow: false, hasStem: true,  beams: 1, dots: 1, tuplet: 0 },
-  { ticks: 6,  type: 'eighth',           hollow: false, hasStem: true,  beams: 1, dots: 0, tuplet: 0 },
-  { ticks: 4,  type: 'triplet-eighth',   hollow: false, hasStem: true,  beams: 1, dots: 0, tuplet: 3 },
-  { ticks: 3,  type: 'sixteenth',        hollow: false, hasStem: true,  beams: 2, dots: 0, tuplet: 0 },
-  { ticks: 2,  type: 'triplet-sixteenth',hollow: false, hasStem: true,  beams: 2, dots: 0, tuplet: 3 },
+  { ticks: 96, type: 'whole',            hollow: true,  hasStem: false, beams: 0, dots: 0, tuplet: 0 },
+  { ticks: 72, type: 'dotted-half',      hollow: true,  hasStem: true,  beams: 0, dots: 1, tuplet: 0 },
+  { ticks: 48, type: 'half',             hollow: true,  hasStem: true,  beams: 0, dots: 0, tuplet: 0 },
+  { ticks: 36, type: 'dotted-quarter',   hollow: false, hasStem: true,  beams: 0, dots: 1, tuplet: 0 },
+  { ticks: 24, type: 'quarter',          hollow: false, hasStem: true,  beams: 0, dots: 0, tuplet: 0 },
+  { ticks: 18, type: 'dotted-eighth',    hollow: false, hasStem: true,  beams: 1, dots: 1, tuplet: 0 },
+  { ticks: 12, type: 'eighth',           hollow: false, hasStem: true,  beams: 1, dots: 0, tuplet: 0 },
+  { ticks: 8,  type: 'triplet-eighth',   hollow: false, hasStem: true,  beams: 1, dots: 0, tuplet: 3 },
+  { ticks: 6,  type: 'sixteenth',        hollow: false, hasStem: true,  beams: 2, dots: 0, tuplet: 0 },
+  { ticks: 4,  type: 'triplet-sixteenth',hollow: false, hasStem: true,  beams: 2, dots: 0, tuplet: 3 },
+  { ticks: 3,  type: 'thirty-second',    hollow: false, hasStem: true,  beams: 3, dots: 0, tuplet: 0 },
 ];
+
+const TRIPLET_QUARTER = { ticks: 16, type: 'triplet-quarter', hollow: false, hasStem: true, beams: 0, dots: 0, tuplet: 3 };
+const TRIPLET_EIGHTH  = { ticks: 8,  type: 'triplet-eighth',  hollow: false, hasStem: true, beams: 1, dots: 0, tuplet: 3 };
 
 // Percussion staff positions (relative to percussion center step = 0, each 1 = half-space)
 // Center line = 0, bottom line = -4, top line = +4
@@ -77,11 +81,12 @@ export function quantizeDurationTicks(rawTicks) {
   return { ...best };
 }
 
-function quantizeBarCapped(rawTicks, maxRemaining) {
-  const cap = Math.max(2, maxRemaining);
+function quantizeBarCapped(rawTicks, maxRemaining, allowTuplet = true) {
+  const cap = Math.max(3, maxRemaining);
   let best = null;
   let bestDist = Infinity;
   for (const cand of DURATION_TABLE) {
+    if (!allowTuplet && cand.tuplet !== 0) continue;
     if (cand.ticks <= cap) {
       const dist = Math.abs(rawTicks - cand.ticks);
       if (dist < bestDist || (dist === bestDist && cand.tuplet === 0 && best && best.tuplet !== 0)) {
@@ -96,27 +101,149 @@ function quantizeBarCapped(rawTicks, maxRemaining) {
   return { ...best };
 }
 
+function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) {
+  const rawTicks = barEnd - barStart;
+  if (rawTicks <= 0) return [];
+
+  const startIsTriplet = barStart % 8 === 0 && barStart % 6 !== 0;
+  const endIsTriplet = barEnd % 8 === 0 && barEnd % 6 !== 0;
+  if (startIsTriplet) {
+    const nextBeat = Math.floor(barStart / TICKS_PER_BEAT) * TICKS_PER_BEAT + TICKS_PER_BEAT;
+    if (barEnd > nextBeat) {
+      return [
+        ...decomposeBarSegment(bar, barStart, nextBeat, nextBeat),
+        ...decomposeBarSegment(bar, nextBeat, barEnd, hardCapEnd),
+      ];
+    }
+  }
+  if (endIsTriplet) {
+    const prevBeat = Math.floor(barEnd / TICKS_PER_BEAT) * TICKS_PER_BEAT;
+    if (barStart < prevBeat) {
+      return [
+        ...decomposeBarSegment(bar, barStart, prevBeat, prevBeat),
+        ...decomposeBarSegment(bar, prevBeat, barEnd, hardCapEnd),
+      ];
+    }
+  }
+
+  if (
+    rawTicks < TICKS_PER_BEAT &&
+    barStart % 8 === 0 &&
+    barEnd % 8 === 0 &&
+    (barStart % 6 !== 0 || barEnd % 6 !== 0)
+  ) {
+    if (rawTicks === 16) {
+      return [{
+        bar,
+        startTick: bar * TICKS_PER_BAR + barStart,
+        rawTicks: 16,
+        quant: { ...TRIPLET_QUARTER },
+      }];
+    }
+    if (rawTicks === 8) {
+      return [{
+        bar,
+        startTick: bar * TICKS_PER_BAR + barStart,
+        rawTicks: 8,
+        quant: { ...TRIPLET_EIGHTH },
+      }];
+    }
+  }
+
+  const onStraightOnly = (barStart % 3 === 0 && barStart % 4 !== 0) || (barEnd % 3 === 0 && barEnd % 4 !== 0);
+  const cap = Math.max(3, hardCapEnd - barStart);
+  const single = quantizeBarCapped(rawTicks, cap, !onStraightOnly);
+  if (Math.abs(rawTicks - single.ticks) <= 2) {
+    return [{
+      bar,
+      startTick: bar * TICKS_PER_BAR + barStart,
+      rawTicks,
+      quant: single,
+    }];
+  }
+
+  if (barStart > 0 && barStart < 48 && barEnd > 48) {
+    return [
+      ...decomposeBarSegment(bar, barStart, 48, 48),
+      ...decomposeBarSegment(bar, 48, barEnd, hardCapEnd),
+    ];
+  }
+
+  const parts = [];
+  let cur = barStart;
+  while (cur < barEnd) {
+    const rem = barEnd - cur;
+    let chosen = null;
+    for (const cand of DURATION_TABLE) {
+      if (cand.tuplet === 0 && cand.ticks <= rem) {
+        chosen = cand;
+        break;
+      }
+    }
+    if (!chosen) {
+      for (const cand of DURATION_TABLE) {
+        if (cand.ticks <= rem) {
+          chosen = cand;
+          break;
+        }
+      }
+    }
+    if (!chosen) {
+      chosen = DURATION_TABLE[DURATION_TABLE.length - 1];
+    }
+
+    const left = rem - chosen.ticks;
+    if (left <= 2) {
+      parts.push({
+        bar,
+        startTick: bar * TICKS_PER_BAR + cur,
+        rawTicks: rem,
+        quant: { ...chosen },
+      });
+      break;
+    }
+
+    parts.push({
+      bar,
+      startTick: bar * TICKS_PER_BAR + cur,
+      rawTicks: chosen.ticks,
+      quant: { ...chosen },
+    });
+    cur += chosen.ticks;
+  }
+  return parts;
+}
+
 export function splitNoteByBars(startTick, endTick) {
-  const sTick = Math.max(0, Math.round(startTick));
-  const eTick = Math.max(sTick + 2, Math.round(endTick));
+  let sTick = Math.max(0, Math.round(startTick));
+  let eTick = Math.max(sTick + 3, Math.round(endTick));
+
+  const firstBarEnd = (Math.floor(sTick / TICKS_PER_BAR) + 1) * TICKS_PER_BAR;
+  if (eTick > firstBarEnd && (firstBarEnd - sTick) <= 2 && (eTick - firstBarEnd) >= 3) {
+    sTick = firstBarEnd;
+  }
+
+  const lastBarStart = Math.floor((eTick - 1) / TICKS_PER_BAR) * TICKS_PER_BAR;
+  if (sTick < lastBarStart && (eTick - lastBarStart) <= 2 && (lastBarStart - sTick) >= 3) {
+    eTick = lastBarStart;
+  }
+
   const segments = [];
   let cur = sTick;
   while (cur < eTick) {
     const bar = Math.floor(cur / TICKS_PER_BAR);
-    const barEnd = (bar + 1) * TICKS_PER_BAR;
+    const barBase = bar * TICKS_PER_BAR;
+    const barEnd = barBase + TICKS_PER_BAR;
     const segEnd = Math.min(eTick, barEnd);
-    const rawTicks = segEnd - cur;
-    const maxRemaining = barEnd - cur;
-    const quant = quantizeBarCapped(rawTicks, maxRemaining);
-    segments.push({
-      bar,
-      startTick: cur,
-      rawTicks,
-      quant,
-      tiedFromPrev: cur > sTick,
-      tiedToNext: segEnd < eTick,
-    });
+    const barParts = decomposeBarSegment(bar, cur - barBase, segEnd - barBase, TICKS_PER_BAR);
+    for (const p of barParts) {
+      segments.push(p);
+    }
     cur = segEnd;
+  }
+  for (let i = 0; i < segments.length; i++) {
+    segments[i].tiedFromPrev = i > 0;
+    segments[i].tiedToNext = i < segments.length - 1;
   }
   return segments;
 }
@@ -158,8 +285,8 @@ export function classifyDeviceClef(midiNotes, isDrum, uiName = '', patchName = '
 
 function getBeatGroupIndex(startTick, quantTicks) {
   const barTick = ((startTick % TICKS_PER_BAR) + TICKS_PER_BAR) % TICKS_PER_BAR;
-  if (quantTicks === 6) {
-    return Math.floor(barTick / 24); // half-bar (beats 1-2 vs 3-4)
+  if (quantTicks === 12) {
+    return Math.floor(barTick / 48); // half-bar (beats 1-2 vs 3-4)
   }
   return Math.floor(barTick / TICKS_PER_BEAT); // single beat
 }
@@ -224,7 +351,8 @@ export function groupChordsAndBeams(segments) {
       if (getBeatGroupIndex(next.startTick, next.quant.ticks) !== getBeatGroupIndex(prev.startTick, prev.quant.ticks)) {
         break;
       }
-      if (next.startTick <= prev.startTick || next.startTick > prev.startTick + prev.quant.ticks + 1) {
+      const tol = prev.quant.ticks <= 4 ? 1 : 2;
+      if (next.startTick <= prev.startTick || next.startTick > prev.startTick + prev.quant.ticks + tol) {
         break;
       }
       group.push(j);
@@ -243,6 +371,154 @@ export function groupChordsAndBeams(segments) {
   }
 
   return { events, beamGroups };
+}
+
+export function snapToValidTick(tick) {
+  const t = Math.max(0, Math.round(tick));
+  const beatStart = Math.floor(t / TICKS_PER_BEAT) * TICKS_PER_BEAT;
+  const sub = t - beatStart;
+  if (sub === 1 || sub === 2) return beatStart;
+  if (sub === 5 || sub === 7) return beatStart + 6;
+  if (sub === 10 || sub === 11 || sub === 13) return beatStart + 12;
+  if (sub === 14) return beatStart + 15;
+  if (sub === 17 || sub === 19) return beatStart + 18;
+  if (sub === 22 || sub === 23) return beatStart + 24;
+  return t;
+}
+
+function snapToMetricGrid(tick, maxT) {
+  return Math.max(0, Math.min(maxT, snapToValidTick(tick)));
+}
+
+export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_BAR) {
+  const maxT = Math.max(0, Math.min(TICKS_PER_BAR, Math.round(maxBarTick)));
+  if (maxT < 4) return [];
+
+  const norm = [];
+  if (Array.isArray(occupiedIntervals)) {
+    for (const pair of occupiedIntervals) {
+      if (!pair || pair.length < 2) continue;
+      const a = Math.max(0, Math.min(maxT, Math.round(pair[0])));
+      const b = Math.max(0, Math.min(maxT, Math.round(pair[1])));
+      if (b > a) norm.push([a, b]);
+    }
+  }
+  norm.sort((p, q) => (p[0] - q[0]) || (p[1] - q[1]));
+
+  const merged = [];
+  for (const [a, b] of norm) {
+    if (merged.length === 0) {
+      merged.push([a < 3 ? 0 : a, b]);
+    } else {
+      const last = merged[merged.length - 1];
+      if (a <= last[1] + 2) {
+        if (b > last[1]) last[1] = b;
+      } else {
+        merged.push([a, b]);
+      }
+    }
+  }
+  if (merged.length > 0 && maxT - merged[merged.length - 1][1] < 3) {
+    merged[merged.length - 1][1] = maxT;
+  }
+
+  if (merged.length === 0 && maxT === TICKS_PER_BAR) {
+    return [{
+      bar,
+      startTick: bar * TICKS_PER_BAR,
+      centerTick: bar * TICKS_PER_BAR + 48,
+      ticks: TICKS_PER_BAR,
+      type: 'whole',
+      tuplet: 0,
+    }];
+  }
+
+  const gaps = [];
+  let cursor = 0;
+  for (const [a, b] of merged) {
+    if (a > cursor) gaps.push([cursor, a]);
+    if (b > cursor) cursor = b;
+  }
+  if (cursor < maxT) gaps.push([cursor, maxT]);
+
+  const rests = [];
+  const pushRest = (barTick, ticks, type, tuplet = 0) => {
+    rests.push({
+      bar,
+      startTick: bar * TICKS_PER_BAR + barTick,
+      centerTick: bar * TICKS_PER_BAR + barTick,
+      ticks,
+      type,
+      tuplet,
+    });
+  };
+
+  for (const [gStart, gEnd] of gaps) {
+    const s = snapToMetricGrid(gStart, maxT);
+    const e = snapToMetricGrid(gEnd, maxT);
+    if (e - s < 6) continue;
+
+    let cur = s;
+    while (cur < e) {
+      if ((cur === 0 || cur === 48) && e - cur >= 48) {
+        pushRest(cur, 48, 'half', 0);
+        cur += 48;
+        continue;
+      }
+      if (cur % TICKS_PER_BEAT === 0 && e - cur >= TICKS_PER_BEAT) {
+        pushRest(cur, TICKS_PER_BEAT, 'quarter', 0);
+        cur += TICKS_PER_BEAT;
+        continue;
+      }
+
+      const beatStart = Math.floor(cur / TICKS_PER_BEAT) * TICKS_PER_BEAT;
+      const beatEnd = Math.min(e, beatStart + TICKS_PER_BEAT);
+      const subStart = cur - beatStart;
+      const subEnd = beatEnd - beatStart;
+
+      if (subEnd - subStart >= 6) {
+        if (subStart % 6 === 0 && subEnd % 6 === 0) {
+          let p = subStart;
+          while (p < subEnd) {
+            if ((p === 0 || p === 12) && subEnd - p >= 12) {
+              pushRest(beatStart + p, 12, 'eighth', 0);
+              p += 12;
+            } else if (subEnd - p >= 6) {
+              pushRest(beatStart + p, 6, 'sixteenth', 0);
+              p += 6;
+            } else {
+              break;
+            }
+          }
+        } else if (subStart % 8 === 0 && subEnd % 8 === 0) {
+          let p = subStart;
+          while (p + 8 <= subEnd) {
+            pushRest(beatStart + p, 8, 'eighth', 3);
+            p += 8;
+          }
+        } else {
+          let p = subStart;
+          while (p < subEnd) {
+            if ((p === 0 || p === 12) && subEnd - p >= 12) {
+              pushRest(beatStart + p, 12, 'eighth', 0);
+              p += 12;
+            } else if (p % 8 === 0 && p % 6 !== 0 && subEnd - p >= 8) {
+              pushRest(beatStart + p, 8, 'eighth', 3);
+              p += 8;
+            } else if (subEnd - p >= 6) {
+              pushRest(beatStart + p, 6, 'sixteenth', 0);
+              p += 6;
+            } else {
+              break;
+            }
+          }
+        }
+      }
+
+      cur = beatEnd;
+    }
+  }
+  return rests;
 }
 
 // ── Musical Clock & Note Store ─────────────────────────────────────────────
@@ -296,7 +572,7 @@ function finalizeOpenDrumHitsBefore(dev, newStartTick) {
   for (const hit of list) {
     if (hit.startTick < newStartTick) {
       const endTick = Math.min(newStartTick, hit.startTick + TICKS_PER_BEAT);
-      hit.endTick = Math.max(hit.startTick + 2, endTick);
+      hit.endTick = Math.max(hit.startTick + 3, endTick);
       hit.endBeat = hit.endTick / TICKS_PER_BEAT;
     } else {
       remaining.push(hit);
@@ -322,7 +598,7 @@ export function notationOnNoteOn(dev, note, vel = 100) {
     }
   }
 
-  const startTick = Math.max(0, Math.round(currentBeat * TICKS_PER_BEAT));
+  const startTick = snapToValidTick(Math.round(currentBeat * TICKS_PER_BEAT));
   const isDrum = isDrumDevice(dev);
 
   if (isDrum) {
@@ -350,7 +626,7 @@ export function notationOnNoteOn(dev, note, vel = 100) {
     const prev = activeNotes.get(key);
     if (prev) {
       prev.endBeat = Math.max(prev.startBeat + 0.08, currentBeat);
-      prev.endTick = Math.max(prev.startTick + 2, Math.round(prev.endBeat * TICKS_PER_BEAT));
+      prev.endTick = Math.max(prev.startTick + 3, snapToValidTick(Math.round(prev.endBeat * TICKS_PER_BEAT)));
       activeNotes.delete(key);
     }
     const entry = {
@@ -382,7 +658,7 @@ export function notationOnNoteOff(dev, note) {
   const entry = activeNotes.get(key);
   if (entry) {
     entry.endBeat = Math.max(entry.startBeat + 0.08, currentBeat);
-    entry.endTick = Math.max(entry.startTick + 2, Math.round(entry.endBeat * TICKS_PER_BEAT));
+    entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * TICKS_PER_BEAT)));
     activeNotes.delete(key);
   }
 }
@@ -393,7 +669,7 @@ export function notationOnAllNotesOff(dev) {
   for (const [key, entry] of activeNotes.entries()) {
     if (!dev || entry.dev === dev) {
       entry.endBeat = Math.max(entry.startBeat + 0.08, currentBeat);
-      entry.endTick = Math.max(entry.startTick + 2, Math.round(entry.endBeat * TICKS_PER_BEAT));
+      entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * TICKS_PER_BEAT)));
       activeNotes.delete(key);
     }
   }
@@ -587,7 +863,7 @@ function drawFlag(ctx, x, tipY, stemDir, beams, s, color) {
     ctx.bezierCurveTo(x0 + 0.72 * s, py(1.02), x0 + 0.30 * s, py(0.88), x0, py(0.84));
     ctx.closePath();
     ctx.fill();
-  } else if (beams >= 2) {
+  } else if (beams === 2) {
     // Outer flag
     ctx.beginPath();
     ctx.moveTo(x0, py(0));
@@ -607,6 +883,105 @@ function drawFlag(ctx, x, tipY, stemDir, beams, s, color) {
     ctx.bezierCurveTo(x0 + 0.72 * s, py(1.66), x0 + 0.30 * s, py(1.48), x0, py(1.38));
     ctx.closePath();
     ctx.fill();
+  } else if (beams >= 3) {
+    const drawUpperFlag = (uOff) => {
+      ctx.beginPath();
+      ctx.moveTo(x0, py(uOff));
+      ctx.bezierCurveTo(x0 + 0.10 * s, py(uOff + 0.32), x0 + 0.86 * s, py(uOff + 0.58), x0 + 1.04 * s, py(uOff + 1.18));
+      ctx.bezierCurveTo(x0 + 1.10 * s, py(uOff + 1.42), x0 + 1.03 * s, py(uOff + 1.62), x0 + 0.92 * s, py(uOff + 1.76));
+      ctx.bezierCurveTo(x0 + 0.96 * s, py(uOff + 1.54), x0 + 0.92 * s, py(uOff + 1.30), x0 + 0.84 * s, py(uOff + 1.10));
+      ctx.bezierCurveTo(x0 + 0.66 * s, py(uOff + 0.74), x0 + 0.28 * s, py(uOff + 0.60), x0, py(uOff + 0.50));
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawUpperFlag(0.0);
+    drawUpperFlag(0.72);
+    // 3rd (lowest) flag with curled tail
+    ctx.beginPath();
+    ctx.moveTo(x0, py(1.44));
+    ctx.bezierCurveTo(x0 + 0.12 * s, py(1.78), x0 + 0.92 * s, py(2.06), x0 + 1.08 * s, py(2.68));
+    ctx.bezierCurveTo(x0 + 1.16 * s, py(3.06), x0 + 1.00 * s, py(3.42), x0 + 0.72 * s, py(3.68));
+    ctx.bezierCurveTo(x0 + 0.90 * s, py(3.36), x0 + 0.96 * s, py(3.00), x0 + 0.86 * s, py(2.66));
+    ctx.bezierCurveTo(x0 + 0.70 * s, py(2.26), x0 + 0.30 * s, py(2.08), x0, py(1.98));
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawRest(ctx, rest, x, centerY, s, color, alpha = 0.76) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = alpha;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (rest.type === 'whole') {
+    const rw = s * 1.15;
+    const rh = s * 0.48;
+    ctx.fillRect(x - rw / 2, centerY - s, rw, rh);
+  } else if (rest.type === 'half') {
+    const rw = s * 1.15;
+    const rh = s * 0.48;
+    ctx.fillRect(x - rw / 2, centerY - rh, rw, rh);
+  } else if (rest.type === 'quarter') {
+    // Classic filled calligraphic quarter rest centered on middle line
+    ctx.beginPath();
+    ctx.moveTo(x - 0.18 * s, centerY - 1.45 * s);
+    ctx.lineTo(x + 0.34 * s, centerY - 0.72 * s);
+    ctx.bezierCurveTo(x + 0.14 * s, centerY - 0.44 * s, x - 0.04 * s, centerY - 0.24 * s, x + 0.06 * s, centerY - 0.02 * s);
+    ctx.lineTo(x + 0.42 * s, centerY + 0.48 * s);
+    ctx.bezierCurveTo(x + 0.10 * s, centerY + 0.32 * s, x - 0.24 * s, centerY + 0.46 * s, x - 0.18 * s, centerY + 0.80 * s);
+    ctx.bezierCurveTo(x - 0.12 * s, centerY + 1.04 * s, x + 0.06 * s, centerY + 1.24 * s, x + 0.24 * s, centerY + 1.45 * s);
+    ctx.bezierCurveTo(x - 0.16 * s, centerY + 1.32 * s, x - 0.46 * s, centerY + 0.96 * s, x - 0.42 * s, centerY + 0.56 * s);
+    ctx.bezierCurveTo(x - 0.38 * s, centerY + 0.24 * s, x - 0.06 * s, centerY + 0.14 * s, x + 0.12 * s, centerY + 0.24 * s);
+    ctx.lineTo(x - 0.32 * s, centerY - 0.32 * s);
+    ctx.bezierCurveTo(x - 0.10 * s, centerY - 0.58 * s, x + 0.06 * s, centerY - 0.78 * s, x - 0.02 * s, centerY - 1.00 * s);
+    ctx.lineTo(x - 0.28 * s, centerY - 1.36 * s);
+    ctx.closePath();
+    ctx.fill();
+  } else if (rest.type === 'eighth') {
+    const bulbR = Math.max(1.8, s * 0.27);
+    const bx = x - 0.28 * s;
+    const by = centerY - 0.48 * s;
+    ctx.beginPath();
+    ctx.arc(bx, by, bulbR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineWidth = Math.max(1.4, s * 0.20);
+    ctx.beginPath();
+    ctx.moveTo(bx + bulbR * 0.35, by + bulbR * 0.45);
+    ctx.quadraticCurveTo(x + 0.08 * s, centerY - 0.24 * s, x + 0.34 * s, centerY - 0.62 * s);
+    ctx.lineTo(x - 0.14 * s, centerY + 1.05 * s);
+    ctx.stroke();
+  } else if (rest.type === 'sixteenth') {
+    const bulbR = Math.max(1.7, s * 0.25);
+    const b1x = x - 0.22 * s;
+    const b1y = centerY - 0.56 * s;
+    const b2x = x - 0.38 * s;
+    const b2y = centerY + 0.34 * s;
+
+    ctx.beginPath();
+    ctx.arc(b1x, b1y, bulbR, 0, Math.PI * 2);
+    ctx.arc(b2x, b2y, bulbR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineWidth = Math.max(1.35, s * 0.19);
+    ctx.beginPath();
+    ctx.moveTo(b1x + bulbR * 0.35, b1y + bulbR * 0.45);
+    ctx.quadraticCurveTo(x + 0.12 * s, centerY - 0.34 * s, x + 0.40 * s, centerY - 0.72 * s);
+    ctx.lineTo(x - 0.24 * s, centerY + 1.68 * s);
+    ctx.moveTo(b2x + bulbR * 0.35, b2y + bulbR * 0.45);
+    ctx.quadraticCurveTo(x - 0.04 * s, centerY + 0.56 * s, x + 0.18 * s, centerY + 0.16 * s);
+    ctx.stroke();
+  }
+
+  if (rest.tuplet === 3) {
+    ctx.font = `700 ${Math.max(8.5, Math.round(s * 1.05))}px "Inter", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('3', x, centerY - s * 1.55);
   }
   ctx.restore();
 }
@@ -622,11 +997,18 @@ function renderStaffGroup(ctx, params) {
     centerY,
     s,
     color,
+    deviceColor,
+    isPaper,
     rawSegments,
-    beatToX,
+    barToX,
+    tickToX,
+    barW,
     gutterW,
     playheadX,
     nowMs,
+    minBar,
+    maxBar,
+    currentTick,
   } = params;
 
   const centerStep = staffRole === 'treble' ? 34 : (staffRole === 'bass' ? 22 : 0);
@@ -677,7 +1059,7 @@ function renderStaffGroup(ctx, params) {
 
   // Compute screen coordinates & stem directions for all events
   const evGeom = events.map((ev) => {
-    const x = beatToX(ev.startTick / TICKS_PER_BEAT);
+    const x = tickToX(ev.startTick);
     let minStep = Infinity;
     let maxStep = -Infinity;
     for (const n of ev.notes) {
@@ -721,11 +1103,15 @@ function renderStaffGroup(ctx, params) {
     const outerY = stepToY(outerStep, centerStep, centerY, s);
     let effStemLen = stemLen;
     if (g.ev.beamGroupId === -1) {
-      if (g.ev.quant.beams >= 2) {
+      if (g.ev.quant.beams >= 3) {
+        effStemLen = Math.max(s * 4.25, 25);
+      } else if (g.ev.quant.beams === 2) {
         effStemLen = Math.max(s * 3.85, 22);
       } else if (g.ev.quant.beams === 1) {
         effStemLen = Math.max(s * 3.45, 20);
       }
+    } else if (g.ev.quant.beams >= 3) {
+      effStemLen = Math.max(s * 3.7, 22);
     }
     g.tipY = outerY - g.stemDir * effStemLen;
   }
@@ -749,7 +1135,9 @@ function renderStaffGroup(ctx, params) {
 
     // Ensure every stem in the group clears its noteheads by at least stemLen * 0.82
     let shift = 0;
-    const minClear = Math.max(s * 2.5, stemLen * 0.82);
+    const minClear = firstG.ev.quant.beams >= 3
+      ? Math.max(s * 3.1, stemLen * 0.94)
+      : Math.max(s * 2.5, stemLen * 0.82);
     for (const idx of grp) {
       const g = evGeom[idx];
       const t = (g.stemX - firstG.stemX) / dx;
@@ -797,12 +1185,13 @@ function renderStaffGroup(ctx, params) {
     const flashAlpha = (age >= 0 && age < 280) ? (1 - age / 280) : 0;
 
     // Ledger lines for chord outer notes
+    const ledgerStroke = isPaper ? 'rgba(17, 17, 24, 0.72)' : 'rgba(200, 190, 245, 0.55)';
     if (staffRole !== 'percussion') {
       const topStaffStep = centerStep + 4;
       const botStaffStep = centerStep - 4;
       const lw = rx * 1.65;
       ctx.save();
-      ctx.strokeStyle = 'rgba(200, 190, 245, 0.55)';
+      ctx.strokeStyle = ledgerStroke;
       ctx.lineWidth = 1;
       ctx.beginPath();
       if (g.maxStep >= topStaffStep + 2) {
@@ -826,7 +1215,7 @@ function renderStaffGroup(ctx, params) {
       if (g.maxStep >= 6) {
         const ly = stepToY(6, centerStep, centerY, s);
         ctx.save();
-        ctx.strokeStyle = 'rgba(200, 190, 245, 0.55)';
+        ctx.strokeStyle = ledgerStroke;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x - rx * 1.5, ly);
@@ -853,6 +1242,17 @@ function renderStaffGroup(ctx, params) {
       if (ev.quant.beams > 0 && ev.beamGroupId === -1) {
         drawFlag(ctx, stemX, tipY, stemDir, ev.quant.beams, s, color);
       }
+
+      // Standalone (un-beamed) triplet note gets a '3' marker outside stem tip
+      if (ev.quant.tuplet === 3 && ev.beamGroupId === -1) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.font = `700 ${Math.max(9, Math.round(s * 1.15))}px "Inter", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('3', stemX, tipY - stemDir * s * 0.85);
+        ctx.restore();
+      }
     }
 
     // Noteheads, accidentals, and rhythm dots
@@ -871,8 +1271,13 @@ function renderStaffGroup(ctx, params) {
 
       ctx.save();
       if (flashAlpha > 0) {
-        ctx.shadowColor = '#ffffff';
-        ctx.shadowBlur = 8 * flashAlpha;
+        if (isPaper) {
+          ctx.shadowColor = deviceColor || '#7c3aed';
+          ctx.shadowBlur = 6 * flashAlpha;
+        } else {
+          ctx.shadowColor = '#ffffff';
+          ctx.shadowBlur = 8 * flashAlpha;
+        }
       }
 
       if (staffRole === 'percussion' && (n.drumHead === 'x' || n.drumHead === 'x-open')) {
@@ -897,7 +1302,7 @@ function renderStaffGroup(ctx, params) {
         ctx.beginPath();
         ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
         if (ev.quant.hollow) {
-          ctx.fillStyle = '#080512';
+          ctx.fillStyle = isPaper ? '#ffffff' : '#080512';
           ctx.fill();
           ctx.lineWidth = Math.max(1.5, s * 0.22);
           ctx.strokeStyle = color;
@@ -905,7 +1310,7 @@ function renderStaffGroup(ctx, params) {
         } else {
           ctx.fillStyle = color;
           ctx.fill();
-          if (flashAlpha > 0) {
+          if (flashAlpha > 0 && !isPaper) {
             ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha * 0.45})`;
             ctx.fill();
           }
@@ -928,11 +1333,11 @@ function renderStaffGroup(ctx, params) {
     }
   }
 
-  // Draw beams (primary + secondary) and triplet markers
+  // Draw beams (primary, secondary, tertiary) and triplet markers
   for (const bg of beamGeoms) {
     if (bg.x1 < gutterW - 30 || bg.x0 > playheadX + 24) continue;
-    const beamThickness = Math.max(2.6, s * 0.44);
-    const beamGap = Math.max(2, s * 0.56);
+    const beamThickness = bg.beams >= 3 ? Math.max(2.0, s * 0.34) : Math.max(2.6, s * 0.44);
+    const beamGap = bg.beams >= 3 ? Math.max(1.6, s * 0.44) : Math.max(2, s * 0.56);
     const dirSign = bg.stemDir > 0 ? 1 : -1;
 
     ctx.save();
@@ -946,14 +1351,29 @@ function renderStaffGroup(ctx, params) {
     ctx.closePath();
     ctx.fill();
 
-    // Secondary beam (16ths / triplet 16ths)
+    // Secondary beam (16ths / triplet 16ths / 32nds)
     if (bg.beams >= 2) {
       const off = dirSign * (beamThickness + beamGap * 0.55);
+      const secThick = beamThickness * (bg.beams >= 3 ? 0.92 : 0.85);
       ctx.beginPath();
       ctx.moveTo(bg.x0, bg.y0 + off);
       ctx.lineTo(bg.x1, bg.y1 + off);
-      ctx.lineTo(bg.x1, bg.y1 + off + dirSign * beamThickness * 0.85);
-      ctx.lineTo(bg.x0, bg.y0 + off + dirSign * beamThickness * 0.85);
+      ctx.lineTo(bg.x1, bg.y1 + off + dirSign * secThick);
+      ctx.lineTo(bg.x0, bg.y0 + off + dirSign * secThick);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Tertiary beam (32nd notes)
+    if (bg.beams >= 3) {
+      const stepOff = beamThickness + beamGap * 0.55;
+      const off3 = dirSign * (stepOff * 2);
+      const terThick = beamThickness * 0.92;
+      ctx.beginPath();
+      ctx.moveTo(bg.x0, bg.y0 + off3);
+      ctx.lineTo(bg.x1, bg.y1 + off3);
+      ctx.lineTo(bg.x1, bg.y1 + off3 + dirSign * terThick);
+      ctx.lineTo(bg.x0, bg.y0 + off3 + dirSign * terThick);
       ctx.closePath();
       ctx.fill();
     }
@@ -1012,25 +1432,92 @@ function renderStaffGroup(ctx, params) {
   }
   ctx.restore();
 
+  // Draw rests for silent gaps within each bar
+  const occupiedByBar = new Map();
+  for (const seg of mapped) {
+    const barStart = seg.bar * TICKS_PER_BAR;
+    const startInBar = Math.max(0, seg.startTick - barStart);
+    const segSpan = Math.max(seg.quant.ticks, seg.rawTicks || 0);
+    const endInBar = Math.min(TICKS_PER_BAR, startInBar + segSpan);
+    if (endInBar <= startInBar) continue;
+    let list = occupiedByBar.get(seg.bar);
+    if (!list) {
+      list = [];
+      occupiedByBar.set(seg.bar, list);
+    }
+    list.push([startInBar, endInBar]);
+  }
+
+  const lastActiveBar = Math.min(maxBar, Math.floor(currentTick / TICKS_PER_BAR));
+  for (let b = minBar; b <= lastActiveBar; b++) {
+    const occupiedForBar = occupiedByBar.get(b) || [];
+    let maxBarTick;
+    if ((b + 1) * TICKS_PER_BAR <= currentTick) {
+      maxBarTick = TICKS_PER_BAR;
+    } else {
+      const barLocalCur = Math.max(0, currentTick - b * TICKS_PER_BAR);
+      let maxOccupiedEndInBar = 0;
+      for (const pair of occupiedForBar) {
+        if (pair[1] > maxOccupiedEndInBar) maxOccupiedEndInBar = pair[1];
+      }
+      maxBarTick = Math.min(
+        TICKS_PER_BAR,
+        Math.max(maxOccupiedEndInBar, Math.floor(barLocalCur / 12) * 12)
+      );
+    }
+
+    const rests = computeBarRests(b, occupiedForBar, maxBarTick);
+    for (const rest of rests) {
+      const rxPos = rest.type === 'whole'
+        ? barToX(b) + barW / 2
+        : tickToX(rest.startTick);
+      if (rxPos < gutterW - 16 || rxPos > playheadX - 4) continue;
+      drawRest(ctx, rest, rxPos, centerY, s, color, isPaper ? 0.9 : 0.76);
+    }
+  }
+
   return { topLineY, bottomLineY };
 }
 
-export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
-  ctx.fillStyle = '#080512';
+export function computeBarGeometry(currentBeat, playheadX, s, barW = 216) {
+  const barPadLeft = Math.max(16, Math.round(s * 2.0));
+  const barPadRight = Math.max(10, Math.round(s * 1.1));
+  const barContentW = Math.max(40, barW - barPadLeft - barPadRight);
+  const barToX = (barIdx) => playheadX - barPadLeft - (currentBeat / 4 - barIdx) * barW;
+  const tickToX = (tick) => {
+    const b = Math.floor(tick / TICKS_PER_BAR);
+    const u = (tick - b * TICKS_PER_BAR) / TICKS_PER_BAR;
+    return barToX(b) + barPadLeft + u * barContentW;
+  };
+  return { barW, barPadLeft, barPadRight, barContentW, barToX, tickToX };
+}
+
+export function sortDeviceLayouts(layouts) {
+  return layouts.slice().sort((a, b) => {
+    const aDrum = (a.isDrum || a.clefMode === 'percussion') ? 1 : 0;
+    const bDrum = (b.isDrum || b.clefMode === 'percussion') ? 1 : 0;
+    if (aDrum !== bDrum) return aDrum - bDrum;
+    return a.devIdx - b.devIdx;
+  });
+}
+
+export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme = 'dark') {
+  const isPaper = theme === 'paper';
+  ctx.fillStyle = isPaper ? '#ffffff' : '#080512';
   ctx.fillRect(0, 0, w, h);
 
   const gutterW = Math.max(124, Math.min(168, Math.round(w * 0.16)));
   const rightPad = 24;
   const playheadX = Math.max(gutterW + 60, w - rightPad);
-  const pxPerBeat = 48;
-  const beatToX = (beat) => playheadX - (currentBeat - beat) * pxPerBeat;
+  const barW = 216;
+  const pxPerBeat = barW / 4;
   const minVisibleBeat = currentBeat - (playheadX - gutterW) / pxPerBeat;
 
   // Safety timeouts for stale active notes & finalize aged drum hits
   for (const [key, entry] of activeNotes.entries()) {
     if (entry.endBeat === null && (nowMs - entry.createdMs) > 15000) {
       entry.endBeat = Math.max(entry.startBeat + 0.08, currentBeat);
-      entry.endTick = Math.max(entry.startTick + 2, Math.round(entry.endBeat * TICKS_PER_BEAT));
+      entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * TICKS_PER_BEAT)));
       activeNotes.delete(key);
     }
   }
@@ -1038,7 +1525,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     const keep = [];
     for (const hit of list) {
       if ((currentBeat - hit.startBeat) >= 1.0) {
-        hit.endTick = hit.startTick + 6; // isolated drum hit defaults to eighth note
+        hit.endTick = hit.startTick + 12; // isolated drum hit defaults to eighth note
         hit.endBeat = hit.endTick / TICKS_PER_BEAT;
       } else {
         keep.push(hit);
@@ -1089,7 +1576,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     const midY = h / 2;
     const s = Math.max(6, Math.min(10, h / 18));
     ctx.save();
-    ctx.strokeStyle = 'rgba(167, 139, 250, 0.18)';
+    ctx.strokeStyle = isPaper ? 'rgba(20, 20, 28, 0.25)' : 'rgba(167, 139, 250, 0.18)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let l = -2; l <= 2; l++) {
@@ -1098,7 +1585,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
       ctx.lineTo(playheadX, y);
     }
     ctx.stroke();
-    ctx.fillStyle = 'rgba(149, 133, 200, 0.65)';
+    ctx.fillStyle = isPaper ? 'rgba(40, 40, 55, 0.70)' : 'rgba(149, 133, 200, 0.65)';
     ctx.font = '500 12.5px "Inter", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1108,7 +1595,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   }
 
   // Classify active devices and compute proportional staff bands
-  const deviceLayouts = [];
+  let deviceLayouts = [];
   let totalUnits = 0;
   for (const devIdx of activeDevs) {
     const notes = visibleByDev.get(devIdx);
@@ -1126,14 +1613,16 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     deviceClefMemory.set(devIdx, clefMode);
     const units = clefMode === 'grand' ? 2.15 : 1.0;
     totalUnits += units;
-    deviceLayouts.push({ devIdx, dev, color, notes, clefMode, units });
+    deviceLayouts.push({ devIdx, dev, color, notes, clefMode, isDrum, units });
   }
+  deviceLayouts = sortDeviceLayouts(deviceLayouts);
 
   const topHeaderH = 22;
   const bottomPad = 10;
   const availH = Math.max(60, h - topHeaderH - bottomPad);
   const unitH = availH / totalUnits;
   const s = Math.max(4.5, Math.min(11, unitH / 8.8));
+  const { barToX, tickToX } = computeBarGeometry(currentBeat, playheadX, s, barW);
 
   let cursorY = topHeaderH;
   for (const item of deviceLayouts) {
@@ -1152,7 +1641,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   }
 
   // Bar boundaries visible in [gutterW, playheadX]
-  const minBar = Math.max(0, Math.floor(minVisibleBeat / 4));
+  const minBar = Math.max(0, Math.floor(minVisibleBeat / 4) - 1);
   const maxBar = Math.max(minBar, Math.ceil(currentBeat / 4) + 1);
 
   // ── Scrolling Notation Area (clipped to [gutterW, playheadX + 18]) ──────────
@@ -1164,10 +1653,10 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   // Alternating subtle bar background shading
   for (let b = minBar; b < maxBar; b++) {
     if (b % 2 === 1) {
-      const bx0 = Math.max(gutterW, beatToX(b * 4));
-      const bx1 = Math.min(playheadX, beatToX((b + 1) * 4));
+      const bx0 = Math.max(gutterW, barToX(b));
+      const bx1 = Math.min(playheadX, barToX(b + 1));
       if (bx1 > bx0) {
-        ctx.fillStyle = 'rgba(124, 58, 237, 0.03)';
+        ctx.fillStyle = isPaper ? 'rgba(0, 0, 0, 0.028)' : 'rgba(124, 58, 237, 0.03)';
         ctx.fillRect(bx0, topHeaderH, bx1 - bx0, h - topHeaderH);
       }
     }
@@ -1175,12 +1664,12 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
 
   // Bar numbers along top header
   ctx.save();
-  ctx.fillStyle = 'rgba(149, 133, 200, 0.72)';
+  ctx.fillStyle = isPaper ? 'rgba(45, 45, 60, 0.75)' : 'rgba(149, 133, 200, 0.72)';
   ctx.font = '600 10.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   for (let b = minBar; b <= maxBar; b++) {
-    const bx = beatToX(b * 4);
+    const bx = barToX(b);
     if (bx >= gutterW - 4 && bx <= playheadX - 8) {
       ctx.fillText(String(b + 1), bx + 5, topHeaderH / 2);
     }
@@ -1188,17 +1677,33 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   ctx.restore();
 
   // Draw staff lines & barlines per active device
-  for (const item of deviceLayouts) {
+  const staffLineStroke = isPaper ? 'rgba(20, 20, 28, 0.38)' : 'rgba(195, 185, 240, 0.30)';
+  const barlineStroke = isPaper ? 'rgba(17, 17, 24, 0.68)' : 'rgba(195, 185, 240, 0.45)';
+  const inkForDevice = (devColor) => (isPaper ? '#111111' : devColor);
+
+  for (let idx = 0; idx < deviceLayouts.length; idx++) {
+    const item = deviceLayouts[idx];
     const centers = item.clefMode === 'grand'
       ? [item.trebleCenterY, item.bassCenterY]
       : [item.singleCenterY];
 
-    // Faint band separator tint
-    ctx.fillStyle = `${item.color}0a`;
-    ctx.fillRect(gutterW, item.bandTop + 2, playheadX - gutterW, Math.max(0, item.bandH - 4));
+    // Faint band separator tint (dark mode) or subtle divider (paper mode)
+    if (isPaper) {
+      if (idx > 0) {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(gutterW, item.bandTop);
+        ctx.lineTo(playheadX, item.bandTop);
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = `${item.color}0a`;
+      ctx.fillRect(gutterW, item.bandTop + 2, playheadX - gutterW, Math.max(0, item.bandH - 4));
+    }
 
     // Horizontal 5-line staves
-    ctx.strokeStyle = 'rgba(195, 185, 240, 0.30)';
+    ctx.strokeStyle = staffLineStroke;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (const cy of centers) {
@@ -1213,11 +1718,11 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     // Vertical barlines between bars (spanning grand staff when mode === 'grand')
     const sysTopY = centers[0] - 2 * s;
     const sysBotY = centers[centers.length - 1] + 2 * s;
-    ctx.strokeStyle = 'rgba(195, 185, 240, 0.45)';
+    ctx.strokeStyle = barlineStroke;
     ctx.lineWidth = 1.25;
     ctx.beginPath();
     for (let b = minBar; b <= maxBar; b++) {
-      const bx = beatToX(b * 4);
+      const bx = barToX(b);
       if (bx >= gutterW && bx <= playheadX) {
         ctx.moveTo(bx, sysTopY);
         ctx.lineTo(bx, sysBotY);
@@ -1236,7 +1741,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     for (const n of item.notes) {
       const live = n.endTick === null;
       const effEndTick = live
-        ? Math.max(n.startTick + (n.isDrum ? 6 : 6), currentTick)
+        ? Math.max(n.startTick + 12, currentTick)
         : n.endTick;
       const segs = splitNoteByBars(n.startTick, effEndTick);
       let targetRole = item.clefMode;
@@ -1256,30 +1761,45 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
       }
     }
 
+    const inkColor = inkForDevice(item.color);
     if (item.clefMode === 'grand') {
       renderStaffGroup(ctx, {
         devIdx: item.devIdx,
         staffRole: 'treble',
         centerY: item.trebleCenterY,
         s,
-        color: item.color,
+        color: inkColor,
+        deviceColor: item.color,
+        isPaper,
         rawSegments: staffBuckets.treble,
-        beatToX,
+        barToX,
+        tickToX,
+        barW,
         gutterW,
         playheadX,
         nowMs,
+        minBar,
+        maxBar,
+        currentTick,
       });
       renderStaffGroup(ctx, {
         devIdx: item.devIdx,
         staffRole: 'bass',
         centerY: item.bassCenterY,
         s,
-        color: item.color,
+        color: inkColor,
+        deviceColor: item.color,
+        isPaper,
         rawSegments: staffBuckets.bass,
-        beatToX,
+        barToX,
+        tickToX,
+        barW,
         gutterW,
         playheadX,
         nowMs,
+        minBar,
+        maxBar,
+        currentTick,
       });
     } else {
       const role = item.clefMode;
@@ -1288,19 +1808,26 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
         staffRole: role,
         centerY: item.singleCenterY,
         s,
-        color: item.color,
+        color: inkColor,
+        deviceColor: item.color,
+        isPaper,
         rawSegments: staffBuckets[role],
-        beatToX,
+        barToX,
+        tickToX,
+        barW,
         gutterW,
         playheadX,
         nowMs,
+        minBar,
+        maxBar,
+        currentTick,
       });
     }
   }
 
   // Playhead line at right edge
   ctx.save();
-  ctx.strokeStyle = 'rgba(167, 139, 250, 0.72)';
+  ctx.strokeStyle = isPaper ? 'rgba(124, 58, 237, 0.65)' : 'rgba(167, 139, 250, 0.72)';
   ctx.lineWidth = 2;
   ctx.shadowColor = '#7c3aed';
   ctx.shadowBlur = 10;
@@ -1313,14 +1840,32 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   ctx.restore(); // end clip
 
   // ── Left Fixed Gutter (Device labels + Clefs + Time Signatures) ───────────
-  ctx.fillStyle = '#0a0718';
-  ctx.fillRect(0, 0, gutterW, h);
-  ctx.strokeStyle = 'rgba(110, 70, 240, 0.35)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(gutterW, 0);
-  ctx.lineTo(gutterW, h);
-  ctx.stroke();
+  const clefZoneW = Math.max(40, s * 5.2);
+  const clefStart = gutterW - clefZoneW;
+  const labelZoneW = Math.max(36, gutterW - clefZoneW - 12);
+
+  if (isPaper) {
+    // Keep Active Parts column dark/colored while clef margin is white paper
+    ctx.fillStyle = '#0a0718';
+    ctx.fillRect(0, 0, clefStart, h);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(clefStart, 0, clefZoneW, h);
+    ctx.strokeStyle = 'rgba(110, 70, 240, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(clefStart, 0);
+    ctx.lineTo(clefStart, h);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#0a0718';
+    ctx.fillRect(0, 0, gutterW, h);
+    ctx.strokeStyle = 'rgba(110, 70, 240, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(gutterW, 0);
+    ctx.lineTo(gutterW, h);
+    ctx.stroke();
+  }
 
   // Header label in gutter
   ctx.fillStyle = 'rgba(149, 133, 200, 0.55)';
@@ -1328,6 +1873,10 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('ACTIVE PARTS', 12, topHeaderH / 2);
+
+  const gutterClefColor = isPaper ? '#111111' : '#ddd6fe';
+  const gutterTimeColor = isPaper ? '#111111' : '#c4b5fd';
+  const gutterSysBarStroke = isPaper ? 'rgba(17, 17, 24, 0.72)' : 'rgba(195, 185, 240, 0.65)';
 
   for (let idx = 0; idx < deviceLayouts.length; idx++) {
     const item = deviceLayouts[idx];
@@ -1338,8 +1887,15 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(6, bandTop);
-      ctx.lineTo(gutterW - 6, bandTop);
+      ctx.lineTo((isPaper ? clefStart : gutterW) - 6, bandTop);
       ctx.stroke();
+      if (isPaper) {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+        ctx.beginPath();
+        ctx.moveTo(clefStart, bandTop);
+        ctx.lineTo(gutterW, bandTop);
+        ctx.stroke();
+      }
     }
 
     // Color stripe on far left
@@ -1347,8 +1903,6 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     ctx.fillRect(0, bandTop + 4, 4, Math.max(4, bandH - 8));
 
     // Device badge + name on left side of gutter
-    const clefZoneW = Math.max(40, s * 5.2);
-    const labelZoneW = Math.max(36, gutterW - clefZoneW - 12);
     const midBandY = bandTop + bandH / 2;
 
     const badgeSize = Math.min(18, Math.max(14, bandH * 0.3));
@@ -1392,7 +1946,6 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     ctx.restore();
 
     // Staff extension inside right edge of gutter + clef + 4/4
-    const clefStart = gutterW - clefZoneW;
     const clefX = clefStart + clefZoneW * 0.42;
     const timeX = gutterW - Math.max(10, s * 1.15);
     const centers = clefMode === 'grand'
@@ -1400,7 +1953,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
       : [item.singleCenterY];
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(195, 185, 240, 0.30)';
+    ctx.strokeStyle = staffLineStroke;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (const cy of centers) {
@@ -1415,27 +1968,27 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     if (clefMode === 'grand') {
       const sysTopY = item.trebleCenterY - 2 * s;
       const sysBotY = item.bassCenterY + 2 * s;
-      ctx.strokeStyle = 'rgba(195, 185, 240, 0.65)';
+      ctx.strokeStyle = gutterSysBarStroke;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(clefStart + 2, sysTopY);
       ctx.lineTo(clefStart + 2, sysBotY);
       ctx.stroke();
 
-      drawGrandBrace(ctx, clefStart + 1, sysTopY, sysBotY, color);
-      drawTrebleClef(ctx, clefX, item.trebleCenterY, s, '#ddd6fe');
-      drawBassClef(ctx, clefX, item.bassCenterY, s, '#ddd6fe');
-      drawTimeSignature(ctx, timeX, item.trebleCenterY, s, '#c4b5fd');
-      drawTimeSignature(ctx, timeX, item.bassCenterY, s, '#c4b5fd');
+      drawGrandBrace(ctx, clefStart + 1, sysTopY, sysBotY, isPaper ? '#111111' : color);
+      drawTrebleClef(ctx, clefX, item.trebleCenterY, s, gutterClefColor);
+      drawBassClef(ctx, clefX, item.bassCenterY, s, gutterClefColor);
+      drawTimeSignature(ctx, timeX, item.trebleCenterY, s, gutterTimeColor);
+      drawTimeSignature(ctx, timeX, item.bassCenterY, s, gutterTimeColor);
     } else if (clefMode === 'bass') {
-      drawBassClef(ctx, clefX, item.singleCenterY, s, '#ddd6fe');
-      drawTimeSignature(ctx, timeX, item.singleCenterY, s, '#c4b5fd');
+      drawBassClef(ctx, clefX, item.singleCenterY, s, gutterClefColor);
+      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor);
     } else if (clefMode === 'percussion') {
-      drawPercussionClef(ctx, clefX, item.singleCenterY, s, '#ddd6fe');
-      drawTimeSignature(ctx, timeX, item.singleCenterY, s, '#c4b5fd');
+      drawPercussionClef(ctx, clefX, item.singleCenterY, s, gutterClefColor);
+      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor);
     } else {
-      drawTrebleClef(ctx, clefX, item.singleCenterY, s, '#ddd6fe');
-      drawTimeSignature(ctx, timeX, item.singleCenterY, s, '#c4b5fd');
+      drawTrebleClef(ctx, clefX, item.singleCenterY, s, gutterClefColor);
+      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor);
     }
     ctx.restore();
   }

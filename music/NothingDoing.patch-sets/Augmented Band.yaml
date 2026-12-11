@@ -6,7 +6,7 @@ song:
       patchName: "Classic Bass: 1"
       uiName: "Moog"
       muted: 0
-      volume: 88
+      volume: 106
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -18,7 +18,7 @@ song:
       patchName: "Drums"
       uiName: "SH-4d"
       muted: 0
-      volume: 55
+      volume: 66
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -32,7 +32,7 @@ song:
       patchName: "Smooth Guitar"
       uiName: "CMI V"
       muted: 0
-      volume: 98
+      volume: 92
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -44,7 +44,7 @@ song:
       patchName: "Go for It"
       uiName: "Augmented Grand Piano"
       muted: 0
-      volume: 61
+      volume: 57
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -92,7 +92,7 @@ song:
       patchName: "Harmonica Slide velo. 116-127 Slide"
       uiName: "V3"
       muted: 0
-      volume: 127
+      volume: 108
       filterCutoff: -1
       filterResonance: -1
       pan: 64
