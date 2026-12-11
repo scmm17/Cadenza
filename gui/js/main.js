@@ -13,6 +13,8 @@ import {
   onNoteOff,
   onAllNotesOff,
   initScrollCanvas,
+  toggleScrollMode,
+  toggleScrollFullscreen,
 } from './piano-roll.js';
 import {
   setGraphVisible,
@@ -148,6 +150,8 @@ const ACTIONS = {
   cancelUniversalPresetModal: () => cancelUniversalPresetModal(),
   confirmUniversalPresetModal: () => confirmUniversalPresetModal(),
   toggleUniversalPresetSolo: () => toggleUniversalPresetSolo(),
+  toggleScrollMode: () => toggleScrollMode(),
+  toggleScrollFullscreen: () => toggleScrollFullscreen(),
 };
 
 document.addEventListener('click', (e) => {

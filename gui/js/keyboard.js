@@ -31,6 +31,7 @@ import {
 } from './universal-preset-modal.js';
 import { toggleGraphWindow } from './fragment-graph.js';
 import { selectDeviceForSynthUi } from './synth-ui.js';
+import { isScrollFullscreen, setScrollFullscreen } from './piano-roll.js';
 
 export function initKeyboard() {
   document.addEventListener('keydown', e => {
@@ -187,6 +188,12 @@ export function initKeyboard() {
 
     if (isInput) return;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    if (k === 'Escape' && isScrollFullscreen()) {
+      e.preventDefault();
+      setScrollFullscreen(false);
+      return;
+    }
 
     if (k === ' ' || k === 'p') {
       e.preventDefault();

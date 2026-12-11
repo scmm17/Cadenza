@@ -1,4 +1,22 @@
 import { state } from './state.js';
+import {
+  notationOnNoteOn,
+  notationOnNoteOff,
+  notationOnAllNotesOff,
+  notationClearNotes,
+  notationAdvanceClock,
+  renderNotationFrame,
+} from './notation-scroll.js';
+
+const SCROLL_MODE_KEY = 'cadenza.scrollMode';
+let scrollMode = 'piano-roll';
+try {
+  const savedMode = typeof localStorage !== 'undefined' ? localStorage.getItem(SCROLL_MODE_KEY) : null;
+  if (savedMode === 'notation' || savedMode === 'piano-roll') {
+    scrollMode = savedMode;
+  }
+} catch (_) {}
+let scrollFullscreen = false;
 
 export const DEVICE_COLORS = [
   '#06b6d4', // Dev 1: Luminous Cyan
@@ -75,6 +93,7 @@ export function clearNotes() {
   noteBlocksReadIdx = 0;
   activeNotesMap.clear();
   pitchDevices.clear();
+  notationClearNotes();
 }
 
 function addPitchRow(pitchKey) {
@@ -92,7 +111,7 @@ function getOrAssignDevIdx(pitchKey, dev) {
   return devMap.get(dev);
 }
 
-export function onNoteOn(dev, note) {
+export function onNoteOn(dev, note, vel) {
   const now = performance.now();
   const isDrum = isDrumDevice(dev);
   const pitchKey = isDrum ? -2000 + note : note;
@@ -122,9 +141,11 @@ export function onNoteOn(dev, note) {
   if (!isDrum) {
     activeNotesMap.set(key, block);
   }
+  notationOnNoteOn(dev, note, vel);
 }
 
 export function onNoteOff(dev, note) {
+  notationOnNoteOff(dev, note);
   const now = performance.now();
   if (isDrumDevice(dev)) return;
 
@@ -137,6 +158,7 @@ export function onNoteOff(dev, note) {
 }
 
 export function onAllNotesOff(dev) {
+  notationOnAllNotesOff(dev);
   const now = performance.now();
   for (const [key, block] of activeNotesMap.entries()) {
     if (!dev || block.dev === dev) {
@@ -146,11 +168,81 @@ export function onAllNotesOff(dev) {
   }
 }
 
+export function syncScrollControlButtons() {
+  const modeBtn = document.getElementById('btnScrollMode');
+  if (modeBtn) {
+    const isNotation = scrollMode === 'notation';
+    modeBtn.classList.toggle('active', isNotation);
+    modeBtn.setAttribute('aria-pressed', String(isNotation));
+    modeBtn.textContent = isNotation ? '🎹 Piano Roll' : '🎼 Notation';
+  }
+  const fsBtn = document.getElementById('btnScrollFullscreen');
+  if (fsBtn) {
+    fsBtn.classList.toggle('active', scrollFullscreen);
+    fsBtn.setAttribute('aria-pressed', String(scrollFullscreen));
+    fsBtn.textContent = scrollFullscreen ? '✕ Exit Full Screen' : '⛶ Full Screen';
+  }
+}
+
+export function syncHeaderHeightVar() {
+  if (typeof document === 'undefined') return;
+  const header = document.querySelector('header');
+  if (!header) return;
+  const h = Math.max(0, Math.round(header.getBoundingClientRect().height));
+  document.documentElement.style.setProperty('--header-height', `${h}px`);
+}
+
+export function getScrollMode() {
+  return scrollMode;
+}
+
+export function setScrollMode(mode) {
+  scrollMode = mode === 'notation' ? 'notation' : 'piano-roll';
+  try {
+    localStorage.setItem(SCROLL_MODE_KEY, scrollMode);
+  } catch (_) {}
+  syncScrollControlButtons();
+}
+
+export function toggleScrollMode() {
+  setScrollMode(scrollMode === 'notation' ? 'piano-roll' : 'notation');
+}
+
+export function isScrollFullscreen() {
+  return scrollFullscreen;
+}
+
+export function setScrollFullscreen(on) {
+  scrollFullscreen = Boolean(on);
+  if (scrollFullscreen && typeof window !== 'undefined') {
+    window.scrollTo(0, 0);
+  }
+  syncHeaderHeightVar();
+  if (typeof document !== 'undefined') {
+    document.body.classList.toggle('scroll-fullscreen', scrollFullscreen);
+    const card = document.getElementById('scrollCard');
+    if (card) card.classList.toggle('is-fullscreen', scrollFullscreen);
+  }
+  syncScrollControlButtons();
+}
+
+export function toggleScrollFullscreen() {
+  setScrollFullscreen(!scrollFullscreen);
+}
+
 let scrollAnimationId = null;
 
 export function initScrollCanvas() {
   const canvas = document.getElementById('scrollCanvas');
   if (!canvas) return;
+
+  syncHeaderHeightVar();
+  syncScrollControlButtons();
+  const headerEl = document.querySelector('header');
+  if (headerEl) {
+    new ResizeObserver(() => syncHeaderHeightVar()).observe(headerEl);
+  }
+  window.addEventListener('resize', syncHeaderHeightVar);
 
   const ctx = canvas.getContext('2d', { alpha: false });
   const bgCanvas = document.createElement('canvas');
@@ -241,11 +333,20 @@ export function initScrollCanvas() {
 
   function renderFrame(now) {
     scrollAnimationId = requestAnimationFrame(renderFrame);
+    notationAdvanceClock(now);
 
     const dpr = cachedDpr;
     const w = cachedW;
     const h = cachedH;
     if (w === 0 || h === 0) return;
+
+    if (scrollMode === 'notation') {
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      renderNotationFrame(ctx, w, h, now);
+      ctx.restore();
+      return;
+    }
 
     if (activePitchRowsDirty) {
       activePitchRows.sort((a, b) => b - a);
