@@ -3,6 +3,7 @@ import {
   notationOnNoteOn,
   notationOnNoteOff,
   notationOnAllNotesOff,
+  notationOnBeat,
   notationClearNotes,
   notationAdvanceClock,
   renderNotationFrame,
@@ -117,7 +118,11 @@ function getOrAssignDevIdx(pitchKey, dev) {
   return devMap.get(dev);
 }
 
-export function onNoteOn(dev, note, vel) {
+export function onBeat(bar, beatInBar, totalBeat, bpm) {
+  notationOnBeat(bar, beatInBar, totalBeat, bpm);
+}
+
+export function onNoteOn(dev, note, vel, beat = null) {
   const now = performance.now();
   const isDrum = isDrumDevice(dev);
   const pitchKey = isDrum ? -2000 + note : note;
@@ -147,11 +152,11 @@ export function onNoteOn(dev, note, vel) {
   if (!isDrum) {
     activeNotesMap.set(key, block);
   }
-  notationOnNoteOn(dev, note, vel);
+  notationOnNoteOn(dev, note, vel, beat);
 }
 
-export function onNoteOff(dev, note) {
-  notationOnNoteOff(dev, note);
+export function onNoteOff(dev, note, beat = null) {
+  notationOnNoteOff(dev, note, beat);
   const now = performance.now();
   if (isDrumDevice(dev)) return;
 

@@ -37,6 +37,7 @@ public class Song extends SongState
     KeyboardControl keyboardControl;
     OscControl @ oscControl;
     int liveUiEnabled;
+    int musicalBar;
 
     fun Song(string songName, float bpm, int root, Fragment startFrag, Part allParts[])
     {
@@ -59,6 +60,8 @@ public class Song extends SongState
         1 => SongContext.isPaused;
         0 => restartRequested;
         1 => liveUiEnabled;
+        0 => musicalBar;
+        GuiLink.resetClock();
 
         Shred emptyShreds[0];
         emptyShreds @=> shreds;
@@ -248,9 +251,17 @@ public class Song extends SongState
     }
 
     // ── Transport & fragment scheduling ──────────────────────────────────────
+    fun void setBPM(float bpm)
+    {
+        bpm => BPM;
+        60::second / bpm => beat;
+        GuiLink.onBpmChanged(beat);
+    }
+
     fun void pause()
     {
         1 => SongContext.isPaused;
+        GuiLink.pauseClock();
         for (0 => int i; i < devices.cap(); i++) {
             if (devices[i] != null) {
                 devices[i].sendAllNotesOff();
@@ -263,6 +274,7 @@ public class Song extends SongState
     fun void resume()
     {
         0 => SongContext.isPaused;
+        GuiLink.resumeClock();
         resumeEvent.broadcast();
         notifyStateChanged();
     }
@@ -302,6 +314,8 @@ public class Song extends SongState
             1 => startFragment.currentRepeat;
         }
         pause();
+        0 => musicalBar;
+        GuiLink.resetClock();
         if (shreds != null) {
             for (0 => int i; i < shreds.cap(); i++) {
                 if (shreds[i] != null) shreds[i].exit();
@@ -511,6 +525,8 @@ public class Song extends SongState
                 resumeEvent => now;
             }
             0 => restartRequested;
+            0 => musicalBar;
+            GuiLink.resetClock();
             if (startFragment != null) {
                 for (startFragment @=> Fragment frag;
                      frag != null;
@@ -579,6 +595,9 @@ public class Song extends SongState
                 part.totalDuration(this) => total;
             }
         }
+        if (maxBars > 0 || forever) {
+            GuiLink.sendBeat(musicalBar, 0, quarter(), BPM);
+        }
         Patch @ syncedPatches[0];
         for (Part part : parts) {
             if (!allMode && !containsPart(part)) {
@@ -602,12 +621,33 @@ public class Song extends SongState
             partIndex++;
         }
         if (forever) {
-            while (true) {
-                advance(5::second);
+            0 => int beatInBar;
+            while (!restartRequested) {
+                advance(quarter());
                 if (restartRequested) break;
+                beatInBar++;
+                if (beatInBar >= 4) {
+                    0 => beatInBar;
+                    musicalBar++;
+                }
+                GuiLink.sendBeat(musicalBar, beatInBar, quarter(), BPM);
             }
         } else {
-            advance(total);
+            if (maxBars > 0) {
+                for (0 => int bar; bar < maxBars; bar++) {
+                    for (0 => int b; b < 4; b++) {
+                        if (!(bar == 0 && b == 0)) {
+                            GuiLink.sendBeat(musicalBar, b, quarter(), BPM);
+                        }
+                        advance(quarter());
+                        if (restartRequested) break;
+                    }
+                    if (restartRequested) break;
+                    musicalBar++;
+                }
+            } else if (total > 0::samp) {
+                advance(total);
+            }
             if (SongContext.shuttingDown) {
                 <<< "Exiting" >>>;
                 me.exit();

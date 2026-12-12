@@ -40,15 +40,15 @@ const TRIPLET_EIGHTH  = { ticks: 8,  type: 'triplet-eighth',  hollow: false, has
 // Percussion staff positions (relative to percussion center step = 0, each 1 = half-space)
 // Center line = 0, bottom line = -4, top line = +4
 const DRUM_STAFF_MAP = {
-  36: { step: -3, head: 'normal', stemDir: -1 }, // Bass Drum (bottom space)
-  35: { step: -3, head: 'normal', stemDir: -1 },
-  41: { step: -2, head: 'normal', stemDir: 1 },  // Low Floor Tom
-  45: { step: -1, head: 'normal', stemDir: 1 },  // Low Tom
-  40: { step: 1,  head: 'normal', stemDir: 1 },  // Snare Drum (3rd space)
-  38: { step: 1,  head: 'normal', stemDir: 1 },
+  36: { step: -3, head: 'x',      stemDir: -1 }, // Bass Drum (bottom space)
+  35: { step: -3, head: 'x',      stemDir: -1 },
+  41: { step: -2, head: 'x',      stemDir: 1 },  // Low Floor Tom
+  45: { step: -1, head: 'x',      stemDir: 1 },  // Low Tom
+  40: { step: 1,  head: 'x',      stemDir: 1 },  // Snare Drum (3rd space)
+  38: { step: 1,  head: 'x',      stemDir: 1 },
   39: { step: 1,  head: 'x',      stemDir: 1 },  // Clap
-  47: { step: 2,  head: 'normal', stemDir: 1 },  // Mid Tom
-  50: { step: 3,  head: 'normal', stemDir: 1 },  // Hi Tom
+  47: { step: 2,  head: 'x',      stemDir: 1 },  // Mid Tom
+  50: { step: 3,  head: 'x',      stemDir: 1 },  // Hi Tom
   42: { step: 5,  head: 'x',      stemDir: 1 },  // Closed Hat (above top line)
   44: { step: 5,  head: 'x',      stemDir: 1 },  // Pedal Hat
   46: { step: 5,  head: 'x-open', stemDir: 1 },  // Open Hat
@@ -246,6 +246,183 @@ export function splitNoteByBars(startTick, endTick) {
     segments[i].tiedToNext = i < segments.length - 1;
   }
   return segments;
+}
+
+export function normalizeStaffNotesForDisplay(notes, currentTick) {
+  if (!Array.isArray(notes) || notes.length === 0) return [];
+
+  const sorted = notes.slice().sort((a, b) => (a.startTick - b.startTick) || (a.midi - b.midi));
+
+  // Detect triplet/swing vs straight bars from onset subdivisions per bar
+  const barStats = new Map();
+  const sextupletBeats = new Set();
+  const ensureBarStats = (b) => {
+    let st = barStats.get(b);
+    if (!st) {
+      st = { tripletOnsets: 0, sextupletOnsets: 0, straightFineOnsets: 0, straightEighthOnsets: 0 };
+      barStats.set(b, st);
+    }
+    return st;
+  };
+
+  for (const n of sorted) {
+    const b = Math.floor(n.startTick / TICKS_PER_BAR);
+    const beatIdx = Math.floor(n.startTick / TICKS_PER_BEAT);
+    const sub = ((n.startTick % TICKS_PER_BEAT) + TICKS_PER_BEAT) % TICKS_PER_BEAT;
+    const st = ensureBarStats(b);
+    if (sub === 8 || sub === 16) {
+      st.tripletOnsets++;
+    } else if (sub === 4 || sub === 20) {
+      st.sextupletOnsets++;
+      sextupletBeats.add(beatIdx);
+    } else if (sub === 3 || sub === 6 || sub === 9 || sub === 15 || sub === 18 || sub === 21) {
+      st.straightFineOnsets++;
+    } else if (sub === 12) {
+      st.straightEighthOnsets++;
+    }
+  }
+
+  const tripletBars = new Set();
+  for (const [b, st] of barStats.entries()) {
+    if (
+      (st.tripletOnsets > 0 || st.sextupletOnsets > 0) &&
+      st.straightFineOnsets === 0 &&
+      (st.straightEighthOnsets === 0 || st.sextupletOnsets > 0)
+    ) {
+      tripletBars.add(b);
+    }
+  }
+
+  // Propagate triplet/swing context into neighboring sparse bars (e.g. quarter-only bars)
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [b, st] of barStats.entries()) {
+      if (tripletBars.has(b)) continue;
+      if (st.straightFineOnsets === 0 && st.straightEighthOnsets === 0) {
+        if (tripletBars.has(b - 1) || tripletBars.has(b + 1)) {
+          tripletBars.add(b);
+          changed = true;
+        }
+      }
+    }
+  }
+
+  // Group simultaneous notes by identical startTick
+  const groups = [];
+  for (const n of sorted) {
+    const lastGrp = groups.length > 0 ? groups[groups.length - 1] : null;
+    if (lastGrp && lastGrp.startTick === n.startTick) {
+      lastGrp.items.push(n);
+    } else {
+      groups.push({ startTick: n.startTick, items: [n] });
+    }
+  }
+
+  const out = [];
+  for (let i = 0; i < groups.length; i++) {
+    const grp = groups[i];
+    const startTick = grp.startTick;
+    const nextStartTick = (i + 1 < groups.length) ? groups[i + 1].startTick : Infinity;
+    const startBar = Math.floor(startTick / TICKS_PER_BAR);
+    const startBeatIdx = Math.floor(startTick / TICKS_PER_BEAT);
+
+    const groupResults = [];
+    for (const n of grp.items) {
+      const live = n.endTick === null;
+      let effEnd;
+      if (live) {
+        effEnd = Math.max(startTick + (tripletBars.has(startBar) ? 8 : 12), currentTick);
+        if (nextStartTick < Infinity && effEnd > nextStartTick) {
+          effEnd = nextStartTick;
+        }
+      } else {
+        let rawEnd = (!n.isDrum && Number.isFinite(n.endBeat))
+          ? Math.round(n.endBeat * TICKS_PER_BEAT)
+          : n.endTick;
+        if (!Number.isFinite(rawEnd)) rawEnd = n.endTick;
+
+        // Cap single-voice overlap at next onset on the same staff
+        if (nextStartTick < Infinity && rawEnd > nextStartTick) {
+          rawEnd = nextStartTick;
+        }
+
+        // Close tiny articulation gaps immediately before the next onset
+        if (nextStartTick < Infinity && rawEnd < nextStartTick) {
+          const gap = nextStartTick - rawEnd;
+          const endBar = Math.floor(rawEnd / TICKS_PER_BAR);
+          const nextBar = Math.floor(nextStartTick / TICKS_PER_BAR);
+          const inTriplet = tripletBars.has(startBar) || tripletBars.has(endBar) || tripletBars.has(nextBar);
+          if (inTriplet) {
+            if ((!sextupletBeats.has(Math.floor(rawEnd / TICKS_PER_BEAT)) && gap < 6) || gap <= 2) {
+              rawEnd = nextStartTick;
+            }
+          } else if (gap <= 2 || (gap <= 3 && nextStartTick - startTick >= 12)) {
+            rawEnd = nextStartTick;
+          }
+        }
+
+        // Snap free releases to the active metric/triplet grid
+        if (rawEnd < nextStartTick) {
+          const endBar = Math.floor(rawEnd / TICKS_PER_BAR);
+          const endBeatIdx = Math.floor(rawEnd / TICKS_PER_BEAT);
+          if (tripletBars.has(endBar)) {
+            if (sextupletBeats.has(endBeatIdx)) {
+              rawEnd = Math.round(rawEnd / 4) * 4;
+            } else {
+              const overBeat = rawEnd - endBeatIdx * TICKS_PER_BEAT;
+              if (rawEnd - startTick > 16 && overBeat > 0 && overBeat <= 4) {
+                rawEnd = endBeatIdx * TICKS_PER_BEAT;
+              } else {
+                rawEnd = Math.round(rawEnd / 8) * 8;
+              }
+            }
+            const minStep = sextupletBeats.has(startBeatIdx) ? 4 : 8;
+            rawEnd = Math.max(startTick + minStep, rawEnd);
+            if (nextStartTick < Infinity && rawEnd > nextStartTick) {
+              rawEnd = nextStartTick;
+            }
+          } else {
+            rawEnd = Math.max(startTick + 3, snapToValidTick(rawEnd));
+            if (nextStartTick < Infinity && rawEnd > nextStartTick) {
+              rawEnd = nextStartTick;
+            }
+          }
+        }
+
+        const minFinal = (tripletBars.has(startBar) && !sextupletBeats.has(startBeatIdx)) ? 8 : 3;
+        effEnd = Math.max(startTick + minFinal, rawEnd);
+        if (nextStartTick < Infinity && effEnd > nextStartTick) {
+          effEnd = nextStartTick;
+        }
+      }
+      groupResults.push({ note: n, startTick, endTick: effEnd, live });
+    }
+
+    // Unify simultaneous completed chord releases differing by <= 2 ticks
+    if (groupResults.length >= 2) {
+      let minCompletedEnd = Infinity;
+      let maxCompletedEnd = -Infinity;
+      let completedCount = 0;
+      for (const r of groupResults) {
+        if (!r.live) {
+          completedCount++;
+          if (r.endTick < minCompletedEnd) minCompletedEnd = r.endTick;
+          if (r.endTick > maxCompletedEnd) maxCompletedEnd = r.endTick;
+        }
+      }
+      if (completedCount >= 2 && (maxCompletedEnd - minCompletedEnd) <= 2) {
+        for (const r of groupResults) {
+          if (!r.live) r.endTick = maxCompletedEnd;
+        }
+      }
+    }
+
+    for (const r of groupResults) {
+      out.push(r);
+    }
+  }
+  return out;
 }
 
 export function classifyDeviceClef(midiNotes, isDrum, uiName = '', patchName = '', prevClef = null) {
@@ -456,7 +633,8 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
   for (const [gStart, gEnd] of gaps) {
     const s = snapToMetricGrid(gStart, maxT);
     const e = snapToMetricGrid(gEnd, maxT);
-    if (e - s < 6) continue;
+    const isPureSextupletGap = s % 4 === 0 && e % 4 === 0 && (s % 6 !== 0 || e % 6 !== 0);
+    if (e - s < (isPureSextupletGap ? 4 : 6)) continue;
 
     let cur = s;
     while (cur < e) {
@@ -475,8 +653,9 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
       const beatEnd = Math.min(e, beatStart + TICKS_PER_BEAT);
       const subStart = cur - beatStart;
       const subEnd = beatEnd - beatStart;
+      const isBeatSextuplet = subStart % 4 === 0 && subEnd % 4 === 0 && (subStart % 6 !== 0 || subEnd % 6 !== 0);
 
-      if (subEnd - subStart >= 6) {
+      if (subEnd - subStart >= (isBeatSextuplet ? 4 : 6)) {
         if (subStart % 6 === 0 && subEnd % 6 === 0) {
           let p = subStart;
           while (p < subEnd) {
@@ -492,9 +671,32 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
           }
         } else if (subStart % 8 === 0 && subEnd % 8 === 0) {
           let p = subStart;
-          while (p + 8 <= subEnd) {
-            pushRest(beatStart + p, 8, 'eighth', 3);
-            p += 8;
+          while (p < subEnd) {
+            if (p === 0 && subEnd - p >= 16) {
+              pushRest(beatStart + p, 16, 'quarter', 3);
+              p += 16;
+            } else if (subEnd - p >= 8) {
+              pushRest(beatStart + p, 8, 'eighth', 3);
+              p += 8;
+            } else {
+              break;
+            }
+          }
+        } else if (isBeatSextuplet) {
+          let p = subStart;
+          while (p < subEnd) {
+            if (p === 0 && subEnd - p >= 16) {
+              pushRest(beatStart + p, 16, 'quarter', 3);
+              p += 16;
+            } else if (p % 8 === 0 && subEnd - p >= 8) {
+              pushRest(beatStart + p, 8, 'eighth', 3);
+              p += 8;
+            } else if (subEnd - p >= 4) {
+              pushRest(beatStart + p, 4, 'sixteenth', 3);
+              p += 4;
+            } else {
+              break;
+            }
           }
         } else {
           let p = subStart;
@@ -531,14 +733,30 @@ const deviceClefMemory = new Map();
 let currentBeat = 0;
 let lastFrameMs = null;
 let hasBeatAnchor = false;
+let hasExternalClock = false;
+let clockBpm = null;
 
 function getEffectiveBpm() {
-  const raw = state.chuckState && state.chuckState.bpm != null ? Number(state.chuckState.bpm) : 120;
+  const stateBpm = state.chuckState && state.chuckState.bpm != null ? Number(state.chuckState.bpm) : null;
+  const raw = (stateBpm !== null && Number.isFinite(stateBpm)) ? stateBpm : (clockBpm !== null ? clockBpm : 120);
   return Math.max(20, Math.min(300, Number.isFinite(raw) ? raw : 120));
 }
 
 function isPlaybackPaused() {
   return Boolean(state.chuckState && state.chuckState.isPaused);
+}
+
+export function getNotationClockState() {
+  const lastNote = recordedNotes.length > 0 ? recordedNotes[recordedNotes.length - 1] : null;
+  return {
+    currentBeat,
+    hasBeatAnchor,
+    hasExternalClock,
+    clockBpm,
+    recordedCount: recordedNotes.length,
+    lastNoteStartTick: lastNote ? lastNote.startTick : null,
+    lastNoteEndTick: lastNote ? lastNote.endTick : null,
+  };
 }
 
 export function notationClearNotes() {
@@ -549,6 +767,8 @@ export function notationClearNotes() {
   currentBeat = 0;
   lastFrameMs = null;
   hasBeatAnchor = false;
+  hasExternalClock = false;
+  clockBpm = null;
 }
 
 export function notationAdvanceClock(nowMs = performance.now()) {
@@ -563,6 +783,48 @@ export function notationAdvanceClock(nowMs = performance.now()) {
     currentBeat += (dtMs / 1000) * (bpm / 60);
   }
   return currentBeat;
+}
+
+export function notationOnBeat(bar, beatInBar, totalBeat, bpm = null, nowMs = performance.now()) {
+  const authBeat = Number.isFinite(totalBeat)
+    ? totalBeat
+    : (Number.isFinite(bar) && Number.isFinite(beatInBar) ? bar * 4 + beatInBar : null);
+  if (authBeat === null || authBeat < 0) return;
+
+  if (bpm != null && Number.isFinite(bpm) && bpm >= 20 && bpm <= 300) {
+    clockBpm = bpm;
+  }
+
+  notationAdvanceClock(nowMs);
+
+  if (hasExternalClock && authBeat < currentBeat - 1.0) {
+    // External restart (e.g., terminal or LaunchControl) jumped clock backward
+    recordedNotes.length = 0;
+    activeNotes.clear();
+    openDrumHitsByDev.clear();
+    deviceClefMemory.clear();
+    currentBeat = authBeat;
+    hasBeatAnchor = true;
+    hasExternalClock = true;
+    lastFrameMs = nowMs;
+    return;
+  }
+
+  if (!hasBeatAnchor || !hasExternalClock) {
+    currentBeat = authBeat;
+    hasBeatAnchor = true;
+    hasExternalClock = true;
+    lastFrameMs = nowMs;
+    return;
+  }
+
+  const err = authBeat - currentBeat;
+  if (Math.abs(err) > 0.15) {
+    currentBeat = authBeat;
+  } else {
+    currentBeat += err * 0.35;
+  }
+  lastFrameMs = nowMs;
 }
 
 function finalizeOpenDrumHitsBefore(dev, newStartTick) {
@@ -582,23 +844,41 @@ function finalizeOpenDrumHitsBefore(dev, newStartTick) {
   else openDrumHitsByDev.delete(dev);
 }
 
-export function notationOnNoteOn(dev, note, vel = 100) {
-  const nowMs = performance.now();
+export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = performance.now()) {
   notationAdvanceClock(nowMs);
 
-  if (!hasBeatAnchor) {
-    currentBeat = 0;
-    hasBeatAnchor = true;
-    lastFrameMs = nowMs;
-  } else {
-    const exactTick = currentBeat * TICKS_PER_BEAT;
-    const errTicks = Math.round(exactTick) - exactTick;
-    if (Math.abs(errTicks) < 0.35) {
-      currentBeat += (errTicks * 0.08) / TICKS_PER_BEAT;
+  const hasAuthBeat = beat != null && Number.isFinite(beat) && beat >= 0;
+  let noteBeat;
+  if (hasAuthBeat) {
+    if (hasExternalClock && beat < currentBeat - 1.0) {
+      recordedNotes.length = 0;
+      activeNotes.clear();
+      openDrumHitsByDev.clear();
+      deviceClefMemory.clear();
+      currentBeat = beat;
+    } else if (!hasBeatAnchor || !hasExternalClock || Math.abs(beat - currentBeat) > 0.25) {
+      currentBeat = beat;
     }
+    hasBeatAnchor = true;
+    hasExternalClock = true;
+    lastFrameMs = nowMs;
+    noteBeat = beat;
+  } else {
+    if (!hasBeatAnchor) {
+      currentBeat = 0;
+      hasBeatAnchor = true;
+      lastFrameMs = nowMs;
+    } else {
+      const exactTick = currentBeat * TICKS_PER_BEAT;
+      const errTicks = Math.round(exactTick) - exactTick;
+      if (Math.abs(errTicks) < 0.35) {
+        currentBeat += (errTicks * 0.08) / TICKS_PER_BEAT;
+      }
+    }
+    noteBeat = currentBeat;
   }
 
-  const startTick = snapToValidTick(Math.round(currentBeat * TICKS_PER_BEAT));
+  const startTick = snapToValidTick(Math.round(noteBeat * TICKS_PER_BEAT));
   const isDrum = isDrumDevice(dev);
 
   if (isDrum) {
@@ -608,7 +888,7 @@ export function notationOnNoteOn(dev, note, vel = 100) {
       midi: note,
       vel,
       isDrum: true,
-      startBeat: currentBeat,
+      startBeat: noteBeat,
       startTick,
       endBeat: null,
       endTick: null,
@@ -625,7 +905,7 @@ export function notationOnNoteOn(dev, note, vel = 100) {
     const key = `${dev}-${note}`;
     const prev = activeNotes.get(key);
     if (prev) {
-      prev.endBeat = Math.max(prev.startBeat + 0.08, currentBeat);
+      prev.endBeat = Math.max(prev.startBeat + 0.08, noteBeat);
       prev.endTick = Math.max(prev.startTick + 3, snapToValidTick(Math.round(prev.endBeat * TICKS_PER_BEAT)));
       activeNotes.delete(key);
     }
@@ -634,7 +914,7 @@ export function notationOnNoteOn(dev, note, vel = 100) {
       midi: note,
       vel,
       isDrum: false,
-      startBeat: currentBeat,
+      startBeat: noteBeat,
       startTick,
       endBeat: null,
       endTick: null,
@@ -649,15 +929,17 @@ export function notationOnNoteOn(dev, note, vel = 100) {
   }
 }
 
-export function notationOnNoteOff(dev, note) {
-  const nowMs = performance.now();
+export function notationOnNoteOff(dev, note, beat = null, nowMs = performance.now()) {
   notationAdvanceClock(nowMs);
   if (isDrumDevice(dev)) return;
+
+  const hasAuthBeat = beat != null && Number.isFinite(beat) && beat >= 0;
+  const offBeat = hasAuthBeat ? beat : currentBeat;
 
   const key = `${dev}-${note}`;
   const entry = activeNotes.get(key);
   if (entry) {
-    entry.endBeat = Math.max(entry.startBeat + 0.08, currentBeat);
+    entry.endBeat = Math.max(entry.startBeat + 0.08, offBeat);
     entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * TICKS_PER_BEAT)));
     activeNotes.delete(key);
   }
@@ -909,7 +1191,7 @@ function drawFlag(ctx, x, tipY, stemDir, beams, s, color) {
   ctx.restore();
 }
 
-function drawRest(ctx, rest, x, centerY, s, color, alpha = 0.76) {
+function drawRest(ctx, rest, x, centerY, s, color, alpha = 0.76, showTuplet = true) {
   ctx.save();
   ctx.fillStyle = color;
   ctx.strokeStyle = color;
@@ -977,7 +1259,7 @@ function drawRest(ctx, rest, x, centerY, s, color, alpha = 0.76) {
     ctx.stroke();
   }
 
-  if (rest.tuplet === 3) {
+  if (showTuplet && rest.tuplet === 3) {
     ctx.font = `700 ${Math.max(8.5, Math.round(s * 1.05))}px "Inter", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
@@ -1019,7 +1301,7 @@ function renderStaffGroup(ctx, params) {
   const mapped = [];
   if (staffRole === 'percussion') {
     for (const seg of rawSegments) {
-      const spec = DRUM_STAFF_MAP[seg.midi] || { step: 0, head: 'normal', stemDir: 1 };
+      const spec = DRUM_STAFF_MAP[seg.midi] || { step: 0, head: 'x', stemDir: 1 };
       mapped.push({
         ...seg,
         step: spec.step,
@@ -1173,6 +1455,108 @@ function renderStaffGroup(ctx, params) {
     });
   }
 
+  // Compute rests and per-beat tuplet brackets across notes and rests
+  const occupiedByBar = new Map();
+  for (const seg of mapped) {
+    const barStart = seg.bar * TICKS_PER_BAR;
+    const startInBar = Math.max(0, seg.startTick - barStart);
+    const segSpan = Math.max(seg.quant.ticks, seg.rawTicks || 0);
+    const endInBar = Math.min(TICKS_PER_BAR, startInBar + segSpan);
+    if (endInBar <= startInBar) continue;
+    let list = occupiedByBar.get(seg.bar);
+    if (!list) {
+      list = [];
+      occupiedByBar.set(seg.bar, list);
+    }
+    list.push([startInBar, endInBar]);
+  }
+
+  const lastActiveBar = Math.min(maxBar, Math.floor(currentTick / TICKS_PER_BAR));
+  const barRests = [];
+  for (let b = minBar; b <= lastActiveBar; b++) {
+    const occupiedForBar = occupiedByBar.get(b) || [];
+    let maxBarTick;
+    if ((b + 1) * TICKS_PER_BAR <= currentTick) {
+      maxBarTick = TICKS_PER_BAR;
+    } else {
+      const barLocalCur = Math.max(0, currentTick - b * TICKS_PER_BAR);
+      let maxOccupiedEndInBar = 0;
+      for (const pair of occupiedForBar) {
+        if (pair[1] > maxOccupiedEndInBar) maxOccupiedEndInBar = pair[1];
+      }
+      maxBarTick = Math.min(
+        TICKS_PER_BAR,
+        Math.max(maxOccupiedEndInBar, Math.floor(barLocalCur / 12) * 12)
+      );
+    }
+
+    const rests = computeBarRests(b, occupiedForBar, maxBarTick);
+    for (const rest of rests) {
+      const rxPos = rest.type === 'whole'
+        ? barToX(b) + barW / 2
+        : tickToX(rest.startTick);
+      barRests.push({ rest, rxPos });
+    }
+  }
+
+  const tupletBeats = new Map();
+  const ensureTupletBeat = (beatIdx) => {
+    let info = tupletBeats.get(beatIdx);
+    if (!info) {
+      info = {
+        minX: Infinity,
+        maxX: -Infinity,
+        minTopY: Infinity,
+        hasRest: false,
+        hasUnbeamedNote: false,
+        beamGroupIds: new Set(),
+      };
+      tupletBeats.set(beatIdx, info);
+    }
+    return info;
+  };
+
+  for (const g of evGeom) {
+    if (g.ev.quant.tuplet !== 3) continue;
+    const beatIdx = Math.floor(g.ev.startTick / TICKS_PER_BEAT);
+    const info = ensureTupletBeat(beatIdx);
+    const headTopY = stepToY(g.maxStep, centerStep, centerY, s) - ry;
+    const itemTopY = g.ev.quant.hasStem ? Math.min(headTopY, g.tipY) : headTopY;
+    if (g.x < info.minX) info.minX = g.x;
+    if (g.x > info.maxX) info.maxX = g.x;
+    if (itemTopY < info.minTopY) info.minTopY = itemTopY;
+    if (g.ev.beamGroupId !== -1) {
+      info.beamGroupIds.add(g.ev.beamGroupId);
+    } else {
+      info.hasUnbeamedNote = true;
+    }
+  }
+
+  for (const item of barRests) {
+    if (item.rest.tuplet !== 3) continue;
+    const beatIdx = Math.floor(item.rest.startTick / TICKS_PER_BEAT);
+    const info = ensureTupletBeat(beatIdx);
+    const restTopY = centerY - s * 1.15;
+    if (item.rxPos < info.minX) info.minX = item.rxPos;
+    if (item.rxPos > info.maxX) info.maxX = item.rxPos;
+    if (restTopY < info.minTopY) info.minTopY = restTopY;
+    info.hasRest = true;
+  }
+
+  const bracketedBeats = new Set();
+  const tupletBrackets = [];
+  for (const [beatIdx, info] of tupletBeats.entries()) {
+    const pureSingleBeam = !info.hasRest && !info.hasUnbeamedNote && info.beamGroupIds.size === 1;
+    if (pureSingleBeam) continue;
+    bracketedBeats.add(beatIdx);
+    tupletBrackets.push({
+      beatIdx,
+      x0: info.minX - rx * 0.9,
+      x1: info.maxX + rx * 0.9,
+      minTopY: info.minTopY,
+    });
+  }
+
   // Track note coordinates for cross-bar ties
   const segDrawCoords = new Map();
 
@@ -1243,8 +1627,12 @@ function renderStaffGroup(ctx, params) {
         drawFlag(ctx, stemX, tipY, stemDir, ev.quant.beams, s, color);
       }
 
-      // Standalone (un-beamed) triplet note gets a '3' marker outside stem tip
-      if (ev.quant.tuplet === 3 && ev.beamGroupId === -1) {
+      // Standalone (un-beamed) triplet note gets a '3' marker unless beat uses a tuplet bracket
+      if (
+        ev.quant.tuplet === 3 &&
+        ev.beamGroupId === -1 &&
+        !bracketedBeats.has(Math.floor(ev.startTick / TICKS_PER_BEAT))
+      ) {
         ctx.save();
         ctx.fillStyle = color;
         ctx.font = `700 ${Math.max(9, Math.round(s * 1.15))}px "Inter", sans-serif`;
@@ -1280,7 +1668,7 @@ function renderStaffGroup(ctx, params) {
         }
       }
 
-      if (staffRole === 'percussion' && (n.drumHead === 'x' || n.drumHead === 'x-open')) {
+      if (staffRole === 'percussion') {
         const xr = rx * 0.85;
         ctx.strokeStyle = color;
         ctx.lineWidth = Math.max(1.4, s * 0.22);
@@ -1378,8 +1766,9 @@ function renderStaffGroup(ctx, params) {
       ctx.fill();
     }
 
-    // Tuplet '3' numeral if applicable
-    if (bg.tuplet === 3) {
+    // Tuplet '3' numeral on pure beamed triplet groups
+    const beamBeatIdx = bg.grp.length > 0 ? Math.floor(evGeom[bg.grp[0]].ev.startTick / TICKS_PER_BEAT) : -1;
+    if (bg.tuplet === 3 && !bracketedBeats.has(beamBeatIdx)) {
       const mx = (bg.x0 + bg.x1) / 2;
       const my = (bg.y0 + bg.y1) / 2 - dirSign * (s * 0.9);
       ctx.font = `700 ${Math.max(9, Math.round(s * 1.15))}px "Inter", sans-serif`;
@@ -1433,47 +1822,40 @@ function renderStaffGroup(ctx, params) {
   ctx.restore();
 
   // Draw rests for silent gaps within each bar
-  const occupiedByBar = new Map();
-  for (const seg of mapped) {
-    const barStart = seg.bar * TICKS_PER_BAR;
-    const startInBar = Math.max(0, seg.startTick - barStart);
-    const segSpan = Math.max(seg.quant.ticks, seg.rawTicks || 0);
-    const endInBar = Math.min(TICKS_PER_BAR, startInBar + segSpan);
-    if (endInBar <= startInBar) continue;
-    let list = occupiedByBar.get(seg.bar);
-    if (!list) {
-      list = [];
-      occupiedByBar.set(seg.bar, list);
-    }
-    list.push([startInBar, endInBar]);
+  for (const item of barRests) {
+    if (item.rxPos < gutterW - 16 || item.rxPos > playheadX - 4) continue;
+    const beatIdx = Math.floor(item.rest.startTick / TICKS_PER_BEAT);
+    drawRest(ctx, item.rest, item.rxPos, centerY, s, color, isPaper ? 0.9 : 0.76, !bracketedBeats.has(beatIdx));
   }
 
-  const lastActiveBar = Math.min(maxBar, Math.floor(currentTick / TICKS_PER_BAR));
-  for (let b = minBar; b <= lastActiveBar; b++) {
-    const occupiedForBar = occupiedByBar.get(b) || [];
-    let maxBarTick;
-    if ((b + 1) * TICKS_PER_BAR <= currentTick) {
-      maxBarTick = TICKS_PER_BAR;
-    } else {
-      const barLocalCur = Math.max(0, currentTick - b * TICKS_PER_BAR);
-      let maxOccupiedEndInBar = 0;
-      for (const pair of occupiedForBar) {
-        if (pair[1] > maxOccupiedEndInBar) maxOccupiedEndInBar = pair[1];
+  // Draw one clean per-beat tuplet bracket above mixed/un-beamed triplet beats
+  if (tupletBrackets.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = Math.max(1.1, s * 0.14);
+    ctx.font = `700 ${Math.max(9, Math.round(s * 1.12))}px "Inter", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const hookH = Math.max(3, s * 0.45);
+    const numGap = s * 0.62;
+    for (const tb of tupletBrackets) {
+      if (tb.x1 < gutterW - 20 || tb.x0 > playheadX + 20) continue;
+      const bracketY = Math.min(topLineY - s * 1.15, tb.minTopY - s * 0.6);
+      const midX = (tb.x0 + tb.x1) / 2;
+      if (tb.x1 - tb.x0 >= s * 1.4 && midX - tb.x0 > numGap + 2) {
+        ctx.beginPath();
+        ctx.moveTo(tb.x0, bracketY + hookH);
+        ctx.lineTo(tb.x0, bracketY);
+        ctx.lineTo(midX - numGap, bracketY);
+        ctx.moveTo(midX + numGap, bracketY);
+        ctx.lineTo(tb.x1, bracketY);
+        ctx.lineTo(tb.x1, bracketY + hookH);
+        ctx.stroke();
       }
-      maxBarTick = Math.min(
-        TICKS_PER_BAR,
-        Math.max(maxOccupiedEndInBar, Math.floor(barLocalCur / 12) * 12)
-      );
+      ctx.fillText('3', midX, bracketY);
     }
-
-    const rests = computeBarRests(b, occupiedForBar, maxBarTick);
-    for (const rest of rests) {
-      const rxPos = rest.type === 'whole'
-        ? barToX(b) + barW / 2
-        : tickToX(rest.startTick);
-      if (rxPos < gutterW - 16 || rxPos > playheadX - 4) continue;
-      drawRest(ctx, rest, rxPos, centerY, s, color, isPaper ? 0.9 : 0.76);
-    }
+    ctx.restore();
   }
 
   return { topLineY, bottomLineY };
@@ -1730,34 +2112,43 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
     }
     ctx.stroke();
 
-    // Build bar-split segments per staff role
+    // Build bar-split segments per staff role after normalizing voice/chord timing
     const staffBuckets = item.clefMode === 'grand'
       ? { treble: [], bass: [] }
       : (item.clefMode === 'bass'
           ? { bass: [] }
           : (item.clefMode === 'percussion' ? { percussion: [] } : { treble: [] }));
+    const notesByRole = item.clefMode === 'grand'
+      ? { treble: [], bass: [] }
+      : (item.clefMode === 'bass'
+          ? { bass: [] }
+          : (item.clefMode === 'percussion' ? { percussion: [] } : { treble: [] }));
 
-    const currentTick = Math.max(0, Math.round(currentBeat * TICKS_PER_BEAT));
     for (const n of item.notes) {
-      const live = n.endTick === null;
-      const effEndTick = live
-        ? Math.max(n.startTick + 12, currentTick)
-        : n.endTick;
-      const segs = splitNoteByBars(n.startTick, effEndTick);
       let targetRole = item.clefMode;
       if (item.clefMode === 'grand') {
         targetRole = n.midi >= 60 ? 'treble' : 'bass';
       }
-      const bucket = staffBuckets[targetRole];
-      if (!bucket) continue;
-      for (const seg of segs) {
-        bucket.push({
-          ...seg,
-          midi: n.midi,
-          createdMs: n.createdMs,
-          live,
-          sourceNote: n,
-        });
+      if (notesByRole[targetRole]) {
+        notesByRole[targetRole].push(n);
+      }
+    }
+
+    const currentTick = Math.max(0, Math.round(currentBeat * TICKS_PER_BEAT));
+    for (const role of Object.keys(staffBuckets)) {
+      const bucket = staffBuckets[role];
+      const normNotes = normalizeStaffNotesForDisplay(notesByRole[role], currentTick);
+      for (const entry of normNotes) {
+        const segs = splitNoteByBars(entry.startTick, entry.endTick);
+        for (const seg of segs) {
+          bucket.push({
+            ...seg,
+            midi: entry.note.midi,
+            createdMs: entry.note.createdMs,
+            live: entry.live,
+            sourceNote: entry.note,
+          });
+        }
       }
     }
 

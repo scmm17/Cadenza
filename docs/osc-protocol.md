@@ -76,8 +76,9 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
 | `/cadenza/state` | `s` | Full dashboard state as JSON string (see schema below). |
 | `/cadenza/graphNode` | `iis` | Fragment graph node batch: `(index, total, nodeJson)`. `(0, 0, "")` indicates no fragments. |
 | `/cadenza/transition` | `ss` | Fragment transition edge taken: `(fromFragmentName, toFragmentName)`. |
-| `/cadenza/noteOn` | `iii` | Note-on event for piano roll: `(devIndex, midiNote, velocity)`. |
-| `/cadenza/noteOff` | `ii` | Note-off event for piano roll: `(devIndex, midiNote)`. |
+| `/cadenza/noteOn` | `iiif` | Note-on event for piano roll: `(devIndex, midiNote, velocity, beat)`. `beat` is ChucK's continuous 4/4 quarter-note beat (`-1.0` if clock inactive). |
+| `/cadenza/noteOff` | `iif` | Note-off event for piano roll: `(devIndex, midiNote, beat)`. `beat` is ChucK's continuous 4/4 quarter-note beat (`-1.0` if clock inactive). |
+| `/cadenza/beat` | `iiff` | Quarter-note clock tick from `Song.playParts()`: `(bar, beatInBar, totalBeat, bpm)`. `beatInBar == 0` marks each 4/4 downbeat. |
 | `/cadenza/allNotesOff` | `i` | All-notes-off for device: `(devIndex)`. |
 | `/cadenza/activateSynth` | `s` | Request Node.js bridge to ensure the macOS standalone app for `uiName` is running (`"Acid V"`, `"Augmented Mallets"`, etc.). |
 

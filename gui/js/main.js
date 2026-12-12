@@ -12,6 +12,7 @@ import {
   onNoteOn,
   onNoteOff,
   onAllNotesOff,
+  onBeat,
   initScrollCanvas,
   toggleScrollMode,
   toggleNotationTheme,
@@ -89,18 +90,19 @@ registerUiCallbacks({
     clearDeviceNotes();
   },
   clearDrumCache,
-  onNoteOn: (dev, note, vel) => {
-    onNoteOn(dev, note, vel);
+  onNoteOn: (dev, note, vel, beat) => {
+    onNoteOn(dev, note, vel, beat);
     onDeviceNoteOn(dev, note);
   },
-  onNoteOff: (dev, note) => {
-    onNoteOff(dev, note);
+  onNoteOff: (dev, note, beat) => {
+    onNoteOff(dev, note, beat);
     onDeviceNoteOff(dev, note);
   },
   onAllNotesOff: (dev) => {
     onAllNotesOff(dev);
     onDeviceAllNotesOff(dev);
   },
+  onBeat,
   flashTransition,
   renderSongList,
   renderPatchSetList,

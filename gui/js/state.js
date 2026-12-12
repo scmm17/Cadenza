@@ -58,6 +58,7 @@ const ui = {
   onNoteOn: () => {},
   onNoteOff: () => {},
   onAllNotesOff: () => {},
+  onBeat: () => {},
   flashTransition: () => {},
   renderSongList: () => {},
   renderPatchSetList: () => {},
@@ -582,12 +583,16 @@ export function connect() {
         if (!state.isSongReset && !(state.chuckState && state.chuckState.isPaused) && performance.now() - state.playFromResetTime >= 150) {
           ui.flashTransition(msg.from, msg.to);
         }
+      } else if (msg.type === 'beat') {
+        if (!state.pendingSongLoad && performance.now() >= state.ignoreNotesUntil) {
+          ui.onBeat(msg.bar, msg.beatInBar, msg.totalBeat, msg.bpm);
+        }
       } else if (msg.type === 'noteOn') {
         if (!state.pendingSongLoad && performance.now() >= state.ignoreNotesUntil) {
-          ui.onNoteOn(msg.dev, msg.note, msg.vel);
+          ui.onNoteOn(msg.dev, msg.note, msg.vel, msg.beat);
         }
       } else if (msg.type === 'noteOff') {
-        ui.onNoteOff(msg.dev, msg.note);
+        ui.onNoteOff(msg.dev, msg.note, msg.beat);
       } else if (msg.type === 'allNotesOff') {
         ui.onAllNotesOff(msg.dev);
       } else if (msg.type === 'songList') {

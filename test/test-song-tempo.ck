@@ -94,5 +94,32 @@ public class SongTempoTests {
         // 6. MoogMessenger.formatPatchName omits "Program"
         Assert.equalString("testMoogFormatPatchName_0_0", MoogMessenger.formatPatchName(0, 0), "Messenger: 1");
         Assert.equalString("testMoogFormatPatchName_4_11", MoogMessenger.formatPatchName(4, 11), "Hard Lead: 12");
+
+        // 7. GuiLink musical clock advances, freezes on pause, and stays continuous across BPM change
+        GuiLink.setEnabled(false);
+        GuiLink.resetClock();
+        Assert.equalFloat("testGuiLinkClock_inactive", GuiLink.currentBeat(), -1.0, 0.001);
+
+        // 120 BPM => 500ms per beat => 250ms = 0.5 beats
+        GuiLink.sendBeat(1, 0, 500::ms, 120.0);
+        Assert.equalFloat("testGuiLinkClock_bar1Beat0", GuiLink.currentBeat(), 4.0, 0.001);
+        250::ms => now;
+        Assert.equalFloat("testGuiLinkClock_after250ms", GuiLink.currentBeat(), 4.5, 0.001);
+
+        // Pause freezes clock across 500ms virtual wait; resume preserves beat 4.5
+        GuiLink.pauseClock();
+        500::ms => now;
+        Assert.equalFloat("testGuiLinkClock_whilePaused", GuiLink.currentBeat(), 4.5, 0.001);
+        GuiLink.resumeClock();
+        Assert.equalFloat("testGuiLinkClock_onResume", GuiLink.currentBeat(), 4.5, 0.001);
+        250::ms => now;
+        Assert.equalFloat("testGuiLinkClock_afterResume250ms", GuiLink.currentBeat(), 5.0, 0.001);
+
+        // BPM change to 60 BPM (1000ms per beat) keeps continuity at 5.0 and advances at half rate
+        GuiLink.onBpmChanged(1000::ms);
+        Assert.equalFloat("testGuiLinkClock_onBpmChange", GuiLink.currentBeat(), 5.0, 0.001);
+        500::ms => now;
+        Assert.equalFloat("testGuiLinkClock_afterBpmChange500ms", GuiLink.currentBeat(), 5.5, 0.001);
+        GuiLink.resetClock();
     }
 }

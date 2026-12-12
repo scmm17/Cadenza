@@ -649,10 +649,20 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
       }
     } else if (address === '/cadenza/activateSynth') {
       if (msg[1]) auHost.ensureAuHostRunning().catch(() => {});
+    } else if (address === '/cadenza/beat') {
+      const bar = Number(msg[1]);
+      const beatInBar = Number(msg[2]);
+      const totalBeat = msg.length >= 4 ? Number(msg[3]) : (bar * 4 + beatInBar);
+      const bpm = msg.length >= 5 ? Number(msg[4]) : null;
+      broadcast({ type: 'beat', bar, beatInBar, totalBeat, bpm });
     } else if (address === '/cadenza/noteOn') {
-      broadcast({ type: 'noteOn', dev: msg[1], note: msg[2], vel: msg[3] });
+      const rawBeat = msg.length >= 5 ? Number(msg[4]) : null;
+      const beat = (rawBeat !== null && Number.isFinite(rawBeat) && rawBeat >= 0) ? rawBeat : null;
+      broadcast({ type: 'noteOn', dev: msg[1], note: msg[2], vel: msg[3], beat });
     } else if (address === '/cadenza/noteOff') {
-      broadcast({ type: 'noteOff', dev: msg[1], note: msg[2] });
+      const rawBeat = msg.length >= 4 ? Number(msg[3]) : null;
+      const beat = (rawBeat !== null && Number.isFinite(rawBeat) && rawBeat >= 0) ? rawBeat : null;
+      broadcast({ type: 'noteOff', dev: msg[1], note: msg[2], beat });
     } else if (address === '/cadenza/allNotesOff') {
       broadcast({ type: 'allNotesOff', dev: msg[1] });
     } else if (address === '/cadenza/transition') {
