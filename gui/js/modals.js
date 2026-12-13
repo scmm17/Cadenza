@@ -16,6 +16,7 @@ import { updateGraph } from './fragment-graph.js';
 import { DEVICE_COLORS } from './piano-roll.js';
 
 let pendingDiffAction = null;
+let presetVolSliderTimer = null;
 
 // ─── Shutdown Modal ───────────────────────────────────────────────────────────
 export function openShutdown() {
@@ -166,6 +167,7 @@ export function openPresetModal(devIdx) {
   const categoryPresets = list.filter(p => p.category === category);
   const currentIdxInCat = currentPreset ? Math.max(0, categoryPresets.indexOf(currentPreset)) : 0;
 
+  const initialSoloDev = state.chuckState.devices.find(d => d && d.soloed === 1);
   state.presetModalState = {
     devIdx,
     uiName: dev.uiName,
@@ -176,9 +178,13 @@ export function openPresetModal(devIdx) {
     initialPatchName: dev.patchName,
     initialBank: dev.bank,
     initialProgram: dev.program,
+    initialVolume: dev.volume != null ? Number(dev.volume) : 100,
+    initialSoloDevIdx: initialSoloDev ? initialSoloDev.index : null,
     currentPreset,
     selectedIdx: currentIdxInCat,
   };
+
+  syncPresetModalControls();
 
   const titleEl = document.getElementById('presetModalTitle');
   if (titleEl) titleEl.textContent = '🎹 ' + dev.uiName + ' Presets';
@@ -239,14 +245,101 @@ function syncLocalDevicePreset(devIdx, patchName, bank, program) {
   render();
 }
 
+export function syncPresetModalControls() {
+  const ms = state.presetModalState;
+  const soloBtn = document.getElementById('btnPresetSolo');
+  const slider = document.getElementById('presetVolumeSlider');
+  const valEl = document.getElementById('presetVolumeValue');
+  const devices = state.chuckState && Array.isArray(state.chuckState.devices)
+    ? state.chuckState.devices
+    : [];
+  const dev = ms ? devices.find(d => d && d.index === ms.devIdx) : null;
+
+  const isSoloed = Boolean(dev && dev.soloed === 1);
+  if (soloBtn) {
+    soloBtn.classList.toggle('on', isSoloed);
+    soloBtn.setAttribute('aria-pressed', isSoloed ? 'true' : 'false');
+  }
+
+  if (!state.isDragging) {
+    const vol = dev && dev.volume != null ? Math.max(0, Math.min(127, Number(dev.volume))) : 100;
+    if (slider) {
+      slider.value = vol;
+      slider.style.setProperty('--pct', Math.round((vol / 127) * 100) + '%');
+    }
+    if (valEl) {
+      valEl.textContent = String(vol);
+    }
+  }
+}
+
+export function togglePresetSolo() {
+  const ms = state.presetModalState;
+  if (!ms || !state.chuckState || !Array.isArray(state.chuckState.devices)) return;
+  const devices = state.chuckState.devices;
+  const dev = devices.find(d => d && d.index === ms.devIdx);
+  if (!dev) return;
+
+  const nextSoloed = dev.soloed === 1 ? 0 : 1;
+  if (nextSoloed === 1) {
+    for (const d of devices) {
+      if (d) d.soloed = d.index === ms.devIdx ? 1 : 0;
+    }
+  } else {
+    dev.soloed = 0;
+  }
+
+  syncPresetModalControls();
+  render();
+  send('soloDevice', ms.devIdx);
+}
+
 export function cancelPresetModal() {
   if (state.presetModalState) {
-    if (state.presetModalState.initialPreset) {
-      applyPresetSelection(state.presetModalState.initialPreset);
-    } else if (state.presetModalState.currentPreset !== null && state.presetModalState.initialPatchName != null) {
-      const { devIdx, initialPatchName, initialBank, initialProgram } = state.presetModalState;
+    const ms = state.presetModalState;
+    const devices = state.chuckState && Array.isArray(state.chuckState.devices)
+      ? state.chuckState.devices
+      : [];
+    const dev = devices.find(d => d && d.index === ms.devIdx);
+    let deviceCtrlReverted = false;
+
+    if (dev) {
+      const curVol = dev.volume != null ? Number(dev.volume) : ms.initialVolume;
+      if (curVol !== ms.initialVolume) {
+        dev.volume = ms.initialVolume;
+        send('setParam', { devIdx: ms.devIdx, param: 'volume', value: ms.initialVolume });
+        deviceCtrlReverted = true;
+      }
+    }
+
+    const curSoloDev = devices.find(d => d && d.soloed === 1);
+    const curSoloDevIdx = curSoloDev ? curSoloDev.index : null;
+    if (curSoloDevIdx !== ms.initialSoloDevIdx) {
+      if (ms.initialSoloDevIdx != null) {
+        for (const d of devices) {
+          if (d) d.soloed = d.index === ms.initialSoloDevIdx ? 1 : 0;
+        }
+        send('soloDevice', ms.initialSoloDevIdx);
+      } else if (curSoloDevIdx != null) {
+        for (const d of devices) {
+          if (d) d.soloed = 0;
+        }
+        send('soloDevice', curSoloDevIdx);
+      }
+      deviceCtrlReverted = true;
+    }
+
+    if (ms.initialPreset) {
+      applyPresetSelection(ms.initialPreset);
+    } else if (ms.currentPreset !== null && ms.initialPatchName != null) {
+      const { devIdx, initialPatchName, initialBank, initialProgram } = ms;
       send('setPreset', { devIdx, presetName: initialPatchName });
       syncLocalDevicePreset(devIdx, initialPatchName, initialBank, initialProgram);
+    }
+
+    if (deviceCtrlReverted) {
+      render();
+      syncPatchSetButton();
     }
   }
   closePresetModal();
@@ -869,6 +962,33 @@ export function initModals() {
   const presetSearch = document.getElementById('presetSearchInput');
   if (presetSearch) {
     presetSearch.addEventListener('input', () => renderPresetList());
+  }
+  const presetVolSlider = document.getElementById('presetVolumeSlider');
+  if (presetVolSlider) {
+    presetVolSlider.addEventListener('input', (e) => {
+      const ms = state.presetModalState;
+      if (!ms) return;
+      const val = Math.max(0, Math.min(127, parseInt(e.target.value, 10) || 0));
+      state.isDragging = true;
+      e.target.style.setProperty('--pct', Math.round((val / 127) * 100) + '%');
+      const valEl = document.getElementById('presetVolumeValue');
+      if (valEl) valEl.textContent = String(val);
+      const tableLabel = document.getElementById('val-' + ms.devIdx + '-volume');
+      if (tableLabel && !tableLabel.querySelector('input')) tableLabel.textContent = val;
+      const tableSlider = document.getElementById('slider-' + ms.devIdx + '-volume');
+      if (tableSlider) {
+        tableSlider.value = val;
+        tableSlider.style.setProperty('--pct', Math.round((val / 127) * 100) + '%');
+      }
+      if (state.chuckState && Array.isArray(state.chuckState.devices)) {
+        const dev = state.chuckState.devices.find(d => d && d.index === ms.devIdx);
+        if (dev) dev.volume = val;
+      }
+      syncPatchSetButton();
+      send('setParam', { devIdx: ms.devIdx, param: 'volume', value: val });
+      clearTimeout(presetVolSliderTimer);
+      presetVolSliderTimer = setTimeout(() => { state.isDragging = false; }, 500);
+    });
   }
 
   const patchSetModal = document.getElementById('patchSetModal');

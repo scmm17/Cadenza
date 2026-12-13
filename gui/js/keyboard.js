@@ -67,7 +67,11 @@ export function initKeyboard() {
         return; // Let native <dialog> handle Escape dismissal
       }
       if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'PageDown' || k === 'PageUp') {
-        if (e.target && e.target.id === 'universalPresetCategorySelect') {
+        if (
+          e.target &&
+          (e.target.id === 'universalPresetCategorySelect' ||
+            e.target.id === 'universalPresetVolumeSlider')
+        ) {
           return;
         }
         e.preventDefault();
@@ -198,16 +202,30 @@ export function initKeyboard() {
     }
 
     if (isPresetModalOpen) {
-      if (k === 'Enter') { e.preventDefault(); confirmPresetModal(); return; }
-      if (k === 'Escape') { e.preventDefault(); cancelPresetModal(); return; }
-      if (k === 'ArrowDown') {
+      if (k === 'Enter') {
+        if (
+          document.activeElement &&
+          (document.activeElement.id === 'btnPresetCancel' ||
+            document.activeElement.id === 'btnPresetSolo' ||
+            document.activeElement.id === 'presetCategorySelect')
+        ) {
+          return;
+        }
         e.preventDefault();
-        movePresetSelection(1);
+        confirmPresetModal();
         return;
       }
-      if (k === 'ArrowUp') {
+      if (k === 'Escape') { e.preventDefault(); cancelPresetModal(); return; }
+      if (k === 'ArrowDown' || k === 'ArrowUp') {
+        if (
+          e.target &&
+          (e.target.id === 'presetCategorySelect' ||
+            e.target.id === 'presetVolumeSlider')
+        ) {
+          return;
+        }
         e.preventDefault();
-        movePresetSelection(-1);
+        movePresetSelection(k === 'ArrowDown' ? 1 : -1);
         return;
       }
       if (isInput) return;

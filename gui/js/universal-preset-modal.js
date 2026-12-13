@@ -19,6 +19,7 @@ let cachedCatalogVersion = -1;
 let cachedCatalogRef = null;
 let previewTimer = null;
 let countTimer = null;
+let universalVolSliderTimer = null;
 
 export function normalizePresetCategory(synthName, rawCategory) {
   const trimmed = rawCategory == null ? '' : String(rawCategory).trim();
@@ -459,11 +460,46 @@ function schedulePreviewForSelection(entry) {
 }
 
 function restoreUniversalPresetInitialState(ms) {
-  if (!ms || !ms.hasAppliedChange) return;
+  if (!ms) return;
   const devices = state.chuckState && Array.isArray(state.chuckState.devices)
     ? state.chuckState.devices
     : [];
   const dev = devices.find((d) => d && d.index === ms.devIdx);
+  let deviceCtrlReverted = false;
+
+  if (dev) {
+    const curVol = dev.volume != null ? Number(dev.volume) : ms.initialVolume;
+    if (curVol !== ms.initialVolume) {
+      dev.volume = ms.initialVolume;
+      send('setParam', { devIdx: ms.devIdx, param: 'volume', value: ms.initialVolume });
+      deviceCtrlReverted = true;
+    }
+  }
+
+  const curSoloDev = devices.find((d) => d && d.soloed === 1);
+  const curSoloDevIdx = curSoloDev ? curSoloDev.index : null;
+  if (curSoloDevIdx !== ms.initialSoloDevIdx) {
+    if (ms.initialSoloDevIdx != null) {
+      for (const d of devices) {
+        if (d) d.soloed = d.index === ms.initialSoloDevIdx ? 1 : 0;
+      }
+      send('soloDevice', ms.initialSoloDevIdx);
+    } else if (curSoloDevIdx != null) {
+      for (const d of devices) {
+        if (d) d.soloed = 0;
+      }
+      send('soloDevice', curSoloDevIdx);
+    }
+    deviceCtrlReverted = true;
+  }
+
+  if (!ms.hasAppliedChange) {
+    if (deviceCtrlReverted) {
+      render();
+      syncPatchSetButton();
+    }
+    return;
+  }
 
   if (dev) {
     dev.uiName = ms.initialUiName;
@@ -538,6 +574,7 @@ export function openUniversalPresetModal(devIdx) {
   const initialEntry = findMatchingUniversalPreset(entries, dev);
   const initialIdx = initialEntry ? entries.indexOf(initialEntry) : 0;
 
+  const initialSoloDev = state.chuckState.devices.find((d) => d && d.soloed === 1);
   state.universalPresetModalState = {
     devIdx,
     entries,
@@ -552,6 +589,8 @@ export function openUniversalPresetModal(devIdx) {
     initialPatchName: dev.patchName,
     initialBank: dev.bank,
     initialProgram: dev.program,
+    initialVolume: dev.volume != null ? Number(dev.volume) : 100,
+    initialSoloDevIdx: initialSoloDev ? initialSoloDev.index : null,
     initialOtherDevices: state.chuckState.devices
       .filter((d) => d && d.index !== devIdx)
       .map((d) => ({
@@ -588,7 +627,7 @@ export function openUniversalPresetModal(devIdx) {
     searchInput.value = '';
   }
 
-  syncUniversalPresetSoloButton();
+  syncUniversalPresetControls();
 
   if (!dialog.open) {
     dialog.showModal();
@@ -604,17 +643,36 @@ export function openUniversalPresetModal(devIdx) {
   }
 }
 
-export function syncUniversalPresetSoloButton() {
-  const btn = document.getElementById('btnUniversalPresetSolo');
-  if (!btn) return;
+export function syncUniversalPresetControls() {
+  const soloBtn = document.getElementById('btnUniversalPresetSolo');
+  const slider = document.getElementById('universalPresetVolumeSlider');
+  const valEl = document.getElementById('universalPresetVolumeValue');
   const ms = state.universalPresetModalState;
   const devices = state.chuckState && Array.isArray(state.chuckState.devices)
     ? state.chuckState.devices
     : [];
   const dev = ms ? devices.find((d) => d && d.index === ms.devIdx) : null;
+
   const isSoloed = Boolean(dev && dev.soloed === 1);
-  btn.classList.toggle('on', isSoloed);
-  btn.setAttribute('aria-pressed', isSoloed ? 'true' : 'false');
+  if (soloBtn) {
+    soloBtn.classList.toggle('on', isSoloed);
+    soloBtn.setAttribute('aria-pressed', isSoloed ? 'true' : 'false');
+  }
+
+  if (!state.isDragging) {
+    const vol = dev && dev.volume != null ? Math.max(0, Math.min(127, Number(dev.volume))) : 100;
+    if (slider) {
+      slider.value = vol;
+      slider.style.setProperty('--pct', Math.round((vol / 127) * 100) + '%');
+    }
+    if (valEl) {
+      valEl.textContent = String(vol);
+    }
+  }
+}
+
+export function syncUniversalPresetSoloButton() {
+  syncUniversalPresetControls();
 }
 
 export function toggleUniversalPresetSolo() {
@@ -697,6 +755,34 @@ export function initUniversalPresetModal() {
   const catSelect = document.getElementById('universalPresetCategorySelect');
   const searchInput = document.getElementById('universalPresetSearchInput');
   const listContainer = document.getElementById('universalPresetListContainer');
+  const volSlider = document.getElementById('universalPresetVolumeSlider');
+
+  if (volSlider) {
+    volSlider.addEventListener('input', (e) => {
+      const ms = state.universalPresetModalState;
+      if (!ms) return;
+      const val = Math.max(0, Math.min(127, parseInt(e.target.value, 10) || 0));
+      state.isDragging = true;
+      e.target.style.setProperty('--pct', Math.round((val / 127) * 100) + '%');
+      const valEl = document.getElementById('universalPresetVolumeValue');
+      if (valEl) valEl.textContent = String(val);
+      const tableLabel = document.getElementById('val-' + ms.devIdx + '-volume');
+      if (tableLabel && !tableLabel.querySelector('input')) tableLabel.textContent = val;
+      const tableSlider = document.getElementById('slider-' + ms.devIdx + '-volume');
+      if (tableSlider) {
+        tableSlider.value = val;
+        tableSlider.style.setProperty('--pct', Math.round((val / 127) * 100) + '%');
+      }
+      if (state.chuckState && Array.isArray(state.chuckState.devices)) {
+        const dev = state.chuckState.devices.find((d) => d && d.index === ms.devIdx);
+        if (dev) dev.volume = val;
+      }
+      syncPatchSetButton();
+      send('setParam', { devIdx: ms.devIdx, param: 'volume', value: val });
+      clearTimeout(universalVolSliderTimer);
+      universalVolSliderTimer = setTimeout(() => { state.isDragging = false; }, 500);
+    });
+  }
 
   if (catSelect) {
     catSelect.addEventListener('change', (e) => {

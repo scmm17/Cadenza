@@ -74,7 +74,8 @@ const ui = {
   onSynthUiStatus: () => {},
   closeSynthUi: () => {},
   onAudioOutputDevices: () => {},
-  syncUniversalPresetSolo: () => {},
+  syncPresetModalControls: () => {},
+  syncUniversalPresetControls: () => {},
 };
 
 export function registerUiCallbacks(cbs) {
@@ -496,9 +497,13 @@ function scheduleUiFlush({ render = false, graph = false } = {}) {
       if (sequenceModal && sequenceModal.open) {
         ui.renderSequenceList();
       }
+      const presetModal = document.getElementById('presetModal');
+      if (presetModal && presetModal.classList.contains('open')) {
+        ui.syncPresetModalControls();
+      }
       const universalPresetModal = document.getElementById('universalPresetModal');
       if (universalPresetModal && universalPresetModal.open) {
-        ui.syncUniversalPresetSolo();
+        ui.syncUniversalPresetControls();
       }
     }
     if (doGraph) {

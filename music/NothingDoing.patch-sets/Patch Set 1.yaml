@@ -1,0 +1,114 @@
+song:
+  devices:
+    Moog-0:
+      deviceName: "Moog Messenger"
+      midiChannel: 0
+      patchName: "Classic Bass: 1"
+      uiName: "Moog"
+      muted: 0
+      volume: 106
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 1
+    SH-4d-9:
+      deviceName: "SH-4d"
+      midiChannel: 9
+      patchName: "Drums"
+      uiName: "SH-4d"
+      muted: 0
+      volume: 59
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 0
+      presetType: "channel"
+    CMI V-0:
+      deviceName: "IAC Driver CMI V"
+      midiChannel: 0
+      patchName: "Smooth Guitar"
+      uiName: "CMI V"
+      muted: 0
+      volume: 92
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 59
+      bank: 25
+    Augmented Grand Piano-0:
+      deviceName: "IAC Driver Augmented Grand Piano"
+      midiChannel: 0
+      patchName: "Go for It"
+      uiName: "Augmented Grand Piano"
+      muted: 0
+      volume: 57
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 6
+      bank: 0
+    B-3 V2-0:
+      deviceName: "IAC Driver B-3 V2"
+      midiChannel: 0
+      patchName: "Green Onionz"
+      uiName: "B-3 V2"
+      muted: 0
+      volume: 127
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 19
+      bank: 0
+    Wurli V3-0:
+      deviceName: "IAC Driver Wurli V3"
+      midiChannel: 0
+      patchName: "What'd He Say"
+      uiName: "Wurli V3"
+      muted: 0
+      volume: 102
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 48
+      bank: 1
+    SQ80 V-0:
+      deviceName: "IAC Driver SQ80 V"
+      midiChannel: 0
+      patchName: "Kradok"
+      uiName: "SQ80 V"
+      muted: 0
+      volume: 75
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 9
+      bank: 5
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Harmonica Slide velo. 116-127 Slide"
+      uiName: "V3"
+      muted: 0
+      volume: 108
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 119
+      bank: 3
+      programChange: 1
+    Clavinet V-0:
+      deviceName: "IAC Driver Clavinet V"
+      midiChannel: 0
+      patchName: "Chicago Times"
+      uiName: "Clavinet V"
+      muted: 0
+      volume: 43
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 4
+      bank: 0
+  bpm: 96.000000

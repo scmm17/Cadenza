@@ -25,29 +25,25 @@ song:
       pan: 64
       program: 5
       bank: 12
-    SH-4d-0:
-      deviceName: "SH-4d"
+    Augmented Woodwinds-0:
+      deviceName: "IAC Driver Augmented Woodwinds"
       midiChannel: 0
-      patchName: "Dark Wave"
-      uiName: "SH-4d"
+      patchName: "Autumn"
+      uiName: "Augmented Woodwinds"
       muted: 0
-      volume: 92
+      volume: 39
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 10
-      bank: 3
-      programChange: 1
-      presetType: "tone"
-      toneProgram: 20
-      toneBank: 64
+      program: 4
+      bank: 8
     Moog-0:
       deviceName: "Moog Messenger"
       midiChannel: 0
       patchName: "Keys: 5"
       uiName: "Moog"
       muted: 0
-      volume: 98
+      volume: 116
       filterCutoff: -1
       filterResonance: -1
       pan: 64

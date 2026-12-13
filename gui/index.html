@@ -200,9 +200,19 @@
     </div>
     <input type="text" id="presetSearchInput" placeholder="Search presets in category..." style="width: 100%; margin-bottom: 6px; padding: 8px; box-sizing: border-box; background: rgba(14, 12, 28, 0.8); color: var(--text-primary); border: 1px solid var(--border-bright); border-radius: 6px; outline: none;">
     <div class="song-list" id="presetListContainer" style="margin: 10px 0 16px;"></div>
-    <div class="modal-btns">
-      <button type="button" class="btn-cancel" data-action="cancelPresetModal">Cancel</button>
-      <button type="button" class="btn-action" style="padding: 8px 18px; border-radius: 9px;" data-action="confirmPresetModal">Select</button>
+    <div class="preset-modal-footer">
+      <div class="preset-device-controls">
+        <button type="button" class="btn-ms btn-solo preset-modal-solo-btn" id="btnPresetSolo" data-action="togglePresetSolo" aria-pressed="false" title="Toggle Solo for this device">Solo</button>
+        <div class="preset-modal-vol-wrap">
+          <label class="preset-modal-vol-label" for="presetVolumeSlider">Vol</label>
+          <input type="range" class="vol-slider preset-modal-vol-slider" id="presetVolumeSlider" min="0" max="127" value="100" aria-label="Device volume">
+          <span class="cell-mono preset-modal-vol-val" id="presetVolumeValue">100</span>
+        </div>
+      </div>
+      <div class="modal-btns">
+        <button type="button" class="btn-cancel" id="btnPresetCancel" data-action="cancelPresetModal">Cancel</button>
+        <button type="button" class="btn-action" style="padding: 8px 18px; border-radius: 9px;" data-action="confirmPresetModal">Select</button>
+      </div>
     </div>
   </div>
 </div>
@@ -280,7 +290,6 @@
 <dialog id="universalPresetModal" class="cadenza-dialog universal-preset-dialog" closedby="any" aria-labelledby="universalPresetModalTitle">
   <div class="universal-preset-header">
     <h2 id="universalPresetModalTitle" class="cadenza-dialog-title">🎹 Universal Preset Selector</h2>
-    <button type="button" class="btn-ms btn-solo universal-preset-solo-btn" id="btnUniversalPresetSolo" data-action="toggleUniversalPresetSolo" aria-pressed="false" title="Toggle Solo for this device">Solo</button>
   </div>
   <div class="universal-preset-controls">
     <label class="preset-category-label" for="universalPresetCategorySelect">Category</label>
@@ -290,9 +299,19 @@
   </div>
   <div id="universalPresetCount" class="universal-preset-count" aria-live="polite"></div>
   <div class="song-list universal-preset-list" id="universalPresetListContainer" role="listbox" aria-labelledby="universalPresetModalTitle"></div>
-  <div class="modal-btns">
-    <button type="button" class="btn-cancel" id="btnUniversalPresetCancel" data-action="cancelUniversalPresetModal">Cancel</button>
-    <button type="button" class="btn-action" id="btnUniversalPresetConfirm" style="padding: 8px 18px; border-radius: 9px;" data-action="confirmUniversalPresetModal">Select</button>
+  <div class="preset-modal-footer">
+    <div class="preset-device-controls">
+      <button type="button" class="btn-ms btn-solo preset-modal-solo-btn" id="btnUniversalPresetSolo" data-action="toggleUniversalPresetSolo" aria-pressed="false" title="Toggle Solo for this device">Solo</button>
+      <div class="preset-modal-vol-wrap">
+        <label class="preset-modal-vol-label" for="universalPresetVolumeSlider">Vol</label>
+        <input type="range" class="vol-slider preset-modal-vol-slider" id="universalPresetVolumeSlider" min="0" max="127" value="100" aria-label="Device volume">
+        <span class="cell-mono preset-modal-vol-val" id="universalPresetVolumeValue">100</span>
+      </div>
+    </div>
+    <div class="modal-btns">
+      <button type="button" class="btn-cancel" id="btnUniversalPresetCancel" data-action="cancelUniversalPresetModal">Cancel</button>
+      <button type="button" class="btn-action" id="btnUniversalPresetConfirm" style="padding: 8px 18px; border-radius: 9px;" data-action="confirmUniversalPresetModal">Select</button>
+    </div>
   </div>
 </dialog>
 

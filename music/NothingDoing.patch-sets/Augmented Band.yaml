@@ -18,7 +18,7 @@ song:
       patchName: "Drums"
       uiName: "SH-4d"
       muted: 0
-      volume: 66
+      volume: 59
       filterCutoff: -1
       filterResonance: -1
       pan: 64

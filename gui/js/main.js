@@ -49,6 +49,8 @@ import {
   openPresetModal,
   cancelPresetModal,
   confirmPresetModal,
+  togglePresetSolo,
+  syncPresetModalControls,
   openPatchSetModal,
   closePatchSetModal,
   renderPatchSetList,
@@ -70,7 +72,7 @@ import {
   cancelUniversalPresetModal,
   confirmUniversalPresetModal,
   toggleUniversalPresetSolo,
-  syncUniversalPresetSoloButton,
+  syncUniversalPresetControls,
   initUniversalPresetModal,
 } from './universal-preset-modal.js';
 import { initKeyboard } from './keyboard.js';
@@ -129,7 +131,8 @@ registerUiCallbacks({
   onSynthUiStatus,
   closeSynthUi,
   onAudioOutputDevices,
-  syncUniversalPresetSolo: syncUniversalPresetSoloButton,
+  syncPresetModalControls,
+  syncUniversalPresetControls,
 });
 
 registerDeviceModalCallbacks({
@@ -165,6 +168,7 @@ const ACTIONS = {
   confirmShutdown: () => confirmShutdown(),
   cancelPresetModal: () => cancelPresetModal(),
   confirmPresetModal: () => confirmPresetModal(),
+  togglePresetSolo: () => togglePresetSolo(),
   closeDeletePatchSetModal: () => closeDeletePatchSetModal(),
   confirmDeletePatchSet: () => confirmDeletePatchSet(),
   closeWarningModal: () => closeWarningModal(),
