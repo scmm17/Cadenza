@@ -224,6 +224,23 @@ export function toggleGraphWindow() {
   setGraphVisible(!graphVisible());
 }
 
+export function setGraphPickingMode(active, promptText = '') {
+  const win = graphWin();
+  const titleEl = document.getElementById('graphTitleText');
+  if (active) {
+    setGraphVisible(true);
+    hideNodeTooltip();
+  }
+  if (win) {
+    win.classList.toggle('picking-mode', Boolean(active));
+  }
+  if (titleEl) {
+    titleEl.textContent = active
+      ? (promptText || 'Fragment Graph — Click to Pick')
+      : 'Fragment Graph';
+  }
+}
+
 function runGraphLayout(randomize) {
   if (!cy || cy.nodes().length === 0) return;
   const w = Math.max(180, cy.width());
@@ -315,6 +332,10 @@ function handleHoveredNode(node) {
   if (nodeId) {
     clearTimeout(hideTimer);
     hideTimer = null;
+    if (state.fragmentPicker) {
+      hideNodeTooltip();
+      return;
+    }
     if (hoveredNodeId === nodeId) return;
     hoveredNodeId = nodeId;
     if (shownNodeId === nodeId) return;
@@ -364,6 +385,9 @@ function initCy() {
       { selector: 'node.current.looping', style: {
           'background-color': '#7c3aed', 'border-color': '#fbbf24', 'border-width': 3.5, 'color': '#fff',
           'underlay-color': '#f59e0b', 'underlay-opacity': 0.55, 'underlay-padding': 8, 'z-index': 1001 } },
+      { selector: 'node.picked-flash', style: {
+          'background-color': '#0891b2', 'border-color': '#67e8f9', 'border-width': 3.5, 'color': '#ffffff',
+          'underlay-color': '#22d3ee', 'underlay-opacity': 0.7, 'underlay-padding': 9, 'z-index': 1002 } },
       { selector: 'edge', style: {
           'curve-style': 'bezier', 'control-point-step-size': 50, 'loop-direction': '-45deg', 'loop-sweep': '40deg',
           'width': 'data(w)', 'line-color': '#5b4a9a', 'target-arrow-color': '#5b4a9a', 'target-arrow-shape': 'triangle',
@@ -381,6 +405,27 @@ function initCy() {
   function handleNodeClick(fragName) {
     if (!fragName) return;
     hideNodeTooltip();
+    if (state.fragmentPicker && typeof state.fragmentPicker.onPick === 'function') {
+      if (tapTimer) {
+        clearTimeout(tapTimer);
+        tapTimer = null;
+        lastTapNodeId = null;
+      }
+      if (cy) {
+        const pickedNode = cy.getElementById(fragName);
+        if (pickedNode && !pickedNode.empty()) {
+          pickedNode.addClass('picked-flash');
+          setTimeout(() => {
+            if (cy) {
+              const live = cy.getElementById(fragName);
+              if (live && !live.empty()) live.removeClass('picked-flash');
+            }
+          }, 320);
+        }
+      }
+      state.fragmentPicker.onPick(fragName);
+      return;
+    }
     if (tapTimer && lastTapNodeId === fragName) {
       clearTimeout(tapTimer);
       tapTimer = null;

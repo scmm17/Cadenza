@@ -1,0 +1,6 @@
+sequence:
+  name: "Test Seq"
+  fragments:
+    - "Frag1"
+    - "Part 1: Intro"
+    - "Frag2"

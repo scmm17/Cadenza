@@ -1,0 +1,51 @@
+song:
+  devices:
+    Augmented Mallets-0:
+      deviceName: "IAC Driver Augmented Mallets"
+      midiChannel: 0
+      patchName: "Krampus Politics"
+      uiName: "Augmented Mallets"
+      muted: 0
+      volume: 68
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 23
+      bank: 5
+    Modular V3-0:
+      deviceName: "IAC Driver Modular V3"
+      midiChannel: 0
+      patchName: "Two Days Pad"
+      uiName: "Modular V3"
+      muted: 0
+      volume: 114
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 89
+      bank: 6
+    MiniFreak V-0:
+      deviceName: "IAC Driver MiniFreak V"
+      midiChannel: 0
+      patchName: "Circle Frame"
+      uiName: "MiniFreak V"
+      muted: 0
+      volume: 71
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 1
+      bank: 9
+    Analog Lab V-0:
+      deviceName: "IAC Driver Analog Lab V"
+      midiChannel: 0
+      patchName: "Full Synth Groove"
+      uiName: "Analog Lab V"
+      muted: 0
+      volume: 83
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 8
+      bank: 2
+  bpm: 60.000000

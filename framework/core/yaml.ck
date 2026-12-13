@@ -763,7 +763,7 @@ public class YamlParser
                 continue;
             }
 
-            if (YamlNode.indexOf(tok, ":") >= 0)
+            if (tok.charAt(0) != "\"".charAt(0) && YamlNode.indexOf(tok, ":") >= 0)
             {
                 items << parseInlineMapItem(tok, seqIndent);
                 continue;

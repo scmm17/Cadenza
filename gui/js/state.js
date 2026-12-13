@@ -22,6 +22,10 @@ export const state = {
   activePatchSetName: 'Default',
   pendingDeletePatchSetName: null,
   pendingFocusNewPatchSet: false,
+  sequencesState: { songName: '', sequences: [], defaultSequence: 'Random' },
+  activeSequenceName: 'Random',
+  pendingDeleteSequenceName: null,
+  fragmentPicker: null,
   isSongReset: true,
   initialStateReceived: false,
   playFromResetTime: 0,
@@ -62,6 +66,9 @@ const ui = {
   flashTransition: () => {},
   renderSongList: () => {},
   renderPatchSetList: () => {},
+  renderSequenceList: () => {},
+  onSequenceSaveResult: () => {},
+  closeSequenceEditor: () => {},
   renderDiffModal: () => {},
   syncTempoSlider: () => {},
   onSynthUiStatus: () => {},
@@ -276,9 +283,11 @@ export function beginSongLoad() {
   state.synthReadiness = { ready: false, reason: 'Loading song…', pending: [], settling: [] };
   state.ignoreNotesUntil = performance.now() + 500;
   ui.closeSynthUi();
+  ui.closeSequenceEditor();
   ui.clearNotes();
   ui.clearDrumCache();
   syncPatchSetButton();
+  syncSequenceButton();
   syncModeButtons();
 }
 
@@ -298,12 +307,44 @@ export function clearUiForShutdown() {
   state.currentSongName = null;
   state.activePatchSetName = 'Default';
   state.patchSetsState = { songName: '', patchSets: ['Default'], defaultPatchSet: 'Default' };
+  state.activeSequenceName = 'Random';
+  state.sequencesState = { songName: '', sequences: [], defaultSequence: 'Random' };
+  state.pendingDeleteSequenceName = null;
+  state.fragmentPicker = null;
   state.ignoreNotesUntil = performance.now() + 500;
   ui.closeSynthUi();
+  ui.closeSequenceEditor();
   ui.clearNotes();
   ui.clearDrumCache();
   ui.render();
   ui.updateGraph(true);
+  syncSequenceButton();
+}
+
+export function getInitialFragmentName() {
+  const seqName = (state.chuckState && state.chuckState.sequenceName) || state.activeSequenceName || 'Random';
+  if (seqName && seqName !== 'Random' && state.sequencesState && Array.isArray(state.sequencesState.sequences)) {
+    const seq = state.sequencesState.sequences.find((s) => s && s.name === seqName);
+    if (seq && Array.isArray(seq.fragments) && seq.fragments.length > 0) {
+      const known = new Set((state.chuckGraph || []).map((f) => f && f.name).filter(Boolean));
+      if (known.size === 0) return seq.fragments[0];
+      const firstValid = seq.fragments.find((fn) => known.has(fn));
+      if (firstValid) return firstValid;
+    }
+  }
+  return (state.chuckGraph && state.chuckGraph.length > 0) ? state.chuckGraph[0].name : '';
+}
+
+export function syncSequenceButton() {
+  const btn = document.getElementById('btnSequence');
+  if (!btn) return;
+  const name = (state.chuckState && state.chuckState.sequenceName)
+    || state.activeSequenceName
+    || (state.sequencesState && state.sequencesState.defaultSequence)
+    || 'Random';
+  state.activeSequenceName = name;
+  btn.textContent = name;
+  btn.classList.toggle('is-sequence-active', Boolean(name && name !== 'Random'));
 }
 
 export function syncPatchSetButton() {
@@ -351,12 +392,14 @@ export function syncModeButtons() {
     }
     syncSongInfo();
     syncPatchSetButton();
+    syncSequenceButton();
     return;
   }
   if (btnGolden) btnGolden.classList.toggle('active', !!s.golden);
   ui.syncTempoSlider(s.bpm);
   syncSongInfo();
   syncPatchSetButton();
+  syncSequenceButton();
 
   if (btn) {
     if (s.isPaused) {
@@ -385,8 +428,9 @@ export function togglePlayPause() {
       state.isSongReset = false;
       state.lastTransition = null;
       state.playFromResetTime = performance.now();
-      if (state.chuckGraph && state.chuckGraph.length > 0) {
-        state.chuckState.fragmentName = state.chuckGraph[0].name;
+      const initFrag = getInitialFragmentName();
+      if (initFrag) {
+        state.chuckState.fragmentName = initFrag;
         state.chuckState.repeatIndex = 1;
       }
     }
@@ -448,6 +492,10 @@ function scheduleUiFlush({ render = false, graph = false } = {}) {
       if (patchSetModal && patchSetModal.classList.contains('open')) {
         ui.renderPatchSetList();
       }
+      const sequenceModal = document.getElementById('sequenceModal');
+      if (sequenceModal && sequenceModal.open) {
+        ui.renderSequenceList();
+      }
       const universalPresetModal = document.getElementById('universalPresetModal');
       if (universalPresetModal && universalPresetModal.open) {
         ui.syncUniversalPresetSolo();
@@ -481,9 +529,11 @@ export function connect() {
         state.synthReadiness = { ready: false, reason: 'Loading song…', pending: [], settling: [] };
         state.ignoreNotesUntil = performance.now() + 500;
         ui.closeSynthUi();
+        ui.closeSequenceEditor();
         ui.clearNotes();
         ui.clearDrumCache();
         syncPatchSetButton();
+        syncSequenceButton();
         syncModeButtons();
       } else if (msg.type === 'state') {
         const prevSongName = state.chuckState ? (state.chuckState.songName || '') : '';
@@ -531,8 +581,11 @@ export function connect() {
           state.isSongReset = true;
           state.lastTransition = null;
         }
-        if (!state.isSongReset && performance.now() - state.playFromResetTime < 150 && state.chuckGraph && state.chuckGraph.length > 0) {
-          state.chuckState.fragmentName = state.chuckGraph[0].name;
+        if (!state.isSongReset && performance.now() - state.playFromResetTime < 150) {
+          const initFrag = getInitialFragmentName();
+          if (initFrag) {
+            state.chuckState.fragmentName = initFrag;
+          }
         }
         if (state.chuckState.patchSetName) {
           state.activePatchSetName = state.chuckState.patchSetName;
@@ -540,10 +593,18 @@ export function connect() {
         if (state.chuckState.defaultPatchSetName) {
           state.patchSetsState.defaultPatchSet = state.chuckState.defaultPatchSetName;
         }
+        if (state.chuckState.sequenceName) {
+          state.activeSequenceName = state.chuckState.sequenceName;
+        }
+        if (state.chuckState.defaultSequenceName) {
+          state.sequencesState.defaultSequence = state.chuckState.defaultSequenceName;
+        }
         if (songChanged) {
           ui.closeSynthUi();
+          ui.closeSequenceEditor();
           ui.clearNotes();
           send('getPatchSets', { songName: state.chuckState.songName });
+          send('getSequences', { songName: state.chuckState.songName });
         }
         ui.clearDrumCache();
         scheduleUiFlush({ render: true, graph: true });
@@ -576,6 +637,27 @@ export function connect() {
             state.pendingFocusNewPatchSet = false;
           }
         }
+      } else if (msg.type === 'sequences') {
+        if (msg.data) {
+          state.sequencesState = {
+            songName: msg.data.songName || '',
+            sequences: Array.isArray(msg.data.sequences) ? msg.data.sequences : [],
+            defaultSequence: msg.data.defaultSequence || 'Random',
+          };
+          const seqNames = new Set(state.sequencesState.sequences.map((s) => s.name));
+          if (!state.activeSequenceName || (state.activeSequenceName !== 'Random' && !seqNames.has(state.activeSequenceName))) {
+            state.activeSequenceName = (state.chuckState && state.chuckState.sequenceName && (state.chuckState.sequenceName === 'Random' || seqNames.has(state.chuckState.sequenceName)))
+              ? state.chuckState.sequenceName
+              : (state.sequencesState.defaultSequence || 'Random');
+          }
+          syncSequenceButton();
+          const sequenceModal = document.getElementById('sequenceModal');
+          if (sequenceModal && sequenceModal.open) {
+            ui.renderSequenceList(true);
+          }
+        }
+      } else if (msg.type === 'sequenceSaveResult') {
+        ui.onSequenceSaveResult(msg.data);
       } else if (msg.type === 'graph') {
         state.chuckGraph = msg.fragments || [];
         scheduleUiFlush({ graph: true });

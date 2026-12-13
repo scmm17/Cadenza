@@ -64,4 +64,5 @@
 // 5. Song orchestrator
 @import "song/mixer.ck"
 @import "song/patch-set-store.ck"
+@import "song/sequence-store.ck"
 @import "song/song.ck"

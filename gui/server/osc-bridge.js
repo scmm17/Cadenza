@@ -5,6 +5,7 @@ const path = require('path');
 const { spawn, exec, execFile } = require('child_process');
 const { Client, Server: OscServer } = require('node-osc');
 const patchSets = require('./patch-sets');
+const sequences = require('./sequences');
 const auHost = require('./au-host-bridge');
 const localPrefs = require('./local-prefs');
 
@@ -58,6 +59,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     lastLoadedSong: null,
     lastBroadcastSong: null,
     lastPatchSetInfo: null,
+    lastSequencesInfo: null,
     lastSyncedSynthSig: '',
     lastAuUiEdits: {},
     lastSynthReadiness: { ready: true, reason: '', pending: [], settling: [] },
@@ -634,12 +636,23 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
             shared.lastBroadcastSong = state.songName;
             shared.lastPatchSetInfo = patchSets.ensurePatchSetsDir(state.songName);
             broadcast({ type: 'patchSets', data: shared.lastPatchSetInfo });
-          } else if ((!state.patchSetName || !state.defaultPatchSetName) && !shared.lastPatchSetInfo) {
-            shared.lastPatchSetInfo = patchSets.ensurePatchSetsDir(state.songName);
+            shared.lastSequencesInfo = sequences.getSequencesInfo(state.songName);
+            broadcast({ type: 'sequences', data: shared.lastSequencesInfo });
+          } else {
+            if ((!state.patchSetName || !state.defaultPatchSetName) && !shared.lastPatchSetInfo) {
+              shared.lastPatchSetInfo = patchSets.ensurePatchSetsDir(state.songName);
+            }
+            if ((!state.sequenceName || !state.defaultSequenceName) && !shared.lastSequencesInfo) {
+              shared.lastSequencesInfo = sequences.getSequencesInfo(state.songName);
+            }
           }
           if (shared.lastPatchSetInfo) {
             if (!state.patchSetName) state.patchSetName = shared.lastPatchSetInfo.defaultPatchSet;
             if (!state.defaultPatchSetName) state.defaultPatchSetName = shared.lastPatchSetInfo.defaultPatchSet;
+          }
+          if (shared.lastSequencesInfo) {
+            if (!state.sequenceName) state.sequenceName = shared.lastSequencesInfo.defaultSequence;
+            if (!state.defaultSequenceName) state.defaultSequenceName = shared.lastSequencesInfo.defaultSequence;
           }
         }
         broadcast({ type: 'state', data: state });
@@ -795,6 +808,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         shared.lastBroadcastSong = null;
         shared.lastLoadedSong = null;
         shared.lastPatchSetInfo = null;
+        shared.lastSequencesInfo = null;
         shared.lastAuUiEdits = {};
         broadcastSynthReadiness({ ready: true, reason: '', pending: [], settling: [] });
         broadcast({ type: 'shutdown' });
@@ -861,6 +875,9 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         clearAuEdits('');
         const info = patchSets.ensurePatchSetsDir(cmd.value);
         broadcast({ type: 'patchSets', data: info });
+        const seqInfo = sequences.getSequencesInfo(cmd.value);
+        shared.lastSequencesInfo = seqInfo;
+        broadcast({ type: 'sequences', data: seqInfo });
 
         const startNewProcess = () => {
           shared.lastState = null;
@@ -1093,6 +1110,64 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         const songName = patchSets.getActiveSongName(null, shared.lastState, shared.lastLoadedSong);
         if (songName && name) {
           patchSets.deletePatchSet(songName, name, shared.lastState, chuckClient, broadcast);
+        }
+        break;
+      }
+      case 'getSequences': {
+        const songName = patchSets.getActiveSongName(
+          cmd.value && cmd.value.songName,
+          shared.lastState,
+          shared.lastLoadedSong
+        );
+        const info = sequences.getSequencesInfo(songName);
+        shared.lastSequencesInfo = info;
+        ws.send(JSON.stringify({ type: 'sequences', data: info }));
+        break;
+      }
+      case 'selectSequence': {
+        const { name } = cmd.value || cmd || {};
+        const songName = patchSets.getActiveSongName(null, shared.lastState, shared.lastLoadedSong);
+        if (songName) {
+          sequences.selectSequence(songName, name, shared.lastState, chuckClient, broadcast);
+          shared.lastSequencesInfo = sequences.getSequencesInfo(songName);
+        }
+        break;
+      }
+      case 'saveSequence': {
+        const songName = patchSets.getActiveSongName(null, shared.lastState, shared.lastLoadedSong);
+        const result = sequences.saveSequence(songName, cmd.value || {}, shared.lastState, chuckClient, broadcast);
+        if (result && result.ok) {
+          shared.lastSequencesInfo = sequences.getSequencesInfo(songName);
+        }
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'sequenceSaveResult', data: result }));
+        }
+        break;
+      }
+      case 'renameSequence': {
+        const { oldName, newName } = cmd.value || cmd || {};
+        const songName = patchSets.getActiveSongName(null, shared.lastState, shared.lastLoadedSong);
+        if (songName && oldName && newName) {
+          sequences.renameSequence(songName, oldName, newName, shared.lastState, chuckClient, broadcast);
+          shared.lastSequencesInfo = sequences.getSequencesInfo(songName);
+        }
+        break;
+      }
+      case 'setDefaultSequence': {
+        const { name } = cmd.value || cmd || {};
+        const songName = patchSets.getActiveSongName(null, shared.lastState, shared.lastLoadedSong);
+        if (songName && name) {
+          sequences.setDefaultSequence(songName, name, shared.lastState, chuckClient, broadcast);
+          shared.lastSequencesInfo = sequences.getSequencesInfo(songName);
+        }
+        break;
+      }
+      case 'deleteSequence': {
+        const { name } = cmd.value || cmd || {};
+        const songName = patchSets.getActiveSongName(null, shared.lastState, shared.lastLoadedSong);
+        if (songName && name) {
+          sequences.deleteSequence(songName, name, shared.lastState, chuckClient, broadcast);
+          shared.lastSequencesInfo = sequences.getSequencesInfo(songName);
         }
         break;
       }

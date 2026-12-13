@@ -119,5 +119,103 @@ public class FragmentTransitionsTests {
         FragmentTransition emptyTransE[0]; emptyTransE @=> f_empty.nextFragments;
         f_empty.getNextSongFragment() @=> Fragment nextEmpty;
         Assert.isTrue("testEmptyTransitions_returnsNull", nextEmpty == null);
+
+        // ── Song Sequencer tests ─────────────────────────────────────────────
+        // Build clean connected graph: f1 -> f2 -> f4 -> f1, plus f_colon reachable
+        Fragment f_colon("Part 1: Intro", 1, emptyParts);
+        FragmentTransition emptyTransF1[0]; emptyTransF1 @=> f1.nextFragments;
+        f1.nextFragments << new FragmentTransition(f2, 1.0);
+        FragmentTransition emptyTransF4[0]; emptyTransF4 @=> f4.nextFragments;
+        f4.nextFragments << new FragmentTransition(f_colon, 1.0);
+        f1 @=> song.startFragment;
+
+        // testSequenceOrderedPlayback_repeatsAndEndsNull
+        ["Frag2", "Frag4", "Frag2", "Frag1"] @=> string seqA[];
+        song.setSequenceFragments("SeqA", seqA);
+        Assert.isTrue("testSequence_hasActiveSequence", song.hasActiveSequence() == 1);
+        Assert.equalString("testSequence_currentSequence", song.currentSequence, "SeqA");
+
+        song.getInitialFragment() @=> Fragment cur;
+        Assert.isTrue("testSequence_step0_notNull", cur != null);
+        Assert.equalString("testSequence_step0", cur.name, "Frag2");
+        Assert.equalInt("testSequence_idx0", song.sequenceIndex, 0);
+
+        cur.resolveNextFragment(song) @=> cur;
+        Assert.equalString("testSequence_step1", cur.name, "Frag4");
+        Assert.equalInt("testSequence_idx1", song.sequenceIndex, 1);
+
+        cur.resolveNextFragment(song) @=> cur;
+        Assert.equalString("testSequence_step2_repeat", cur.name, "Frag2");
+        Assert.equalInt("testSequence_idx2", song.sequenceIndex, 2);
+
+        cur.resolveNextFragment(song) @=> cur;
+        Assert.equalString("testSequence_step3", cur.name, "Frag1");
+        Assert.equalInt("testSequence_idx3", song.sequenceIndex, 3);
+
+        cur.resolveNextFragment(song) @=> cur;
+        Assert.isTrue("testSequence_endsNull", cur == null);
+
+        // testSequence_queuedAndLoopOverrideWithoutAdvancing
+        song.setSequenceFragments("SeqA", seqA);
+        song.getInitialFragment() @=> cur; // idx 0 (Frag2)
+        song.queueFragmentByName("Frag1");
+        cur.resolveNextFragment(song) @=> Fragment qRes;
+        Assert.equalString("testSequence_queuedOverride", qRes.name, "Frag1");
+        Assert.equalInt("testSequence_queuedDoesNotAdvanceIdx", song.sequenceIndex, 0);
+
+        song.loopFragmentByName("Frag4");
+        qRes.resolveNextFragment(song) @=> Fragment lRes;
+        Assert.equalString("testSequence_loopOverride", lRes.name, "Frag4");
+        Assert.equalInt("testSequence_loopDoesNotAdvanceIdx", song.sequenceIndex, 0);
+
+        song.loopFragmentByName("");
+        lRes.resolveNextFragment(song) @=> Fragment afterLoop;
+        Assert.equalString("testSequence_resumesSequenceAtStep1", afterLoop.name, "Frag4");
+        Assert.equalInt("testSequence_resumedIdx1", song.sequenceIndex, 1);
+
+        // testSequence_skipsUnknownFragmentNames
+        ["MissingFrag", "Frag4", "AlsoMissing", "Frag1", "TrailingMissing"] @=> string seqSkip[];
+        song.setSequenceFragments("SeqSkip", seqSkip);
+        song.getInitialFragment() @=> cur;
+        Assert.equalString("testSequence_skipUnknownInitial", cur.name, "Frag4");
+        Assert.equalInt("testSequence_skipUnknownInitialIdx", song.sequenceIndex, 1);
+        cur.resolveNextFragment(song) @=> cur;
+        Assert.equalString("testSequence_skipUnknownNext", cur.name, "Frag1");
+        Assert.equalInt("testSequence_skipUnknownNextIdx", song.sequenceIndex, 3);
+        cur.resolveNextFragment(song) @=> cur;
+        Assert.isTrue("testSequence_skipTrailingUnknownEndsNull", cur == null);
+
+        // testSequence_midPlaybackSetsIndexMinusOne
+        1 => song.inPlaybackLoop;
+        ["Frag4", "Frag2"] @=> string seqMid[];
+        song.setSequenceFragments("SeqMid", seqMid);
+        Assert.equalInt("testSequence_midPlaybackIdx", song.sequenceIndex, -1);
+        f1.resolveNextFragment(song) @=> Fragment midNext;
+        Assert.equalString("testSequence_midPlaybackStartsAtZero", midNext.name, "Frag4");
+        Assert.equalInt("testSequence_midPlaybackNowZero", song.sequenceIndex, 0);
+        0 => song.inPlaybackLoop;
+
+        // testSequence_switchBackToRandom
+        string emptyArr[0];
+        song.setSequenceFragments("Random", emptyArr);
+        Assert.isTrue("testSequence_randomInactive", song.hasActiveSequence() == 0);
+        Assert.equalString("testSequence_randomInitialIsStartFrag", song.getInitialFragment().name, "Frag1");
+        f1.resolveNextFragment(song) @=> Fragment randNext;
+        Assert.equalString("testSequence_randomRestoresTransitions", randNext.name, "Frag2");
+
+        // testSequenceStore_loadsYamlWithQuotedColon
+        SequenceStore store(song);
+        string loadedFrags[0];
+        store.loadSequenceFromPath("test/test-sequence.yaml", loadedFrags) => int ok;
+        if (!ok) {
+            store.loadSequenceFromPath("test-sequence.yaml", loadedFrags) => ok;
+        }
+        Assert.isTrue("testSequenceStore_loadedOk", ok == 1);
+        Assert.equalInt("testSequenceStore_loadedCount", loadedFrags.cap(), 3);
+        if (loadedFrags.cap() == 3) {
+            Assert.equalString("testSequenceStore_item0", loadedFrags[0], "Frag1");
+            Assert.equalString("testSequenceStore_item1_colon", loadedFrags[1], "Part 1: Intro");
+            Assert.equalString("testSequenceStore_item2", loadedFrags[2], "Frag2");
+        }
     }
 }

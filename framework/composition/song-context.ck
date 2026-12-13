@@ -23,6 +23,10 @@ public class SongContext
 
     string currentPatchSet;
     string defaultPatchSet;
+    string currentSequence;
+    string defaultSequence;
+    string sequenceFragments[];
+    int sequenceIndex;
 
     // Static flags — always access qualified as SongContext.<field>
     static int debug;
@@ -72,6 +76,10 @@ public class SongContext
     fun void loadPatchSet(string setName) {}
     fun void setPatchSetMetadata(string curName, string defName) {}
     fun void createAndSavePatchSet(string newName, string defName) {}
+    fun int hasActiveSequence() { return false; }
+    fun void loadSequence(string seqName) {}
+    fun void setSequenceMetadata(string curName, string defName) {}
+    fun void setSequenceFragments(string seqName, string frags[]) {}
     fun void pause() {}
     fun void resume() {}
     fun void restart() {}

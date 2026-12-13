@@ -48,11 +48,18 @@ public class StateBroadcaster
         if (song.loopFragment != null) {
             song.loopFragment.name => loopFragName;
         }
+        (song.currentSequence != "" ? song.currentSequence : "Random") => string seqName;
+        (song.defaultSequence != "" ? song.defaultSequence : "Random") => string defSeqName;
+        (song.sequenceFragments != null ? song.sequenceFragments.cap() : 0) => int seqLen;
 
         "{" => string j;
         j + "\"songName\":\""            + escJson(song.name)              + "\"," => j;
         j + "\"patchSetName\":\""        + escJson(song.currentPatchSet)   + "\"," => j;
         j + "\"defaultPatchSetName\":\"" + escJson(song.defaultPatchSet)   + "\"," => j;
+        j + "\"sequenceName\":\""        + escJson(seqName)                + "\"," => j;
+        j + "\"defaultSequenceName\":\"" + escJson(defSeqName)             + "\"," => j;
+        j + "\"sequenceIndex\":"         + song.sequenceIndex              + ","   => j;
+        j + "\"sequenceLength\":"        + seqLen                          + ","   => j;
         j + "\"fragmentName\":\""        + escJson(fragName)               + "\"," => j;
         j + "\"nextFragmentName\":\""    + escJson(nextFragName)           + "\"," => j;
         j + "\"loopFragmentName\":\""    + escJson(loopFragName)           + "\"," => j;

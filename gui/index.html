@@ -73,6 +73,13 @@
         <button class="btn-action" id="btnDiff" data-action="openDiffModal" style="padding: 0 12px; height: 36px; font-size: 12.5px;" data-tooltip="View unsaved changes" disabled>Diff</button>
       </div>
     </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">Sequence</div>
+      <div class="btn-row">
+        <button type="button" class="btn-action" id="btnSequence" data-action="openSequenceModal" style="min-width: 96px; padding: 0 14px; height: 36px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" data-tooltip="Manage &amp; switch song sequences">Random</button>
+      </div>
+    </div>
   </div>
 
   <div class="header-right" style="gap: 12px; align-items: center;">
@@ -286,6 +293,53 @@
   <div class="modal-btns">
     <button type="button" class="btn-cancel" id="btnUniversalPresetCancel" data-action="cancelUniversalPresetModal">Cancel</button>
     <button type="button" class="btn-action" id="btnUniversalPresetConfirm" style="padding: 8px 18px; border-radius: 9px;" data-action="confirmUniversalPresetModal">Select</button>
+  </div>
+</dialog>
+
+<dialog id="sequenceModal" class="cadenza-dialog sequence-modal-dialog" closedby="any" aria-labelledby="sequenceModalTitle">
+  <h2 id="sequenceModalTitle" class="cadenza-dialog-title">🔀 Song Sequencer</h2>
+  <div class="patchset-top-row">
+    <input type="text" id="sequenceNameInput" class="patchset-name-input" placeholder="Sequence name..." aria-label="Selected sequence name" title="Edit current sequence name">
+    <button type="button" id="btnAddSequence" class="btn-patchset-add" data-action="createNewSequence" title="Create new sequence by picking fragments" aria-label="Create new sequence">+</button>
+  </div>
+  <div class="song-list" id="sequenceListContainer" style="margin: 8px 0 16px;"></div>
+  <div class="modal-btns">
+    <button type="button" class="btn-action" style="padding: 8px 18px; border-radius: 9px;" data-action="closeSequenceModal" autofocus>Done</button>
+  </div>
+</dialog>
+
+<dialog id="sequenceEditorModal" popover="manual" class="cadenza-dialog sequence-editor-dialog" aria-labelledby="sequenceEditorTitle">
+  <div class="seq-editor-header">
+    <h2 id="sequenceEditorTitle" class="cadenza-dialog-title">🔀 Edit Sequence</h2>
+    <button type="button" class="patchset-action-btn seq-editor-close-btn" data-action="cancelSequenceEditor" title="Close without saving" aria-label="Close sequence editor">✕</button>
+  </div>
+  <div class="seq-editor-name-row">
+    <label class="preset-category-label" for="sequenceEditorNameInput">Name</label>
+    <input type="text" id="sequenceEditorNameInput" class="patchset-name-input" placeholder="Sequence name..." autocomplete="off">
+  </div>
+  <div id="sequencePickingBanner" class="seq-picking-banner" hidden>
+    <span id="sequencePickingStatus" class="seq-picking-status">Click fragments in the Fragment Graph to add them</span>
+    <button type="button" id="btnDonePicking" class="seq-done-picking-btn" data-action="donePickingFragments">Done Picking</button>
+  </div>
+  <div class="song-list seq-editor-list" id="sequenceEditorList" role="list" aria-label="Sequence fragments"></div>
+  <div id="sequenceEditorEmpty" class="seq-editor-empty" hidden>
+    <p class="seq-editor-empty-text">No fragments in this sequence yet.</p>
+    <button type="button" class="btn-action" id="btnStartPickingFromEmpty" data-action="startPickingFromEmpty" style="padding: 6px 14px; font-size: 12px;">Pick Fragments in Graph</button>
+  </div>
+  <div id="sequenceEditorLive" class="sr-only" aria-live="polite"></div>
+  <div id="sequenceEditorError" class="seq-editor-error" role="alert" hidden></div>
+  <div class="modal-btns">
+    <button type="button" class="btn-cancel" id="btnSequenceEditorCancel" data-action="cancelSequenceEditor">Cancel</button>
+    <button type="button" class="btn-action" id="btnSequenceEditorSave" style="padding: 8px 18px; border-radius: 9px;" data-action="saveSequenceEditor">Save</button>
+  </div>
+</dialog>
+
+<dialog id="deleteSequenceModal" class="cadenza-dialog" style="max-width: 380px;" closedby="any" aria-labelledby="deleteSequenceModalTitle">
+  <h2 id="deleteSequenceModalTitle" class="cadenza-dialog-title" style="color: #f87171;">🗑️ Delete Sequence?</h2>
+  <p class="cadenza-dialog-desc">Are you sure you want to delete sequence <strong id="deleteSequenceTargetName" style="color: var(--cyan);"></strong>? This cannot be undone.</p>
+  <div class="modal-btns">
+    <button type="button" class="btn-cancel" data-action="closeDeleteSequenceModal" autofocus>Cancel</button>
+    <button type="button" class="btn-confirm" data-action="confirmDeleteSequence">Delete</button>
   </div>
 </dialog>
 

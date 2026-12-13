@@ -48,7 +48,8 @@ All song scripts import a single entry point: `@import "../framework/cadenza.ck"
 | `framework/control/state-broadcaster.ck` | `StateBroadcaster` (JSON state & fragment graph → GUI) |
 | `framework/song/mixer.ck` | `Mixer` (mute/solo state machine) |
 | `framework/song/patch-set-store.ck` | `PatchSetStore` (`.patch-sets/*.yaml` & `.default` persistence) |
-| `framework/song/song.ck` | `Song` (wires transport, `Mixer`, `PatchSetStore`, and controllers) |
+| `framework/song/sequence-store.ck` | `SequenceStore` (`.sequences/*.yaml` & `.default` persistence) |
+| `framework/song/song.ck` | `Song` (wires transport, `Mixer`, `PatchSetStore`, `SequenceStore`, and controllers) |
 
 ---
 
@@ -226,7 +227,12 @@ public class MyWalkingBass extends Part
 
 ### `Fragment` and `FragmentTransition` (`framework/composition/fragment.ck`)
 
-`Fragment` groups a set of `Part` objects for one section of a song. It plays the parts together for `repeatCount` cycles. After playing, it probabilistically selects the next Fragment from its `nextFragments` array.
+`Fragment` groups a set of `Part` objects for one section of a song. It plays the parts together for `repeatCount` cycles. After playing, `resolveNextFragment(SongState)` selects the next Fragment in the following precedence order:
+
+1. `song.queuedFragment` (one-shot GUI/manual queue override)
+2. `song.loopFragment` (active loop-fragment override)
+3. `song.advanceSequenceFragment()` when `song.hasActiveSequence()` is true (ordered Song Sequence playback, returning `null` after the final entry)
+4. `getNextSongFragment()` (weighted random transition from `nextFragments`)
 
 `FragmentTransition` pairs a target `Fragment` with a `float` probability weight. The `Fragment.getNextSongFragment()` method iterates over `nextFragments`, accumulating probabilities until a random draw is satisfied. This creates a Markov-chain style arrangement system.
 
@@ -246,7 +252,7 @@ The runtime engine. Created once per performance. Key responsibilities:
 
 `updateEffectiveMuteStates()` reconciles these whenever mute/solo state changes.
 
-**Playback:** `song.play()` drives a fragment chain loop. For each Fragment, it calls `playPartOnce()`, which sporks each Part into its own shred. All parts run concurrently; the song waits for the longest one to complete before advancing to the next Fragment.
+**Playback:** `song.play()` drives a fragment chain loop starting from `getInitialFragment()` (the first valid fragment in the active sequence when a sequence is selected, or `startFragment` in `"Random"` mode). For each Fragment, it calls `playPartOnce()`, which sporks each Part into its own shred. All parts run concurrently; the song waits for the longest one to complete before advancing to the next Fragment. When a finite sequence finishes (returning `null`), `song.play()` cleans up active shreds, resets the sequence index to `0` and `currentFragment` back to `getInitialFragment()`, and pauses ready to replay.
 
 **Keyboard Controls (`framework/control/keyboard-control.ck`):**
 
@@ -300,7 +306,7 @@ root.SetMap("section") @=> YamlNode section;
 root.WriteFile("output.yaml");
 ```
 
-Songs use `loadConfig()` / `saveConfig()` in `Song` to persist BPM and per-device state to `music/<name>.yaml`.
+Songs persist BPM and per-device state via `PatchSetStore` to `music/<name>.patch-sets/*.yaml` (`.default` tracks the startup patch set), and ordered fragment sequences via `SequenceStore` to `music/<name>.sequences/*.yaml` (`.default` tracks the startup sequence, defaulting to `"Random"`).
 
 ---
 

@@ -308,11 +308,13 @@ song.play();
 
 > **Golden Mode**: When Golden mode is active (press `g` in the terminal or click the button in the GUI), the Song always takes the first listed transition, making the arrangement deterministic and repeatable.
 
+> **Song Sequences**: From the Live Dashboard's **Sequence** button (default `"Random"`), you can also build and select named, ordered lists of fragments (stored in `music/<song>.sequences/*.yaml`). When a sequence is selected, the song plays those fragments in exact order—pausing and resetting to the beginning once the sequence completes—instead of following random transitions.
+
 ---
 
 ## Configuration and State (YAML)
 
-When a song is first loaded, if no `.yaml` file exists for it in the `music/` directory, one is automatically created saving the initial state (BPM, device volumes, mute states, presets). On subsequent loads, this state is restored.
+When a song is first loaded, its initial state (BPM, device volumes, mute states, presets) is persisted under `music/<song>.patch-sets/` (migrating any legacy `music/<song>.yaml` file). Saved fragment sequences are stored separately under `music/<song>.sequences/`.
 
 You can manually save the current state from the Live Dashboard or by pressing `w` in the terminal. This makes Cadenza's "studio" settings persistent across sessions without modifying your `.ck` source file.
 

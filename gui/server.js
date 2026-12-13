@@ -6,6 +6,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { loadPresetCatalog } = require('./server/preset-catalog');
 const { ensurePatchSetsDir } = require('./server/patch-sets');
+const { getSequencesInfo } = require('./server/sequences');
 const { createOscBridge } = require('./server/osc-bridge');
 const { ensureAuHostRunning, stopAuHost } = require('./server/au-host-bridge');
 
@@ -50,6 +51,7 @@ wss.on('connection', (ws) => {
     ws.send(JSON.stringify({ type: 'state', data: shared.lastState }));
     if (shared.lastState.songName) {
       ws.send(JSON.stringify({ type: 'patchSets', data: ensurePatchSetsDir(shared.lastState.songName) }));
+      ws.send(JSON.stringify({ type: 'sequences', data: getSequencesInfo(shared.lastState.songName) }));
     }
   }
   if (shared.lastAuUiEdits && Object.keys(shared.lastAuUiEdits).length > 0) {

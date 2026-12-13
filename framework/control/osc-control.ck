@@ -178,6 +178,13 @@ public class OscControl
             e.getString() => string newName;
             e.getString() => string defName;
             song.createAndSavePatchSet(newName, defName);
+        } else if (cmd == "loadSequence") {
+            e.getString() => string seqName;
+            song.loadSequence(seqName);
+        } else if (cmd == "setSequenceName") {
+            e.getString() => string curName;
+            e.getString() => string defName;
+            song.setSequenceMetadata(curName, defName);
         }
     }
 
@@ -209,6 +216,8 @@ public class OscControl
         spork ~ listen(recv.event("/cadenza/loadPatchSet, s"),    "loadPatchSet");
         spork ~ listen(recv.event("/cadenza/setPatchSetName, ss"),"setPatchSetName");
         spork ~ listen(recv.event("/cadenza/createPatchSet, ss"), "createPatchSet");
+        spork ~ listen(recv.event("/cadenza/loadSequence, s"),    "loadSequence");
+        spork ~ listen(recv.event("/cadenza/setSequenceName, ss"),"setSequenceName");
         spork ~ listen(recv.event("/cadenza/play, i"),            "play");
         spork ~ listen(recv.event("/cadenza/pause, i"),           "pause");
         spork ~ listen(recv.event("/cadenza/restart, i"),         "restart");

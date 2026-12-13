@@ -12,6 +12,7 @@
 @import "../composition/fragment.ck"
 @import "mixer.ck"
 @import "patch-set-store.ck"
+@import "sequence-store.ck"
 @import "../control/midi-mapper.ck"
 @import "../control/terminal-display.ck"
 @import "../control/state-broadcaster.ck"
@@ -30,6 +31,7 @@ public class Song extends SongState
 
     Mixer mixer;
     PatchSetStore @ patchSetStore;
+    SequenceStore @ sequenceStore;
     MidiMapper @ midiThru;
     LaunchControl @ launchControl;
     TerminalDisplay terminalDisplay;
@@ -38,12 +40,19 @@ public class Song extends SongState
     OscControl @ oscControl;
     int liveUiEnabled;
     int musicalBar;
+    int inPlaybackLoop;
 
     fun Song(string songName, float bpm, int root, Fragment startFrag, Part allParts[])
     {
         songName => name;
         "Default" => currentPatchSet;
         "Default" => defaultPatchSet;
+        "Random" => currentSequence;
+        "Random" => defaultSequence;
+        string emptySeq[0];
+        emptySeq @=> sequenceFragments;
+        0 => sequenceIndex;
+        0 => inPlaybackLoop;
         setBPM(bpm);
         root => rootNote;
         allParts @=> parts;
@@ -77,6 +86,14 @@ public class Song extends SongState
         new OscControl(this) @=> oscControl;
 
         patchSetStore.loadConfig();
+
+        new SequenceStore(this) @=> sequenceStore;
+        sequenceStore.loadDefaultSequence();
+        getInitialFragment() @=> Fragment @ initFrag;
+        if (initFrag != null) {
+            initFrag @=> currentFragment;
+            initFrag.parts @=> currentParts;
+        }
 
         spork ~ midiThru.startEventLoop();
         spork ~ launchControl.startEventLoop();
@@ -128,6 +145,101 @@ public class Song extends SongState
     fun void createAndSavePatchSet(string newName, string defName) { if (patchSetStore != null) patchSetStore.createAndSavePatchSet(newName, defName); }
     fun void loadPatchSet(string setName) { if (patchSetStore != null) patchSetStore.loadPatchSet(setName); }
     fun void setPatchSetMetadata(string curName, string defName) { if (patchSetStore != null) patchSetStore.setPatchSetMetadata(curName, defName); }
+
+    // ── Sequence management ──────────────────────────────────────────────────
+    fun int hasActiveSequence()
+    {
+        return (currentSequence != "" && currentSequence != "Random"
+            && sequenceFragments != null && sequenceFragments.cap() > 0);
+    }
+
+    fun Fragment findNextValidSequenceFragment(int startIdx)
+    {
+        if (sequenceFragments == null) return null;
+        for (startIdx => int i; i < sequenceFragments.cap(); i++) {
+            findFragmentByName(sequenceFragments[i]) @=> Fragment f;
+            if (f != null) {
+                i => sequenceIndex;
+                return f;
+            }
+        }
+        sequenceFragments.cap() => sequenceIndex;
+        return null;
+    }
+
+    fun Fragment getInitialFragment()
+    {
+        if (hasActiveSequence()) {
+            findNextValidSequenceFragment(0) @=> Fragment f;
+            if (f != null) return f;
+        }
+        return startFragment;
+    }
+
+    fun Fragment advanceSequenceFragment()
+    {
+        if (!hasActiveSequence()) return null;
+        return findNextValidSequenceFragment(sequenceIndex + 1);
+    }
+
+    fun void setSequenceFragments(string seqName, string frags[])
+    {
+        if (seqName == "" || seqName == "Random" || frags == null || frags.cap() == 0) {
+            "Random" => currentSequence;
+            string empty[0];
+            empty @=> sequenceFragments;
+            0 => sequenceIndex;
+            if (!inPlaybackLoop && startFragment != null) {
+                startFragment @=> currentFragment;
+                1 => startFragment.currentRepeat;
+            }
+        } else {
+            seqName => currentSequence;
+            frags @=> sequenceFragments;
+            if (inPlaybackLoop) {
+                -1 => sequenceIndex;
+            } else {
+                0 => sequenceIndex;
+                getInitialFragment() @=> Fragment @ initFrag;
+                if (initFrag != null) {
+                    initFrag @=> currentFragment;
+                    1 => initFrag.currentRepeat;
+                }
+            }
+        }
+        notifyStateChanged();
+    }
+
+    fun void loadSequence(string seqName)
+    {
+        if (sequenceStore != null) {
+            sequenceStore.loadSequence(seqName);
+        }
+        if (inPlaybackLoop && hasActiveSequence()) {
+            -1 => sequenceIndex;
+        } else {
+            0 => sequenceIndex;
+            if (!inPlaybackLoop) {
+                getInitialFragment() @=> Fragment @ initFrag;
+                if (initFrag != null) {
+                    initFrag @=> currentFragment;
+                    1 => initFrag.currentRepeat;
+                }
+            }
+        }
+        notifyStateChanged();
+    }
+
+    fun void setSequenceMetadata(string curName, string defName)
+    {
+        if (sequenceStore != null) {
+            sequenceStore.setSequenceMetadata(curName, defName);
+        } else {
+            if (curName != "") { curName => currentSequence; }
+            if (defName != "") { defName => defaultSequence; }
+        }
+        notifyStateChanged();
+    }
 
     // ── Device registry & switching ──────────────────────────────────────────
     fun Patch createEmptyPatchForSynth(string synthUiName) { return SynthRegistry.createEmpty(synthUiName); }
@@ -309,9 +421,11 @@ public class Song extends SongState
         1 => restartRequested;
         null @=> queuedFragment;
         null @=> loopFragment;
-        if (startFragment != null) {
-            startFragment @=> currentFragment;
-            1 => startFragment.currentRepeat;
+        0 => sequenceIndex;
+        getInitialFragment() @=> Fragment @ initFrag;
+        if (initFrag != null) {
+            initFrag @=> currentFragment;
+            1 => initFrag.currentRepeat;
         }
         pause();
         0 => musicalBar;
@@ -528,7 +642,8 @@ public class Song extends SongState
             0 => musicalBar;
             GuiLink.resetClock();
             if (startFragment != null) {
-                for (startFragment @=> Fragment frag;
+                1 => inPlaybackLoop;
+                for (getInitialFragment() @=> Fragment frag;
                      frag != null;
                      playFragment(frag) @=> frag) {
                     while (SongContext.isPaused) {
@@ -537,6 +652,29 @@ public class Song extends SongState
                     }
                     if (restartRequested) break;
                     frag @=> currentFragment;
+                }
+                0 => inPlaybackLoop;
+                if (!restartRequested) {
+                    if (shreds != null) {
+                        for (0 => int i; i < shreds.cap(); i++) {
+                            if (shreds[i] != null) shreds[i].exit();
+                        }
+                    }
+                    if (oldShreds != null) {
+                        for (0 => int i; i < oldShreds.cap(); i++) {
+                            if (oldShreds[i] != null) oldShreds[i].exit();
+                        }
+                    }
+                    0 => sequenceIndex;
+                    getInitialFragment() @=> Fragment @ initFrag;
+                    if (initFrag != null) {
+                        initFrag @=> currentFragment;
+                        1 => initFrag.currentRepeat;
+                    }
+                    0 => musicalBar;
+                    GuiLink.resetClock();
+                    pause();
+                    continue;
                 }
             } else if (parts != null) {
                 while (SongContext.isPaused) {

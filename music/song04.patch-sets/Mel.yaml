@@ -1,28 +1,30 @@
 song:
   devices:
-    S-1-2:
-      deviceName: "S-1 MIDI IN"
-      midiChannel: 2
-      patchName: "Bank: 1 Program: 13"
-      uiName: "S-1"
-      muted: 0
-      volume: 93
-      filterCutoff: -1
-      filterResonance: -1
-      pan: 64
-      program: 13
-      bank: 1
-    Hydrasynth-0:
-      deviceName: "HYDRASYNTH EXPLORER"
+    V3-0:
+      deviceName: "U2MIDI Pro"
       midiChannel: 0
-      patchName: "Ulrich's"
-      uiName: "Hydrasynth"
+      patchName: "E-Piano V3 Bella Layered Pad velocity splits 4"
+      uiName: "V3"
       muted: 0
-      volume: 37
+      volume: 81
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      presetName: "D025"
+      program: 55
+      bank: 0
+      programChange: 1
+    Analog Lab V-0:
+      deviceName: "IAC Driver Analog Lab V"
+      midiChannel: 0
+      patchName: "Voice Ensemble"
+      uiName: "Analog Lab V"
+      muted: 0
+      volume: 82
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 5
+      bank: 12
     SH-4d-0:
       deviceName: "SH-4d"
       midiChannel: 0
@@ -42,22 +44,22 @@ song:
     Moog-0:
       deviceName: "Moog Messenger"
       midiChannel: 0
-      patchName: "Percussion: 15"
+      patchName: "Keys: 5"
       uiName: "Moog"
       muted: 0
-      volume: 127
+      volume: 98
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 14
-      bank: 13
+      program: 4
+      bank: 8
     SH-4d-9:
       deviceName: "SH-4d"
       midiChannel: 9
       patchName: "Drums"
       uiName: "SH-4d"
       muted: 0
-      volume: 32
+      volume: 21
       filterCutoff: -1
       filterResonance: -1
       pan: 64

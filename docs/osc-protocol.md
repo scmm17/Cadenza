@@ -64,6 +64,8 @@ All `devIdx` arguments are **1-based** (`1`–`16`). All MIDI `channel` argument
 | `/cadenza/loadPatchSet` | `s` | Load named YAML patch set for the current song. |
 | `/cadenza/setPatchSetName` | `ss` | Update in-memory `(currentPatchSet, defaultPatchSet)` names. |
 | `/cadenza/createPatchSet` | `ss` | Create and save current settings as `(newName, defaultPatchSet)`. |
+| `/cadenza/loadSequence` | `s` | Load named YAML sequence (or `"Random"` for transition-based playback). |
+| `/cadenza/setSequenceName` | `ss` | Update in-memory `(currentSequence, defaultSequence)` names. |
 
 ---
 
@@ -89,6 +91,10 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
   "songName": "darius01",
   "patchSetName": "Default",
   "defaultPatchSetName": "Default",
+  "sequenceName": "Random",
+  "defaultSequenceName": "Random",
+  "sequenceIndex": 0,
+  "sequenceLength": 0,
   "fragmentName": "Verse 1",
   "nextFragmentName": "",
   "loopFragmentName": "",
@@ -148,6 +154,8 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
 | `state` | `data: <state>` | Parsed `/cadenza/state` payload. |
 | `graph` | `fragments: <node[]>` | Reassembled fragment graph from `/cadenza/graphNode`. |
 | `patchSets` | `data: { songName, patchSets, defaultPatchSet }` | Patch-set list and default metadata from disk. |
+| `sequences` | `data: { songName, sequences, defaultSequence }` | Saved sequence list (`{ name, fragments }[]`) and default metadata from disk. |
+| `sequenceSaveResult` | `data: { ok, name?, error? }` | Result of saving or validating a sequence. |
 | `songList` | `songs: string[]` | `.ck` scripts discovered under `music/`. |
 | `transition` | `from, to` | Fragment transition edge notification. |
 | `noteOn` | `dev, note, vel` | Piano-roll note-on. |
@@ -158,4 +166,4 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
 
 - **Simple OSC pass-throughs:** `device`, `golden`, `allMode`, `save`, `shutdown`, `play`, `pause`, `restart`, `nextFragment`, `loopFragment`, `muteDevice`, `soloDevice`, `prevPresetCat`, `prevPreset`, `nextPreset`, `nextPresetCat`, `setTempo`.
 - **Parameterized OSC commands:** `setParam` (`{ devIdx, param, value }`), `setPreset` (`{ devIdx, presetName }`), `setSynth` (`{ devIdx, synthName }`), `setChannel` (`{ devIdx, channel }`), `setSynthAndPreset` (`{ devIdx, synthName, channel, presetName }`).
-- **Disk / Process commands:** `getSongs`, `loadSong` (`value: relPath`), `editSong`, `openSynthApp` (`{ uiName }`), `getPresets`, `getPatchSets`, `selectPatchSet`, `createPatchSet`, `renamePatchSet`, `setDefaultPatchSet`, `deletePatchSet`.
+- **Disk / Process commands:** `getSongs`, `loadSong` (`value: relPath`), `editSong`, `openSynthApp` (`{ uiName }`), `getPresets`, `getPatchSets`, `selectPatchSet`, `createPatchSet`, `renamePatchSet`, `setDefaultPatchSet`, `deletePatchSet`, `getSequences`, `selectSequence`, `saveSequence`, `renameSequence`, `setDefaultSequence`, `deleteSequence`.

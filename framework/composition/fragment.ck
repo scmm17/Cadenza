@@ -76,6 +76,13 @@ public class Fragment
             notifyTransition(song.loopFragment);
             return song.loopFragment;
         }
+        if (song != null && song.hasActiveSequence()) {
+            song.advanceSequenceFragment() @=> Fragment next;
+            if (next != null) {
+                notifyTransition(next);
+            }
+            return next;
+        }
         return getNextSongFragment();
     }
 
@@ -131,4 +138,7 @@ public class SongState extends SongContext
     Fragment @ currentFragment;
     Fragment @ queuedFragment;
     Fragment @ loopFragment;
+
+    fun Fragment getInitialFragment() { return startFragment; }
+    fun Fragment advanceSequenceFragment() { return null; }
 }

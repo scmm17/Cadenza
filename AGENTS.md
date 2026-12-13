@@ -41,13 +41,13 @@ External Hardware Synths
   - `control/`:
     - `midi-mapper.ck` (`MidiMapper`), `terminal-display.ck` (`TerminalDisplay`), `state-broadcaster.ck` (`StateBroadcaster`), `launch-control.ck` (`LaunchControl`, `ControlChange`), `keyboard-control.ck` (`KeyboardControl`), `osc-control.ck` (`OscControl`).
   - `song/`:
-    - `mixer.ck` (`Mixer`), `patch-set-store.ck` (`PatchSetStore`), `song.ck` (`Song extends SongState`).
+    - `mixer.ck` (`Mixer`), `patch-set-store.ck` (`PatchSetStore`), `sequence-store.ck` (`SequenceStore`), `song.ck` (`Song extends SongState`).
 - `presets/catalog.json`, `tools/gen-presets.js`, & `tools/sync-arturia-presets.js`: Single source of truth for synth presets, Moog bank names, and synth metadata; `node tools/gen-presets.js` regenerates `framework/devices/presets/generated/*.ck` and `gui/js/catalog-data.js`, and `node tools/sync-arturia-presets.js` syncs Arturia `db.db3` playlists, CoreMIDI IAC setup, and `presets/catalog.json`.
-- `music/`: Runnable song scripts (`*.ck` importing `../framework/cadenza.ck`), L-system grammar files, and per-song patch sets (`<song>.patch-sets/*.yaml` + `.default`).
+- `music/`: Runnable song scripts (`*.ck` importing `../framework/cadenza.ck`), L-system grammar files, per-song patch sets (`<song>.patch-sets/*.yaml` + `.default`), and per-song sequences (`<song>.sequences/*.yaml` + `.default`).
 - `gui/`: Live Dashboard and Node bridge:
-  - `server.js`: Express + `ws` entrypoint wiring `gui/server/preset-catalog.js`, `gui/server/patch-sets.js`, and `gui/server/osc-bridge.js`.
+  - `server.js`: Express + `ws` entrypoint wiring `gui/server/preset-catalog.js`, `gui/server/patch-sets.js`, `gui/server/sequences.js`, and `gui/server/osc-bridge.js`.
   - `index.html` & `css/dashboard.css`: Semantic HTML + stylesheet loading native ES modules without a build step.
-  - `js/`: Native ES modules (`state.js`, `devices-table.js`, `modals.js`, `keyboard.js`, `piano-roll.js`, `fragment-graph.js`, `catalog-data.js`, `main.js`).
+  - `js/`: Native ES modules (`state.js`, `devices-table.js`, `modals.js`, `sequencer-modal.js`, `keyboard.js`, `piano-roll.js`, `fragment-graph.js`, `catalog-data.js`, `main.js`).
 - `test/`: Headless ChucK unit test suite (`run-all.ck`, `test-*.ck`, `test-helpers.ck`, `mock-patch.ck`, `test-yaml.ck`).
 - `scripts/check.sh`: Automated verification script running ChucK tests, YAML tests, `music/*.ck` syntax checks, JS syntax checks, and generated-preset freshness checks.
 - `docs/` & `specs/`: Contributor and architecture docs (`docs/framework.md`, `docs/creating-music.md`, `docs/osc-protocol.md`, `docs/refactoring.md`, `docs/README.md`) and specs (`specs/refactoring-plan.md`, etc.).
@@ -185,7 +185,7 @@ There is no JS build step (`gui/index.html` is served statically and loads nativ
 
 - **Do not kill or restart running `chuck` or `node server.js` processes** unless explicitly asked — the user often keeps a live performance or editing session running while requesting code changes.
 - Keep wire-protocol backwards compatibility in mind when the user's running `chuck` process may predate a GUI edit (or vice versa).
-- **Watch for live-session workspace mutations**: Running Cadenza instances update `dashboard.md` and `music/<song>.patch-sets/*.yaml` (and `.default`, or migrate legacy `music/<song>.yaml` files). Always inspect `git status` and `git diff` carefully before staging or committing.
+- **Watch for live-session workspace mutations**: Running Cadenza instances update `dashboard.md`, `music/<song>.patch-sets/*.yaml` (and `.default`, or migrate legacy `music/<song>.yaml` files), and `music/<song>.sequences/*.yaml`. Always inspect `git status` and `git diff` carefully before staging or committing.
 
 ---
 

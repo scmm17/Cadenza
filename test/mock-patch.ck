@@ -36,6 +36,12 @@ public class MockSong extends Song {
         0 => muteMode;
         1 => soloMode;
         0 => liveUiEnabled;
+        "Random" => currentSequence;
+        "Random" => defaultSequence;
+        string emptySeq[0];
+        emptySeq @=> sequenceFragments;
+        0 => sequenceIndex;
+        0 => inPlaybackLoop;
         // Don't call LaunchControl or anything else
     }
 

@@ -30,6 +30,13 @@ import {
   moveUniversalPresetSelection,
 } from './universal-preset-modal.js';
 import { toggleGraphWindow } from './fragment-graph.js';
+import {
+  isSequenceEditorOpen,
+  isDraggingSequenceItem,
+  donePickingFragments,
+  cancelSequenceEditor,
+  confirmDeleteSequence,
+} from './sequencer-modal.js';
 import { selectDeviceForSynthUi } from './synth-ui.js';
 import { isScrollFullscreen, setScrollFullscreen } from './piano-roll.js';
 
@@ -49,6 +56,11 @@ export function initKeyboard() {
     const isAudioOutputModalOpen = Boolean(audioOutputModal && audioOutputModal.open);
     const universalPresetModal = document.getElementById('universalPresetModal');
     const isUniversalPresetModalOpen = Boolean(universalPresetModal && universalPresetModal.open);
+    const sequenceModal = document.getElementById('sequenceModal');
+    const isSequenceModalOpen = Boolean(sequenceModal && sequenceModal.open);
+    const deleteSequenceModal = document.getElementById('deleteSequenceModal');
+    const isDeleteSequenceModalOpen = Boolean(deleteSequenceModal && deleteSequenceModal.open);
+    const isSequenceEditorModalOpen = isSequenceEditorOpen();
 
     if (isUniversalPresetModalOpen) {
       if (k === 'Escape') {
@@ -103,6 +115,42 @@ export function initKeyboard() {
         e.preventDefault();
         confirmAudioOutputModal();
         return;
+      }
+      return;
+    }
+
+    if (isDeleteSequenceModalOpen) {
+      if (k === 'Escape') {
+        return; // Let native <dialog> handle Escape dismissal
+      }
+      if (k === 'Enter') {
+        if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.action === 'closeDeleteSequenceModal') {
+          return;
+        }
+        e.preventDefault();
+        confirmDeleteSequence();
+      }
+      return;
+    }
+
+    if (isSequenceModalOpen) {
+      if (k === 'Escape') {
+        return; // Let native <dialog> handle Escape dismissal
+      }
+      return;
+    }
+
+    if (isSequenceEditorModalOpen) {
+      if (k === 'Escape') {
+        e.preventDefault();
+        if (isDraggingSequenceItem()) {
+          return;
+        }
+        if (state.fragmentPicker) {
+          donePickingFragments();
+        } else {
+          cancelSequenceEditor();
+        }
       }
       return;
     }

@@ -75,6 +75,21 @@ import {
 } from './universal-preset-modal.js';
 import { initKeyboard } from './keyboard.js';
 import {
+  openSequenceModal,
+  closeSequenceModal,
+  renderSequenceList,
+  createNewSequence,
+  donePickingFragments,
+  startPickingFromEmpty,
+  saveSequenceEditor,
+  cancelSequenceEditor,
+  closeSequenceEditor,
+  onSequenceSaveResult,
+  closeDeleteSequenceModal,
+  confirmDeleteSequence,
+  initSequencerModals,
+} from './sequencer-modal.js';
+import {
   initSynthUi,
   onSynthUiStatus,
   toggleSynthUiAudio,
@@ -106,6 +121,9 @@ registerUiCallbacks({
   flashTransition,
   renderSongList,
   renderPatchSetList,
+  renderSequenceList,
+  onSequenceSaveResult,
+  closeSequenceEditor,
   renderDiffModal,
   syncTempoSlider,
   onSynthUiStatus,
@@ -133,6 +151,15 @@ const ACTIONS = {
   openPatchSetModal: () => openPatchSetModal(),
   closePatchSetModal: () => closePatchSetModal(),
   createNewPatchSet: () => createNewPatchSet(),
+  openSequenceModal: () => openSequenceModal(),
+  closeSequenceModal: () => closeSequenceModal(),
+  createNewSequence: () => createNewSequence(),
+  donePickingFragments: () => donePickingFragments(),
+  startPickingFromEmpty: () => startPickingFromEmpty(),
+  saveSequenceEditor: () => saveSequenceEditor(),
+  cancelSequenceEditor: () => cancelSequenceEditor(),
+  closeDeleteSequenceModal: () => closeDeleteSequenceModal(),
+  confirmDeleteSequence: () => confirmDeleteSequence(),
   openShutdown: () => openShutdown(),
   closeShutdown: () => closeShutdown(),
   confirmShutdown: () => confirmShutdown(),
@@ -167,6 +194,7 @@ document.addEventListener('click', (e) => {
 
 initDevicesEvents();
 initModals();
+initSequencerModals();
 initUniversalPresetModal();
 initKeyboard();
 initScrollCanvas();
