@@ -55,6 +55,7 @@
 @import "composition/scale-walker.ck"
 @import "composition/chord-progression.ck"
 @import "composition/melody.ck"
+@import "composition/score-part.ck"
 @import "composition/drum-machine.ck"
 
 // 3b. Generative band parts

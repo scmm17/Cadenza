@@ -21,7 +21,7 @@ Import the umbrella framework entry point at the top of your song file:
 @import "../framework/cadenza.ck"
 ```
 
-This single import pulls in `Song`, all `Patch` subclasses, `NoteCollection`, `Chord`, `ChordProgression`, `Melody`, `AleatoricMelody`, `SequentialMelody`, `DrumMachine`, `LSystemNotes`, and `MidiMapper`.
+This single import pulls in `Song`, all `Patch` subclasses, `NoteCollection`, `Chord`, `ChordProgression`, `Melody`, `AleatoricMelody`, `SequentialMelody`, `ScorePart`, `DrumMachine`, `LSystemNotes`, and `MidiMapper`.
 
 ### Global Parameters
 
@@ -221,6 +221,25 @@ Steps through the scale in order, note by note. Set `true => mel.useAllNotes` to
 SequentialMelody bassLine(moog, NoteCollection.majorScale(), 8, 4, probs);
 true => bassLine.useAllNotes;
 ```
+
+### Scored / Notated Music (`ScorePart`)
+
+`ScorePart` plays deterministic notated parts with exact durations, chords, ties across barlines, dynamics, and multiple merged voices on one instrument:
+
+```chuck
+ScorePart organ(greatOrgan);
+organ.setVelocity(92);
+organ.addVoiceBars([
+    "G4:q D5:q Bb4:q. A4:e",
+    "G4:e Bb4 A4 G4 F#4 A4 D4:q",
+    "G4:h~",
+    "G4:q D4+G4:h."
+]);
+```
+
+- **Pitches & chords**: `C4` = middle C, `Bb4`, `F#4`, `G2`, chords with `+` (`D2+D3`), rests `r`.
+- **Durations** (`:<dur>`, sticky across following notes): `w`, `h`, `q`, `e`, `s`, `t`/`32`, `64`, triplets (`e3`, `q3`, `h3`), dots (`.`), and sums (`h+e`).
+- **Ties & modifiers**: trailing `~` ties across beats or bars; `@p`/`@mf`/`@f` or `@100` sets velocity; `g=1.0` sets gate; `setTranspose(semis)` transposes at playback.
 
 ### DrumMachine
 

@@ -1,0 +1,41 @@
+song:
+  devices:
+    Augmented Brass-0:
+      deviceName: "IAC Driver Augmented Brass"
+      midiChannel: 0
+      patchName: "Dub Trumpet"
+      uiName: "Augmented Brass"
+      muted: 0
+      volume: 37
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 20
+      bank: 1
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Horn"
+      uiName: "V3"
+      muted: 0
+      volume: 83
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 17
+      bank: 5
+      programChange: 1
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Tuba soft"
+      uiName: "V3"
+      muted: 0
+      volume: 56
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 21
+      bank: 5
+      programChange: 1
+  bpm: 84.000000

@@ -17,6 +17,7 @@
 @import "test-bass-and-comp.ck"
 @import "test-improv-part.ck"
 @import "test-band-integration.ck"
+@import "test-score-part.ck"
 
 // Explicitly call the runner functions from each module
 // since @import does not execute top-level statements.
@@ -34,6 +35,7 @@ DrumKitPartTests.run();
 BassAndCompTests.run();
 ImprovPartTests.run();
 BandIntegrationTests.run();
+ScorePartTests.run();
 
 // Print final summary
 <<< "===========================" >>>;

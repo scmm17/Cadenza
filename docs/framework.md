@@ -41,7 +41,7 @@ All song scripts import a single entry point: `@import "../framework/cadenza.ck"
 | `framework/composition/lsystem-notes.ck` | `LSystemNotes` (YAML L-system grammar expander) |
 | `framework/composition/chord-chart.ck` | `ChordChart` (per-bar root/quality table, `stretch()`, `buildChords()`, `isChordTone()`) |
 | `framework/composition/scale-walker.ck` | `ScaleWalker` (stateful melodic walker with `ChordChart` downbeat gravity) |
-| `framework/composition/{chords,chord-progression,melody,drum-machine}.ck` | `Chord`, `ChordProgression`, `Melody`, `AleatoricMelody`, `SequentialMelody`, `DrumMachine` |
+| `framework/composition/{chords,chord-progression,melody,score-part,drum-machine}.ck` | `Chord`, `ChordProgression`, `Melody`, `AleatoricMelody`, `SequentialMelody`, `ScorePart`, `ScoreEvent`, `DrumMachine` |
 | `framework/generators/drum-kit-part.ck` | `DrumKitPart`, `DrumLane`, `DrumBreak`, `DrumBarEvent` (polyphonic drums, fills, breaks) |
 | `framework/generators/bass-part.ck` | `BassPart`, `BassStepOverride` (walking, riff, sparse, stop-time, turnarounds) |
 | `framework/generators/comp-part.ck` | `CompPart`, `LeftHandGroovePart` (voicing/rhythm comping + piano/Wurli left-hand grooves) |
@@ -231,6 +231,20 @@ public class MyWalkingBass extends Part
     }
 }
 ```
+
+---
+
+### `ScorePart` & `ScoreEvent` (`framework/composition/score-part.ck`)
+
+Deterministic scored/notated `Part` supporting multi-voice note strings, chords, ties across beats/barlines, dynamics, gates, transposition, and strict 4/4 bar-length validation at `TPQ() = 96` ticks per quarter note (`TICKS_PER_BAR() = 384`).
+
+- **Voice token syntax**:
+  - Pitches: scientific notation `[A-G][#|##|x|b|bb][-1..9]` (e.g., `G4`, `Bb4`, `F#4`, `G2`), or `+`-separated chords (`D2+D3`), or `r` for rests.
+  - Durations (`:<dur>`, sticky per voice, default `q`): `w` (384), `h` (192), `q` (96), `e` (48), `s` (24), `t`/`32` (12), `64` (6), triplets (`h3`=128, `q3`=64, `e3`=32, `s3`=16), dots (`.`, `..`), and sums (`h+e`, `q+s`).
+  - Ties (`~` suffix, or `~:dur` continuation): extends the matching `ScoreEvent`'s duration across beats or `|` barlines so only one `noteOn` fires.
+  - Modifiers: `@ppp`..`@fff` or `@<1..127>` for dynamics; `g=<float>` for gate (`0.05..1.5`, default `0.94`).
+- **Key methods**: `addVoice(notation)`, `addVoiceBars(bars[])`, `addNote(startTick, durTicks, midi, vel, gate)`, `addNoteBeats(startBeat, durBeats, midi, vel)`, `setVelocity(vel)`, `setGate(g)`, `setTranspose(semis)`, `setStrictBars(on)`.
+- **Single-shred merged playback**: Multiple `addVoice`/`addVoiceBars` calls merge into one `ScoreEvent[]` array sorted chronologically on playback (`play(SongContext)`), advancing dynamically with `song.beat` so live BPM changes and `Song.restart()` shred cleanup work cleanly.
 
 ---
 

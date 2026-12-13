@@ -1,0 +1,39 @@
+song:
+  devices:
+    Moog-0:
+      deviceName: "Moog Messenger"
+      midiChannel: 0
+      patchName: "Percussion: 9"
+      uiName: "Moog"
+      muted: 0
+      volume: 86
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 8
+      bank: 13
+    Augmented Mallets-0:
+      deviceName: "IAC Driver Augmented Mallets"
+      midiChannel: 0
+      patchName: "Marimba Rainstick"
+      uiName: "Augmented Mallets"
+      muted: 0
+      volume: 59
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 27
+      bank: 5
+    Augmented Mallets-0-dev3:
+      deviceName: "IAC Driver Augmented Mallets"
+      midiChannel: 0
+      patchName: "Marimba Rainstick"
+      uiName: "Augmented Mallets"
+      muted: 0
+      volume: 56
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 27
+      bank: 5
+  bpm: 84.000000

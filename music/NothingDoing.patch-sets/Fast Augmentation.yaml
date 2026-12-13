@@ -6,7 +6,7 @@ song:
       patchName: "Classic Bass: 1"
       uiName: "Moog"
       muted: 0
-      volume: 106
+      volume: 127
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -18,7 +18,7 @@ song:
       patchName: "Drums"
       uiName: "SH-4d"
       muted: 0
-      volume: 66
+      volume: 59
       filterCutoff: -1
       filterResonance: -1
       pan: 64
