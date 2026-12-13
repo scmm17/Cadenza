@@ -34,6 +34,44 @@ public class Fragment
         p @=> parts;
     }
 
+    fun void link(Fragment tos[], float weights[])
+    {
+        if (tos == null || tos.cap() == 0) {
+            FragmentTransition empty[0];
+            empty @=> nextFragments;
+            return;
+        }
+        0.0 => float sum;
+        for (0 => int i; i < tos.cap(); i++) {
+            0.0 => float w;
+            if (weights != null && i < weights.cap() && weights[i] > 0.0) {
+                weights[i] => w;
+            }
+            w +=> sum;
+        }
+        FragmentTransition @ fts[tos.cap()];
+        for (0 => int i; i < tos.cap(); i++) {
+            0.0 => float w;
+            if (sum <= 0.0) {
+                1.0 / tos.cap() => w;
+            } else if (weights != null && i < weights.cap() && weights[i] > 0.0) {
+                weights[i] / sum => w;
+            }
+            new FragmentTransition(tos[i], w) @=> fts[i];
+        }
+        fts @=> nextFragments;
+    }
+
+    fun void linkTo(Fragment next)
+    {
+        if (next == null) {
+            FragmentTransition empty[0];
+            empty @=> nextFragments;
+            return;
+        }
+        [new FragmentTransition(next, 1.0)] @=> nextFragments;
+    }
+
     fun void notifyTransition(Fragment next)
     {
         if (next == null) return;

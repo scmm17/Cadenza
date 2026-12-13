@@ -8,12 +8,10 @@ Cadenza is a layered framework. From the bottom up:
 
 ```
 Song / Fragment          ← Orchestration and timing
-    Part                 ← Abstract musical unit
-        ChordProgression ← Harmony
-        Melody           ← Single-voice melodic generation
-        DrumMachine      ← Percussion
+    Generators           ← DrumKitPart, BassPart, CompPart, LeftHandGroovePart, ImprovPart
+    Composition          ← Part, GridPart, RestPart, ChordProgression, Melody, DrumMachine
+    Harmonic & Scale     ← ChordChart, Chord, NoteCollection, LSystemNotes, ScaleWalker
     Patch                ← MIDI device abstraction
-        NoteCollection   ← Note/scale/chord data
 ```
 
 The `Song` class is the runtime engine. It drives timing, manages state, listens to hardware controls (via `LaunchControl`) and the GUI (via OSC), and coordinates all `Part` playback using ChucK's sporking model.
@@ -35,11 +33,19 @@ All song scripts import a single entry point: `@import "../framework/cadenza.ck"
 | `framework/devices/{hydrasynth,moog-messenger,roland-s1,roland-sh4d,behringer-rd6,v3-grand-piano,acid-v,augmented-mallets}.ck` | Hardware & Arturia virtual synth subclasses of `Patch` |
 | `framework/devices/synth-registry.ck` | `SynthRegistry` factory and channel auto-assignment rules |
 | `framework/composition/song-context.ck` | `SongContext` (BPM/durations, device array, virtual hooks) |
-| `framework/composition/part.ck` | `Part` (probability rhythms and velocity loops) |
-| `framework/composition/fragment.ck` | `FragmentTransition`, `Fragment`, `SongState` |
+| `framework/composition/part.ck` | `Part` (probability rhythms, `barMask` gating, MIDI/velocity clamping & `playNote`) |
+| `framework/composition/rest-part.ck` | `RestPart` (patchless silent N-measure rest) |
+| `framework/composition/grid-part.ck` | `GridPart` (live step-grid base class with `subdivision` ticks and lifecycle hooks) |
+| `framework/composition/fragment.ck` | `FragmentTransition`, `Fragment` (`link()`, `linkTo()`), `SongState` |
 | `framework/composition/note-collection.ck` | `NoteCollection` (scales, chord factories) |
 | `framework/composition/lsystem-notes.ck` | `LSystemNotes` (YAML L-system grammar expander) |
+| `framework/composition/chord-chart.ck` | `ChordChart` (per-bar root/quality table, `stretch()`, `buildChords()`, `isChordTone()`) |
+| `framework/composition/scale-walker.ck` | `ScaleWalker` (stateful melodic walker with `ChordChart` downbeat gravity) |
 | `framework/composition/{chords,chord-progression,melody,drum-machine}.ck` | `Chord`, `ChordProgression`, `Melody`, `AleatoricMelody`, `SequentialMelody`, `DrumMachine` |
+| `framework/generators/drum-kit-part.ck` | `DrumKitPart`, `DrumLane`, `DrumBreak`, `DrumBarEvent` (polyphonic drums, fills, breaks) |
+| `framework/generators/bass-part.ck` | `BassPart`, `BassStepOverride` (walking, riff, sparse, stop-time, turnarounds) |
+| `framework/generators/comp-part.ck` | `CompPart`, `LeftHandGroovePart` (voicing/rhythm comping + piano/Wurli left-hand grooves) |
+| `framework/generators/improv-part.ck` | `ImprovPart`, `ImprovProfile`, `OrnamentConfig`, `ImprovMotifStep` (live improvising soloist) |
 | `framework/control/midi-mapper.ck` | `MidiMapper` (keyboard-to-active-synth MIDI forwarder) |
 | `framework/control/launch-control.ck` | `LaunchControl`, `ControlChange` (Launch Control XL input & LEDs) |
 | `framework/control/keyboard-control.ck` | `KeyboardControl` (terminal `KBHit` loop) |
@@ -175,6 +181,9 @@ Abstract base class. All musical generators (progressions, melodies, drums) exte
 | `velocities` | `int[]` | Per-beat velocity (loops) |
 | `legato` | `int` | If true, notes extend into the next beat |
 | `mutateProbabilityRange` | `float` | Amount of random drift added to probabilities each cycle |
+| `barMask` | `int[]` | Optional per-bar enable/disable mask (empty = play all bars) |
+
+**Shared helpers on `Part`:** `clampMidi(n)`, `clampRange(n, lo, hi)`, `foldToRange(midi, lo, hi)`, `clampVel(v)`, `isBarEnabled(bar)`, and `playNote(midi, vel, d, remain, velJitter)` (clamps duration to `remain`, skips `< 15::ms`, applies velocity jitter, and clamps MIDI/velocity). `totalDuration(SongContext)` defaults to `song.whole() * numberOfMeasures`.
 
 **Methods to implement in subclasses** (note: in ChucK, overrides must use `SongContext`, not `Song`, so virtual dispatch fires when called through `Part`):
 
@@ -234,7 +243,20 @@ public class MyWalkingBass extends Part
 3. `song.advanceSequenceFragment()` when `song.hasActiveSequence()` is true (ordered Song Sequence playback, returning `null` after the final entry)
 4. `getNextSongFragment()` (weighted random transition from `nextFragments`)
 
-`FragmentTransition` pairs a target `Fragment` with a `float` probability weight. The `Fragment.getNextSongFragment()` method iterates over `nextFragments`, accumulating probabilities until a random draw is satisfied. This creates a Markov-chain style arrangement system.
+`FragmentTransition` pairs a target `Fragment` with a `float` probability weight. `frag.link(tos, weights)` normalizes arbitrary positive weights into `FragmentTransition[]`, and `frag.linkTo(next)` sets a deterministic `1.0` transition. The `Fragment.getNextSongFragment()` method iterates over `nextFragments`, accumulating probabilities until a random draw is satisfied. This creates a Markov-chain style arrangement system.
+
+---
+
+### Composition & Band Generator Layers
+
+- **`RestPart` (`framework/composition/rest-part.ck`)**: Patchless silent `Part` advancing `numMeasures` bars (e.g., for song endings/loops).
+- **`GridPart` (`framework/composition/grid-part.ck`)**: Live step-grid `Part` supporting `barMask`, `subdivision` double-time ticks, `restartRequested` checks, and `onPlayStart` / `onBarStart` / `onBarDisabled` / `onMainStep` / `onSubStep` hooks.
+- **`ChordChart` (`framework/composition/chord-chart.ck`)**: Per-bar root-offset and chord-quality table (`DOM7()`, `DOM9()`, `MIN7()`, `DIM7()`, `MAJ7()`, `ADD9()`, `SUS2()`, `SUS4()`, `MIN9()`, `MAJ7S11()`, `MAJ6()`, etc.) with `stretch()`, `isChordTone()`, and `buildChords()` voicing builders.
+- **`ScaleWalker` (`framework/composition/scale-walker.ck`)**: Stateful directional walk over any `NoteCollection` with range bounds, leaps, and downbeat nudging toward `ChordChart` chord tones.
+- **`DrumKitPart` (`framework/generators/drum-kit-part.ck`)**: Polyphonic step-grid drums combining multiple `DrumLane`s (float arrays or string patterns like `"X..x..o..g.."`), bar-scoped lanes/fills (`fillBars`, `fillLastBar`), and randomized multi-bar `DrumBreak`s.
+- **`BassPart` (`framework/generators/bass-part.ck`)**: `ChordChart`-driven bass generator (`WALKING`, `RIFF`, `SPARSE`, `STOP_TIME`) with octave folding, chromatic approach pickups, `enable12BarTurnaround()`, and `BassStepOverride`s.
+- **`CompPart` & `LeftHandGroovePart` (`framework/generators/comp-part.ck`)**: `ChordChart`-driven rhythmic comping (`rhythmShuffle`, `pianoComp`, `organSwell`, `wurliComp`, `stopTime`, `outroHold`) and modular left-hand keyboard grooves (`PIANO_STRIDE`, `BOOGIE_*`, `WURLI_*`).
+- **`ImprovPart` (`framework/generators/improv-part.ck`)**: Live soloist combining `ChordChart`, `ScaleWalker`, `ImprovProfile` (`swungLicks`, `sustained`, `tripletRuns`, `lyrical`), optional double-time `OrnamentConfig` (grace notes, passing tones, trills), and `ImprovMotifStep` overrides.
 
 ---
 
@@ -244,7 +266,7 @@ The runtime engine. Created once per performance. Key responsibilities:
 
 **Timing:** `song.whole()`, `song.half()`, `song.quarter()`, etc. return `dur` values derived from BPM (inherited from `SongContext`). `song.advance(dur d)` advances ChucK's clock while correctly handling pause/resume.
 
-**Device management:** `initDevicesFromParts()` scans all Parts and registers their Patches into the `devices[16]` array (indexed by insertion order). The `devIndex` (1-based) is set here and is used by `Patch` / `GuiLink` to route OSC to the GUI.
+**Device management:** `Song` accepts `(songName, bpm, root, startFrag, allParts)` or `(songName, bpm, root, startFrag, deviceOrder[])` (which registers `Patch`es in exact slot order for `.patch-sets/*.yaml` compatibility and auto-collects all reachable `Part`s via `Song.collectReachableParts(startFrag)`). `initDevices()` sets each device's 1-based `devIndex` used by `Patch` / `GuiLink` to route OSC to the GUI.
 
 **Mute/Solo (`framework/song/mixer.ck`):** `Song` delegates mute/solo state to `Mixer`, managing two parallel mute concepts:
 - `userMuted` — what the user has toggled via GUI or LaunchControl.

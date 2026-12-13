@@ -22,6 +22,7 @@ public class Part
     float durations[0];
     int legato;
     float mutateProbabilityRange;
+    int barMask[];
 
     Patch patch;
 
@@ -32,10 +33,12 @@ public class Part
 
         string emptyStrings[0];
         float emptyFloats[0];
+        int emptyMask[0];
         emptyStrings @=> rhythmProbabilityStrings;
         emptyFloats @=> rhythmProbabilityMins;
         emptyFloats @=> rhythmProbabilityMaxs;
         emptyFloats @=> rhythmProbabilityRanges;
+        emptyMask @=> barMask;
     }
 
     fun Part(Patch initPatch)
@@ -50,8 +53,58 @@ public class Part
 
     fun dur totalDuration(SongContext song)
     {
-        <<< "totalDuration not implemented!" >>>;
-        return 1::second;
+        return song.whole() * numberOfMeasures;
+    }
+
+    fun int clampMidi(int n)
+    {
+        if (n < 0) return 0;
+        if (n > 127) return 127;
+        return n;
+    }
+
+    fun int clampRange(int n, int lo, int hi)
+    {
+        if (n < lo) return lo;
+        if (n > hi) return hi;
+        return n;
+    }
+
+    fun int foldToRange(int midi, int lo, int hi)
+    {
+        if (lo > hi) return midi;
+        while (midi > hi) { 12 -=> midi; }
+        while (midi < lo) { 12 +=> midi; }
+        return midi;
+    }
+
+    fun int clampVel(int v)
+    {
+        if (v < 1) return 1;
+        if (v > 127) return 127;
+        return v;
+    }
+
+    fun int isBarEnabled(int bar)
+    {
+        if (barMask == null || barMask.cap() == 0) return true;
+        return barMask[bar % barMask.cap()] != 0;
+    }
+
+    fun void playNote(int midi, int vel, dur d, dur remain, int velJitter)
+    {
+        if (patch == null) return;
+        if (remain > 0::ms && d > remain) remain => d;
+        if (d < 15::ms) return;
+        if (velJitter > 0) {
+            vel + Math.random2(-velJitter, velJitter) => vel;
+        }
+        patch.noteOn(clampMidi(midi), clampVel(vel), d);
+    }
+
+    fun void playNote(int midi, int vel, dur d, dur remain)
+    {
+        playNote(midi, vel, d, remain, 0);
     }
 
     fun void playProbabilityRhythm(SongContext song)
@@ -61,15 +114,18 @@ public class Part
         int velocitiesToPlay[numNotes];
 
         for (0 => int i; i < numberOfMeasures; i++) {
+            isBarEnabled(i) => int enabled;
             for (0 => int j; j < notesPerMeasure; j++) {
                 false => int playNote;
                 i * notesPerMeasure + j => int index;
-                if (rhythmProbabilities.cap() > 0) {
-                    rhythmProbabilities[index % rhythmProbabilities.cap()] => float prob;
-                    Math.random2f(0.0, 1.0) => float rand;
-                    prob > rand => playNote;
-                } else {
-                    true => playNote;
+                if (enabled) {
+                    if (rhythmProbabilities.cap() > 0) {
+                        rhythmProbabilities[index % rhythmProbabilities.cap()] => float prob;
+                        Math.random2f(0.0, 1.0) => float rand;
+                        prob > rand => playNote;
+                    } else {
+                        true => playNote;
+                    }
                 }
                 if (playNote) {
                     velocities[index % velocities.cap()] => velocitiesToPlay[index];
@@ -84,6 +140,7 @@ public class Part
         mutateProbabilities();
 
         for (0 => int i; i < notesToPlay.cap(); i++) {
+            if (song.restartRequested) return;
             notesToPlay[i] => int note;
             if (note > 0) {
                 getNextNotePosition(notesToPlay, i) => int pos;
@@ -100,7 +157,9 @@ public class Part
                 if (duration > remainInPart) {
                     remainInPart => duration;
                 }
-                patch.noteOn(note, velocitiesToPlay[i], duration);
+                if (patch != null) {
+                    patch.noteOn(note, velocitiesToPlay[i], duration);
+                }
             }
             song.advance(song.whole() / notesPerMeasure);
         }

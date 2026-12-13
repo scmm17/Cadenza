@@ -274,16 +274,18 @@ public class Patch
         if (muted) {
             return;
         }
+        if (note < 0) 0 => note;
+        if (note > 127) 127 => note;
+        if (velocity < 1) 1 => velocity;
+        if (velocity > 127) 127 => velocity;
         beforeNoteOn();
         0 => int gen;
-        if (note >= 0 && note < 128) {
-            if (activeNotes[note] > 0) {
-                noteOff(note);
-            }
-            noteGen[note]++;
-            noteGen[note] => gen;
-            1 => activeNotes[note];
+        if (activeNotes[note] > 0) {
+            noteOff(note);
         }
+        noteGen[note]++;
+        noteGen[note] => gen;
+        1 => activeNotes[note];
         GuiLink.sendNoteOn(devIndex, note, velocity);
         MidiMsg msg;
         0x90 | midiChannel => msg.data1;

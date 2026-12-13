@@ -44,6 +44,46 @@ public class Song extends SongState
 
     fun Song(string songName, float bpm, int root, Fragment startFrag, Part allParts[])
     {
+        initSong(songName, bpm, root, startFrag, allParts, null);
+    }
+
+    fun Song(string songName, float bpm, int root, Fragment startFrag, Patch deviceOrder[])
+    {
+        collectReachableParts(startFrag) @=> Part @ collected[];
+        initSong(songName, bpm, root, startFrag, collected, deviceOrder);
+    }
+
+    fun Song(string songName, float bpm, int root, Fragment startFrag)
+    {
+        collectReachableParts(startFrag) @=> Part @ collected[];
+        initSong(songName, bpm, root, startFrag, collected, null);
+    }
+
+    fun static Part[] collectReachableParts(Fragment startFrag)
+    {
+        Part @ out[0];
+        Fragment.collectReachable(startFrag) @=> Fragment @ reachable[];
+        for (Fragment f : reachable) {
+            if (f == null || f.parts == null) continue;
+            for (Part p : f.parts) {
+                if (p == null) continue;
+                false => int seen;
+                for (Part existing : out) {
+                    if (existing == p) {
+                        true => seen;
+                        break;
+                    }
+                }
+                if (!seen) {
+                    out << p;
+                }
+            }
+        }
+        return out;
+    }
+
+    fun void initSong(string songName, float bpm, int root, Fragment startFrag, Part allParts[], Patch deviceOrder[])
+    {
         songName => name;
         "Default" => currentPatchSet;
         "Default" => defaultPatchSet;
@@ -77,8 +117,10 @@ public class Song extends SongState
         Shred emptyOldShreds[0];
         emptyOldShreds @=> oldShreds;
 
-        initDevicesFromParts();
-        startFrag.parts @=> currentParts;
+        initDevices(deviceOrder);
+        if (startFrag != null) {
+            startFrag.parts @=> currentParts;
+        }
 
         new PatchSetStore(this) @=> patchSetStore;
         new MidiMapper("HYDRASYNTH EXPLORER", "U2MIDI Pro", 1) @=> midiThru;
@@ -105,22 +147,50 @@ public class Song extends SongState
 
     fun void initDevicesFromParts()
     {
-        parts[0].patch @=> currentDevice;
-        for (Part part : parts) {
-            part.patch @=> Patch patch;
-            for (0 => int j; j < devices.cap(); j++) {
-                if (devices[j] == null) {
-                    patch @=> devices[j];
-                    (j + 1) => patch.devIndex;
-                    break;
-                }
-                if (patch.deviceName == devices[j].deviceName &&
-                    patch.midiChannel == devices[j].midiChannel) {
-                    devices[j] @=> part.patch;
-                    (j + 1) => patch.devIndex;
-                    break;
+        initDevices(null);
+    }
+
+    fun void initDevices(Patch deviceOrder[])
+    {
+        if (deviceOrder != null) {
+            for (Patch orderedPatch : deviceOrder) {
+                if (orderedPatch == null) continue;
+                for (0 => int j; j < devices.cap(); j++) {
+                    if (devices[j] == null) {
+                        orderedPatch @=> devices[j];
+                        (j + 1) => orderedPatch.devIndex;
+                        break;
+                    }
+                    if (devices[j] == orderedPatch ||
+                        (orderedPatch.deviceName == devices[j].deviceName &&
+                         orderedPatch.midiChannel == devices[j].midiChannel)) {
+                        (j + 1) => orderedPatch.devIndex;
+                        break;
+                    }
                 }
             }
+        }
+        if (parts != null) {
+            for (Part part : parts) {
+                if (part == null || part.patch == null) continue;
+                part.patch @=> Patch patch;
+                for (0 => int j; j < devices.cap(); j++) {
+                    if (devices[j] == null) {
+                        patch @=> devices[j];
+                        (j + 1) => patch.devIndex;
+                        break;
+                    }
+                    if (patch.deviceName == devices[j].deviceName &&
+                        patch.midiChannel == devices[j].midiChannel) {
+                        devices[j] @=> part.patch;
+                        (j + 1) => patch.devIndex;
+                        break;
+                    }
+                }
+            }
+        }
+        if (devices[0] != null) {
+            devices[0] @=> currentDevice;
         }
         for (0 => int i; i < devices.cap(); i++) {
             if (devices[i] != null) {

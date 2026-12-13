@@ -259,6 +259,19 @@ DrumMachine drums(pattern, 8, 1, probs, drumKit);
 
 Use `0` as a rest in the pattern array.
 
+### Generative Band Parts (`framework/generators/`)
+
+For live-generated grooves, chord-chart accompaniment, and polyphonic drums:
+
+- **`ChordChart`**: Defines per-bar root offsets and chord qualities (`ChordChart.DOM7()`, `MIN7()`, `MAJ7()`, `ADD9()`, etc.), and can generate `Chord[]` voicings via `chart.buildChords(octave, ChordChart.VOICING_POOL_9())` or `stretch(barsPerChord)`.
+- **`DrumKitPart`**: Polyphonic drum grid combining simultaneous `DrumLane`s (float probability arrays or step strings like `"X..x..o."`), fill bars (`setFillLastBar(8)` / `setFillBars([3, 7, 11], 6)`), and randomized multi-bar `DrumBreak`s.
+- **`BassPart`**: Generates `WALKING`, `RIFF`, `SPARSE`, or `STOP_TIME` bass lines over a `ChordChart` with low-end octave folding and chromatic approach notes.
+- **`CompPart` & `LeftHandGroovePart`**: Generates rhythmic chord comping (`CompPart.rhythmShuffle`, `pianoComp`, `organSwell`, `wurliComp`, `stopTime`, `outroHold`) and keyboard left-hand grooves (`PIANO_STRIDE`, `BOOGIE_SHUFFLE`, `WURLI_RAY`, etc.).
+- **`ImprovPart`**: Live soloist over any `ChordChart` and `NoteCollection` scale using `ImprovProfile` (`swungLicks()`, `sustained()`, `tripletRuns()`, `lyrical()`), optional double-time `OrnamentConfig`, and `barMask` splits for trading bars.
+- **`RestPart`**: Patchless silent part (`RestPart sil(4);`) for silence/turnaround gaps.
+
+See [`music/NothingDoing.ck`](../music/NothingDoing.ck) for a complete example using all of these generators.
+
 ---
 
 ## Fragments and Song Structure
@@ -289,22 +302,18 @@ Fragment frag1("intro",   1, parts1);
 Fragment frag2("verse",   2, parts2);
 Fragment frag3("chorus",  4, parts3);
 
-// Chain transitions
-FragmentTransition ft1(frag2, 1.0);
-FragmentTransition ft2(frag3, 1.0);
-FragmentTransition ft3(frag1, 1.0);  // Loop back to start
+// Chain transitions (linkTo for 1.0, or link(tos, weights) for weighted edges)
+frag1.linkTo(frag2);
+frag2.linkTo(frag3);
+frag3.linkTo(frag1);  // Loop back to start
 
-[ft1] => frag1.nextFragments;
-[ft2] => frag2.nextFragments;
-[ft3] => frag3.nextFragments;
-
-// Pass all parts ever used as the final argument
-[prog, melody, drums] => Part allParts[];
-Song song("my-song", BPM, root, frag1, allParts);
+// Pass either allParts[] or an ordered Patch[] device list (auto-collects reachable Parts)
+[drums, prog, melody] @=> Patch @ devices[];
+Song song("my-song", BPM, root, frag1, devices);
 song.play();
 ```
 
-`FragmentTransition(Fragment target, float probability)` — the probability field allows you to define weighted random transitions. Multiple transitions can be added to `nextFragments`, and the system picks one at runtime based on the weights.
+`Fragment.link(Fragment tos[], float weights[])` normalizes arbitrary positive weights into `FragmentTransition` edges. `FragmentTransition(Fragment target, float probability)` can also be constructed directly if you prefer explicit probabilities.
 
 > **Golden Mode**: When Golden mode is active (press `g` in the terminal or click the button in the GUI), the Song always takes the first listed transition, making the arrangement deterministic and repeatable.
 

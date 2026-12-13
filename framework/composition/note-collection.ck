@@ -54,6 +54,56 @@ public class NoteCollection
         return minorChordNotes;
     }
 
+    // Standard scales
+    fun static NoteCollection bluesScale()
+    {
+        [0, 3, 5, 6, 7, 10, 12] @=> int notes[];
+        return new NoteCollection(notes);
+    }
+
+    fun static NoteCollection bluesScale2Oct()
+    {
+        [0, 3, 5, 6, 7, 10, 12, 15, 17, 18, 19, 22, 24] @=> int notes[];
+        return new NoteCollection(notes);
+    }
+
+    fun static NoteCollection minorPentatonic()
+    {
+        [0, 3, 5, 7, 10, 12] @=> int notes[];
+        return new NoteCollection(notes);
+    }
+
+    fun static NoteCollection majorPentatonic()
+    {
+        [0, 2, 4, 7, 9, 12] @=> int notes[];
+        return new NoteCollection(notes);
+    }
+
+    fun static NoteCollection dorianScale()
+    {
+        [0, 2, 3, 5, 7, 9, 10, 12] @=> int notes[];
+        return new NoteCollection(notes);
+    }
+
+    // Standard chord interval sets
+    fun static NoteCollection dom7()      { [0, 4, 7, 10] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection dom9()      { [0, 4, 7, 10, 14] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection min7()      { [0, 3, 7, 10] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection dim7()      { [0, 3, 6, 9] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection maj7()      { [0, 4, 7, 11] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection maj9()      { [0, 4, 7, 11, 14] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection add9()      { [0, 4, 7, 12, 14] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection sus2()      { [0, 2, 7, 12, 14] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection sus4()      { [0, 5, 7, 10, 14] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection min9()      { [0, 3, 7, 10, 14] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection maj7s11()   { [0, 4, 7, 11, 18] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection maj6()      { [0, 4, 7, 9, 12] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection dom7b9()    { [0, 4, 7, 10, 13] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection dom7s9()    { [0, 4, 7, 10, 15] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection min11()     { [0, 3, 7, 10, 17] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection min7b5()    { [0, 3, 6, 10, 14] @=> int n[]; return new NoteCollection(n); }
+    fun static NoteCollection sus9()      { [0, 5, 7, 10, 14] @=> int n[]; return new NoteCollection(n); }
+
     fun static NoteCollection I_notes()
     {
         [0,7,12,16,19,24] @=> int notes[];

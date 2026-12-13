@@ -226,5 +226,54 @@ public class PartRhythmTests {
         Assert.equalInt("testSubMsClamp count 65", schedPatch.noteOffCounts[65], 1);
 
         schedPatch.stopNoteOffScheduler();
+
+        // testPart_helpersAndClamping
+        Assert.equalInt("testClampMidi_low", p.clampMidi(-5), 0);
+        Assert.equalInt("testClampMidi_high", p.clampMidi(140), 127);
+        Assert.equalInt("testClampMidi_mid", p.clampMidi(60), 60);
+        Assert.equalInt("testClampRange_low", p.clampRange(5, 12, 115), 12);
+        Assert.equalInt("testClampRange_high", p.clampRange(125, 12, 115), 115);
+        Assert.equalInt("testClampVel_low", p.clampVel(0), 1);
+        Assert.equalInt("testClampVel_high", p.clampVel(150), 127);
+        Assert.equalInt("testFoldToRange_high", p.foldToRange(57, 33, 43), 33);
+        Assert.equalInt("testFoldToRange_low", p.foldToRange(21, 33, 43), 33);
+        Assert.equalInt("testFoldToRange_in", p.foldToRange(40, 33, 43), 40);
+
+        // testPart_totalDurationDefault
+        2 => pClamp.numberOfMeasures;
+        Assert.equalFloat("testPart_totalDurationDefault", pClamp.totalDuration(mSong) / 1::ms, (mSong.whole() * 2) / 1::ms, 0.001);
+
+        // testPart_playNoteClampsAndSkipsShort
+        MockPatch playNotePatch;
+        DummyPart pPlayNote;
+        playNotePatch @=> pPlayNote.patch;
+        -1 => playNotePatch.lastNotePlayed;
+        pPlayNote.playNote(60, 100, 10::ms, 100::ms, 0);
+        Assert.equalInt("testPlayNote_skipsUnder15ms", playNotePatch.lastNotePlayed, -1);
+        pPlayNote.playNote(135, 140, 200::ms, 50::ms, 0);
+        Assert.equalInt("testPlayNote_clampsMidi", playNotePatch.lastNotePlayed, 127);
+        Assert.equalInt("testPlayNote_clampsVel", playNotePatch.lastVelocityPlayed, 127);
+        Assert.equalFloat("testPlayNote_clampsRemain", playNotePatch.lastDurationPlayed / 1::ms, 50.0, 0.001);
+
+        // testPart_barMaskGating
+        DummyPart pMask;
+        MockPatch maskPatch;
+        maskPatch @=> pMask.patch;
+        2 => pMask.numberOfMeasures;
+        4 => pMask.notesPerMeasure;
+        [100] @=> pMask.velocities;
+        [1.0, 1.0, 1.0, 1.0] @=> pMask.rhythmProbabilities;
+        [0, 1] @=> pMask.barMask;
+        // bar 0 disabled, bar 1 enabled
+        Assert.isFalse("testBarMask_bar0Disabled", pMask.isBarEnabled(0));
+        Assert.isTrue("testBarMask_bar1Enabled", pMask.isBarEnabled(1));
+        pMask.playProbabilityRhythm(mSong);
+        Assert.equalInt("testBarMask_playedBar1", maskPatch.lastNotePlayed, mSong.rootNote);
+
+        // testPatch_noteOnClampsOutOfRange
+        Patch rawPatch;
+        rawPatch.noteOn(140, 0, 0::ms);
+        Assert.equalInt("testPatch_clampsHighNoteActive", rawPatch.activeNotes[127], 1);
+        rawPatch.sendAllNotesOff();
     }
 }

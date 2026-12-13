@@ -217,5 +217,19 @@ public class FragmentTransitionsTests {
             Assert.equalString("testSequenceStore_item1_colon", loadedFrags[1], "Part 1: Intro");
             Assert.equalString("testSequenceStore_item2", loadedFrags[2], "Frag2");
         }
+
+        // testFragment_linkNormalizesWeightsAndLinkTo
+        Fragment fLinkSrc("LinkSrc", 1, emptyParts);
+        Fragment fLinkA("LinkA", 1, emptyParts);
+        Fragment fLinkB("LinkB", 1, emptyParts);
+        fLinkSrc.link([fLinkA, fLinkB], [1.0, 3.0]);
+        Assert.equalInt("testLink_count", fLinkSrc.nextFragments.cap(), 2);
+        Assert.equalFloat("testLink_w0", fLinkSrc.nextFragments[0].probability, 0.25, 1e-6);
+        Assert.equalFloat("testLink_w1", fLinkSrc.nextFragments[1].probability, 0.75, 1e-6);
+
+        fLinkSrc.linkTo(fLinkB);
+        Assert.equalInt("testLinkTo_count", fLinkSrc.nextFragments.cap(), 1);
+        Assert.equalFloat("testLinkTo_prob", fLinkSrc.nextFragments[0].probability, 1.0, 1e-6);
+        Assert.equalString("testLinkTo_target", fLinkSrc.nextFragments[0].nextFragment.name, "LinkB");
     }
 }

@@ -3,14 +3,7 @@
 // ============================================================
 // Windham01.ck -- Meditative New Age piece in the Windham Hill style
 //
-// Style notes (George Winston / William Ackerman / Alex de Grassi):
-//   - Open, ringing voicings: add9, sus2, 7sus4, maj7, min9, Lydian maj7#11
-//   - Pedal tones in the bass, slow cyclical modal progressions
-//   - Rolling arpeggios, sparse folk-like melodies, lots of space
-//   - No drums
-//
 // Key: D major / modal (root = 50, D3). Each chord lasts 2 bars.
-//
 //   A: Meadow        Dadd9    | Gmaj7  | Dadd9    | A7sus4
 //   B: Pedal Tone    Dsus2    | Cadd9  | Gmaj7    | Dsus2
 //   C: Autumn        Bm9      | Gmaj7  | Dadd9    | A7sus4
@@ -18,24 +11,13 @@
 //   E: Dorian Drift  Em9 | A7sus4 | Em9 | Gmaj7 | F#m7 | A7sus4
 //   Ending:          Gmaj7 | A7sus4 | Dadd9 (held)
 //   Silence:         4 bars of rest, then loop back to A
-//
-// Devices (never more than 4 playing at once):
-//   1 Piano ostinato      5 Vibraphone melody
-//   2 Nylon guitar        6 Fretless bass pedal
-//   3 Harp                7 Hydrasynth pad
-//   4 Flute lead          8 SH-4d soft bell
-//
-// Structure (like darius01.ck): 5 progressions x 5 sparse variants.
-// Variant 3 of each progression is a double-time fragment.
-// Transitions are randomised at start-up; section E can lead to
-// the Ending -> Silence -> back to the start.
 // ============================================================
 
 72 => float BPM;
 50 => int root;          // D3
 
 // ------------------------------------------------------------
-// Devices
+// Devices (order locked for .patch-sets/*.yaml)
 // ------------------------------------------------------------
 V3GrandPiano pianoDev(1, "Grand Piano Vienna - softer", 92);
 V3GrandPiano guitarDev(2, "Guitar Nylon soft", 92);
@@ -46,84 +28,18 @@ V3GrandPiano bassDev(6, "EBass Fretless", 88);
 Hydrasynth padDev("Etherpad RJ", 82);
 RolandSH4d bellDev(1, "Soft Bell", 78);
 
-// ------------------------------------------------------------
-// Chord qualities: [3rd, 5th, 7th/8ve, colour tone]
-// ------------------------------------------------------------
-0 => int Q_add9;
-1 => int Q_maj7;
-2 => int Q_sus2;
-3 => int Q_sus4;
-4 => int Q_min9;
-5 => int Q_lyd;
-
-fun int[] qualOf(int id)
-{
-    if (id == Q_add9) { [4, 7, 12, 14] @=> int q[]; return q; }
-    if (id == Q_maj7) { [4, 7, 11, 14] @=> int q[]; return q; }
-    if (id == Q_sus2) { [2, 7, 12, 14] @=> int q[]; return q; }
-    if (id == Q_sus4) { [5, 7, 10, 14] @=> int q[]; return q; }
-    if (id == Q_min9) { [3, 7, 10, 14] @=> int q[]; return q; }
-    [4, 7, 11, 18] @=> int q[];   // Q_lyd
-    return q;
-}
-
-// Repeat every entry k times (slow harmonic rhythm).
-fun int[] stretch(int a[], int k)
-{
-    int out[a.cap() * k];
-    for (0 => int i; i < a.cap(); i++)
-    {
-        for (0 => int j; j < k; j++)
-        {
-            a[i] => out[i * k + j];
-        }
-    }
-    return out;
-}
-
-// padVoicing == false: 9-note pool (R 3 5 7 9 | R+12 3+12 5+12 7+12)
-// padVoicing == true:  5-note open spread (R 5 9 | 3+12 7+12)
-fun Chord[] voicings(int roots[], int quals[], int oct, int padVoicing)
-{
-    Chord @ out[roots.cap()];
-    for (0 => int i; i < roots.cap(); i++)
-    {
-        roots[i] => int r;
-        qualOf(quals[i]) @=> int q[];
-        int notes[];
-        if (padVoicing)
-        {
-            new int[5] @=> notes;
-            r => notes[0];
-            r + q[1] => notes[1];
-            r + q[3] => notes[2];
-            r + 12 + q[0] => notes[3];
-            r + 12 + q[2] => notes[4];
-        }
-        else
-        {
-            new int[9] @=> notes;
-            r => notes[0];
-            r + q[0] => notes[1];
-            r + q[1] => notes[2];
-            r + q[2] => notes[3];
-            r + q[3] => notes[4];
-            r + 12 => notes[5];
-            r + q[0] + 12 => notes[6];
-            r + q[1] + 12 => notes[7];
-            r + q[2] + 12 => notes[8];
-        }
-        NoteCollection nc(notes);
-        Chord c(nc, oct);
-        c @=> out[i];
-    }
-    return out;
-}
+[padDev, bassDev, pianoDev, guitarDev,
+ harpDev, fluteDev, vibeDev, bellDev] @=> Patch @ devices[];
 
 // ------------------------------------------------------------
-// Part registry
+// Chord qualities
 // ------------------------------------------------------------
-Part @ allP[0];
+ChordChart.ADD9()    => int Q_add9;
+ChordChart.MAJ7()    => int Q_maj7;
+ChordChart.SUS2()    => int Q_sus2;
+ChordChart.SUS4()    => int Q_sus4;
+ChordChart.MIN9()    => int Q_min9;
+ChordChart.MAJ7S11() => int Q_lyd;
 
 fun ChordProgression mkMel(Patch p, Chord ch[], int mel[], float probs[], float durs[], int vels[])
 {
@@ -133,7 +49,6 @@ fun ChordProgression mkMel(Patch p, Chord ch[], int mel[], float probs[], float 
     mel @=> cp.melody;
     vels @=> cp.velocities;
     durs @=> cp.durations;
-    allP << cp;
     return cp;
 }
 
@@ -230,13 +145,13 @@ Fragment @ frags[NUM_GROUPS * NUM_VARIANTS];
 
 fun void buildSection(int g, string gname, int baseRoots[], int baseQuals[])
 {
-    stretch(baseRoots, 2) @=> int roots[];
-    stretch(baseQuals, 2) @=> int quals[];
+    ChordChart baseChart(baseRoots, baseQuals);
+    baseChart.stretch(2) @=> ChordChart @ chart;
 
-    voicings(roots, quals, 1, false) @=> Chord hi[];
-    voicings(roots, quals, 0, false) @=> Chord mid[];
-    voicings(roots, quals, -1, false) @=> Chord lo[];
-    voicings(roots, quals, 0, true) @=> Chord padCh[];
+    chart.buildChords(1,  ChordChart.VOICING_POOL_9())      @=> Chord hi[];
+    chart.buildChords(0,  ChordChart.VOICING_POOL_9())      @=> Chord mid[];
+    chart.buildChords(-1, ChordChart.VOICING_POOL_9())      @=> Chord lo[];
+    chart.buildChords(0,  ChordChart.VOICING_OPEN_SPREAD()) @=> Chord padCh[];
 
     mkMel(padDev,    padCh, padMel,    padProbs,    padDurs,    padVel)    @=> ChordProgression pad;
     mkMel(bassDev,   lo,    bassMel,   bassProbs,   bassDurs,   bassVel)   @=> ChordProgression bass;
@@ -249,101 +164,69 @@ fun void buildSection(int g, string gname, int baseRoots[], int baseQuals[])
 
     g * NUM_VARIANTS => int base;
 
-    // 0: stillness -- pad, pedal bass, vibraphone melody
-    [pad, bass, vibe] @=> Part p0[];
-    Fragment f0(gname + " stillness", 1, p0);
-    f0 @=> frags[base + 0];
-
-    // 1: fingerstyle -- nylon guitar, pedal bass, flute
+    [pad, bass, vibe]     @=> Part p0[];
     [guitar, bass, flute] @=> Part p1[];
-    Fragment f1(gname + " fingerstyle", 1, p1);
-    f1 @=> frags[base + 1];
+    [piano, bell]         @=> Part p2[];
+    [pad, harp, bell]     @=> Part p4[];
 
-    // 2: solo piano -- rolling piano with rare bell sparkles
-    [piano, bell] @=> Part p2[];
-    Fragment f2(gname + " piano", 1, p2);
-    f2 @=> frags[base + 2];
+    new Fragment(gname + " stillness",   1, p0) @=> frags[base + 0];
+    new Fragment(gname + " fingerstyle", 1, p1) @=> frags[base + 1];
+    new Fragment(gname + " piano",       1, p2) @=> frags[base + 2];
+    new Fragment(gname + " ether",       1, p4) @=> frags[base + 4];
 
-    // 3: double-time -- alternating piano / guitar + harp cascades
-    if (g % 2 == 0)
-    {
+    if (g % 2 == 0) {
         mkMel(pianoDev, lo, pianoDTMel, pianoDTProbs, pianoDTDurs, pianoDTVel) @=> ChordProgression pianoDT;
         [pianoDT, bass, vibe] @=> Part p3[];
-        Fragment f3(gname + " double-time", 1, p3);
-        f3 @=> frags[base + 3];
-    }
-    else
-    {
+        new Fragment(gname + " double-time", 1, p3) @=> frags[base + 3];
+    } else {
         mkMel(guitarDev, mid, guitarDTMel, guitarDTProbs, guitarDTDurs, guitarDTVel) @=> ChordProgression guitarDT;
-        mkMel(harpDev, hi, harpDTMel, harpDTProbs, harpDTDurs, harpDTVel) @=> ChordProgression harpDT;
+        mkMel(harpDev,   hi,  harpDTMel,   harpDTProbs,   harpDTDurs,   harpDTVel)   @=> ChordProgression harpDT;
         [guitarDT, harpDT, pad] @=> Part p3[];
-        Fragment f3(gname + " double-time", 1, p3);
-        f3 @=> frags[base + 3];
+        new Fragment(gname + " double-time", 1, p3) @=> frags[base + 3];
     }
-
-    // 4: ether -- pad, harp sprinkles, bell sparkles
-    [pad, harp, bell] @=> Part p4[];
-    Fragment f4(gname + " ether", 1, p4);
-    f4 @=> frags[base + 4];
 }
 
-// ------------------------------------------------------------
-// The five progressions (roots are semitones from D)
-// ------------------------------------------------------------
-buildSection(0, "A Meadow",       [0, 5, 0, -5],          [Q_add9, Q_maj7, Q_add9, Q_sus4]);
-buildSection(1, "B Pedal",        [0, -2, 5, 0],          [Q_sus2, Q_add9, Q_maj7, Q_sus2]);
-buildSection(2, "C Autumn",       [-3, 5, 0, -5],         [Q_min9, Q_maj7, Q_add9, Q_sus4]);
-buildSection(3, "D Lydian",       [5, 0, 5, 2],           [Q_lyd, Q_add9, Q_lyd, Q_min9]);
-buildSection(4, "E Dorian",       [2, -5, 2, 5, 4, -5],   [Q_min9, Q_sus4, Q_min9, Q_maj7, Q_min9, Q_sus4]);
+buildSection(0, "A Meadow",  [0, 5, 0, -5],        [Q_add9, Q_maj7, Q_add9, Q_sus4]);
+buildSection(1, "B Pedal",   [0, -2, 5, 0],        [Q_sus2, Q_add9, Q_maj7, Q_sus2]);
+buildSection(2, "C Autumn",  [-3, 5, 0, -5],       [Q_min9, Q_maj7, Q_add9, Q_sus4]);
+buildSection(3, "D Lydian",  [5, 0, 5, 2],         [Q_lyd, Q_add9, Q_lyd, Q_min9]);
+buildSection(4, "E Dorian",  [2, -5, 2, 5, 4, -5], [Q_min9, Q_sus4, Q_min9, Q_maj7, Q_min9, Q_sus4]);
 
 // ------------------------------------------------------------
 // ENDING: Gmaj7 (2 bars) | A7sus4 (2 bars) | Dadd9 held (4 bars)
 // ------------------------------------------------------------
-[5, 5, -5, -5, 0, 0, 0, 0] @=> int endRoots[];
-[Q_maj7, Q_maj7, Q_sus4, Q_sus4, Q_add9, Q_add9, Q_add9, Q_add9] @=> int endQuals[];
-voicings(endRoots, endQuals, 1, false) @=> Chord endHi[];
-voicings(endRoots, endQuals, -1, false) @=> Chord endLo[];
-voicings(endRoots, endQuals, 0, true) @=> Chord endPadCh[];
+ChordChart endChart([5, 5, -5, -5, 0, 0, 0, 0],
+                    [Q_maj7, Q_maj7, Q_sus4, Q_sus4, Q_add9, Q_add9, Q_add9, Q_add9]);
+endChart.buildChords(1,  ChordChart.VOICING_POOL_9())      @=> Chord endHi[];
+endChart.buildChords(-1, ChordChart.VOICING_POOL_9())      @=> Chord endLo[];
+endChart.buildChords(0,  ChordChart.VOICING_OPEN_SPREAD()) @=> Chord endPadCh[];
 
-// 128 steps (8 bars)
 float endPadProbs[128];
 float endPadDurs[128];
 float endBassProbs[128];
 float endBassDurs[128];
 float endVibeProbs[128];
 float endVibeDurs[128];
-for (0 => int i; i < 128; i++)
-{
+for (0 => int i; i < 128; i++) {
     0.0 => endPadProbs[i];  0.0 => endPadDurs[i];
     0.0 => endBassProbs[i]; 0.0 => endBassDurs[i];
     0.0 => endVibeProbs[i]; 0.0 => endVibeDurs[i];
 }
-// Pad: rolled chords at bars 1, 3, and a final 4-bar hold at bar 5
-for (0 => int k; k < 5; k++)
-{
+for (0 => int k; k < 5; k++) {
     1.0 => endPadProbs[0 + k];  (31.5 - k) => endPadDurs[0 + k];
     1.0 => endPadProbs[32 + k]; (31.5 - k) => endPadDurs[32 + k];
     1.0 => endPadProbs[64 + k]; (63.5 - k) => endPadDurs[64 + k];
 }
-// Bass: one pedal note per chord, final note held 4 bars
 1.0 => endBassProbs[0];  31.0 => endBassDurs[0];
 1.0 => endBassProbs[32]; 31.0 => endBassDurs[32];
 1.0 => endBassProbs[64]; 63.0 => endBassDurs[64];
-// Vibraphone: three last soft bell tones
 1.0 => endVibeProbs[8];  20.0 => endVibeDurs[8];
 1.0 => endVibeProbs[40]; 20.0 => endVibeDurs[40];
 1.0 => endVibeProbs[72]; 48.0 => endVibeDurs[72];
 
-[0, 1, 2, 3, 4] @=> int endPadMel[];
-[48, 42, 40, 38, 36] @=> int endPadVel[];
-[0] @=> int endBassMel[];
-[58] @=> int endBassVel[];
-[4, 3, 5] @=> int endVibeMel[];
-[50, 46, 42] @=> int endVibeVel[];
-
-mkMel(padDev,  endPadCh, endPadMel,  endPadProbs,  endPadDurs,  endPadVel)  @=> ChordProgression endPad;
-mkMel(bassDev, endLo,    endBassMel, endBassProbs, endBassDurs, endBassVel) @=> ChordProgression endBass;
-mkMel(vibeDev, endHi,    endVibeMel, endVibeProbs, endVibeDurs, endVibeVel) @=> ChordProgression endVibe;
+mkMel(padDev,  endPadCh, [0, 1, 2, 3, 4], endPadProbs,  endPadDurs,  [48, 42, 40, 38, 36]) @=> ChordProgression endPad;
+mkMel(bassDev, endLo,    [0],             endBassProbs, endBassDurs, [58])                 @=> ChordProgression endBass;
+mkMel(vibeDev, endHi,    [4, 3, 5],       endVibeProbs, endVibeDurs, [50, 46, 42])         @=> ChordProgression endVibe;
 
 [endPad, endBass, endVibe] @=> Part endingParts[];
 Fragment fEnding("Ending", 1, endingParts);
@@ -351,81 +234,38 @@ Fragment fEnding("Ending", 1, endingParts);
 // ------------------------------------------------------------
 // SILENCE: 4 bars of rest before looping
 // ------------------------------------------------------------
-["0.0"] @=> string silenceProbs[];
-voicings([0, 0, 0, 0], [Q_add9, Q_add9, Q_add9, Q_add9], 0, false) @=> Chord silenceChords[];
-[0, 0, 0, 0] @=> int silenceOffsets[];
-[0] @=> int silenceVel[];
-
-fun ChordProgression mkSilentPart(Patch p)
-{
-    ChordProgression cp(p, silenceChords, silenceOffsets, true, 4, 4, silenceProbs);
-    false => cp.random;
-    0.0 => cp.mutateProbabilityRange;
-    silenceVel @=> cp.velocities;
-    allP << cp;
-    return cp;
-}
-
-mkSilentPart(padDev)  @=> ChordProgression silPad;
-mkSilentPart(bassDev) @=> ChordProgression silBass;
-[silPad, silBass] @=> Part silenceParts[];
-Fragment fSilence("Silence", 1, silenceParts);
+RestPart silPart(4);
+Fragment fSilence("Silence", 1, [silPart]);
 
 // ------------------------------------------------------------
-// Random transition graph (darius01.ck style)
+// Random transition graph
 // ------------------------------------------------------------
-fun void link(Fragment from, Fragment tos[], float w[])
-{
-    0.0 => float sum;
-    for (0 => int i; i < tos.cap(); i++)
-    {
-        w[i] +=> sum;
-    }
-    FragmentTransition @ fts[tos.cap()];
-    for (0 => int i; i < tos.cap(); i++)
-    {
-        new FragmentTransition(tos[i], w[i] / sum) @=> fts[i];
-    }
-    fts @=> from.nextFragments;
-}
-
-//   A (0) -> [1, 2]   B (1) -> [2, 3]   C (2) -> [3, 0]
-//   D (3) -> [4, 1]   E (4) -> [0, 2]   (+ Ending from E)
 [[1, 2], [2, 3], [3, 0], [4, 1], [0, 2]] @=> int neighbours[][];
 
-for (0 => int g; g < NUM_GROUPS; g++)
-{
+for (0 => int g; g < NUM_GROUPS; g++) {
     neighbours[g].cap() => int numNeigh;
     (g == 4 ? 1 : 0) => int hasEnding;
-    for (0 => int v; v < NUM_VARIANTS; v++)
-    {
+    for (0 => int v; v < NUM_VARIANTS; v++) {
         g * NUM_VARIANTS + v => int idx;
         (NUM_VARIANTS - 1) + numNeigh * NUM_VARIANTS + hasEnding => int totalEdges;
         Fragment @ tos[totalEdges];
         float w[totalEdges];
         0 => int k;
 
-        // Golden mode (index 0) steps forward cleanly
-        if (v < NUM_VARIANTS - 1)
-        {
+        if (v < NUM_VARIANTS - 1) {
             frags[g * NUM_VARIANTS + v + 1] @=> tos[k];
             Math.random2f(1.5, 3.5) => w[k];
             k++;
-        }
-        else if (hasEnding)
-        {
+        } else if (hasEnding) {
             fEnding @=> tos[k];
             Math.random2f(2.5, 4.5) => w[k];
             k++;
         }
 
-        if (v == NUM_VARIANTS - 1 && !hasEnding)
-        {
-            for (0 => int ni; ni < numNeigh; ni++)
-            {
+        if (v == NUM_VARIANTS - 1 && !hasEnding) {
+            for (0 => int ni; ni < numNeigh; ni++) {
                 neighbours[g][ni] => int ng;
-                for (0 => int nv; nv < NUM_VARIANTS; nv++)
-                {
+                for (0 => int nv; nv < NUM_VARIANTS; nv++) {
                     frags[ng * NUM_VARIANTS + nv] @=> tos[k];
                     Math.random2f(0.8, 2.2) => w[k];
                     k++;
@@ -433,21 +273,17 @@ for (0 => int g; g < NUM_GROUPS; g++)
             }
         }
 
-        for (0 => int sv; sv < NUM_VARIANTS; sv++)
-        {
+        for (0 => int sv; sv < NUM_VARIANTS; sv++) {
             if (sv == v || sv == v + 1) continue;
             frags[g * NUM_VARIANTS + sv] @=> tos[k];
             Math.random2f(1.0, 2.8) => w[k];
             k++;
         }
 
-        if (v < NUM_VARIANTS - 1 || hasEnding)
-        {
-            for (0 => int ni; ni < numNeigh; ni++)
-            {
+        if (v < NUM_VARIANTS - 1 || hasEnding) {
+            for (0 => int ni; ni < numNeigh; ni++) {
                 neighbours[g][ni] => int ng;
-                for (0 => int nv; nv < NUM_VARIANTS; nv++)
-                {
+                for (0 => int nv; nv < NUM_VARIANTS; nv++) {
                     frags[ng * NUM_VARIANTS + nv] @=> tos[k];
                     Math.random2f(0.5, 2.0) => w[k];
                     k++;
@@ -455,23 +291,19 @@ for (0 => int g; g < NUM_GROUPS; g++)
             }
         }
 
-        if (hasEnding && v < NUM_VARIANTS - 1)
-        {
+        if (hasEnding && v < NUM_VARIANTS - 1) {
             fEnding @=> tos[k];
             Math.random2f(0.8, 1.6) => w[k];
             k++;
         }
 
-        link(frags[idx], tos, w);
+        frags[idx].link(tos, w);
     }
 }
 
-FragmentTransition ft_toSilence(fSilence, 1.0);
-[ft_toSilence] @=> fEnding.nextFragments;
+fEnding.linkTo(fSilence);
+fSilence.linkTo(frags[0]);
 
-FragmentTransition ft_loop(frags[0], 1.0);
-[ft_loop] @=> fSilence.nextFragments;
-
-Song song("Windham01", BPM, root, frags[0], allP);
+Song song("Windham01", BPM, root, frags[0], devices);
 
 song.play();

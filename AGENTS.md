@@ -35,9 +35,16 @@ External Hardware Synths
     - `presets/`: `preset.ck` (`Preset`, `V3Preset`, `HydraPreset`, `SH4dPreset`, `AcidVPreset`, `AugmentedMalletsPreset`), `preset-collection.ck` (`PresetCollection`), and `generated/` (`hydrasynth-presets.ck`, `sh4d-presets.ck`, `v3-presets.ck`, `acid-v-presets.ck`, `augmented-mallets-presets.ck`, `moog-banks.ck`, `synth-table.ck`).
   - `composition/`:
     - `song-context.ck`: `SongContext` (shared timing/tempo fields, static state flags, virtual hooks) breaking ChucK `@import` cycles.
-    - `part.ck`: `Part` base class.
-    - `fragment.ck`: `Fragment`, `FragmentTransition`, and `SongState extends SongContext`.
-    - `note-collection.ck` (`NoteCollection`), `lsystem-notes.ck` (`LSystemNotes`), `chords.ck` (`Chord`), `chord-progression.ck` (`ChordProgression`), `melody.ck` (`Melody`, `AleatoricMelody`, `SequentialMelody`), `drum-machine.ck` (`DrumMachine`).
+    - `part.ck`: `Part` base class (including `barMask`, MIDI/velocity clamping, and `playNote` helpers).
+    - `rest-part.ck`: `RestPart` (patchless N-measure silent part).
+    - `grid-part.ck`: `GridPart` (live step-grid base class with `subdivision` ticks).
+    - `fragment.ck`: `Fragment` (`link()`, `linkTo()`), `FragmentTransition`, and `SongState extends SongContext`.
+    - `note-collection.ck` (`NoteCollection`), `lsystem-notes.ck` (`LSystemNotes`), `chords.ck` (`Chord`), `chord-chart.ck` (`ChordChart`), `scale-walker.ck` (`ScaleWalker`), `chord-progression.ck` (`ChordProgression`), `melody.ck` (`Melody`, `AleatoricMelody`, `SequentialMelody`), `drum-machine.ck` (`DrumMachine`).
+  - `generators/`:
+    - `drum-kit-part.ck`: `DrumKitPart`, `DrumLane`, `DrumBreak`, `DrumBarEvent` (polyphonic drums, fill bars, and randomized multi-bar breaks).
+    - `bass-part.ck`: `BassPart`, `BassStepOverride` (`WALKING`, `RIFF`, `SPARSE`, `STOP_TIME`).
+    - `comp-part.ck`: `CompPart`, `LeftHandGroovePart` (voicing/rhythm comping and two-handed keyboard grooves).
+    - `improv-part.ck`: `ImprovPart`, `ImprovProfile`, `OrnamentConfig`, `ImprovMotifStep` (live improvising soloist).
   - `control/`:
     - `midi-mapper.ck` (`MidiMapper`), `terminal-display.ck` (`TerminalDisplay`), `state-broadcaster.ck` (`StateBroadcaster`), `launch-control.ck` (`LaunchControl`, `ControlChange`), `keyboard-control.ck` (`KeyboardControl`), `osc-control.ck` (`OscControl`).
   - `song/`:

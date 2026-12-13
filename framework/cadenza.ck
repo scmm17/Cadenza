@@ -45,13 +45,23 @@
 // 3. Composition primitives
 @import "composition/song-context.ck"
 @import "composition/part.ck"
+@import "composition/rest-part.ck"
+@import "composition/grid-part.ck"
 @import "composition/fragment.ck"
 @import "composition/note-collection.ck"
 @import "composition/lsystem-notes.ck"
 @import "composition/chords.ck"
+@import "composition/chord-chart.ck"
+@import "composition/scale-walker.ck"
 @import "composition/chord-progression.ck"
 @import "composition/melody.ck"
 @import "composition/drum-machine.ck"
+
+// 3b. Generative band parts
+@import "generators/drum-kit-part.ck"
+@import "generators/bass-part.ck"
+@import "generators/comp-part.ck"
+@import "generators/improv-part.ck"
 
 // 4. Control & display
 @import "control/midi-mapper.ck"
