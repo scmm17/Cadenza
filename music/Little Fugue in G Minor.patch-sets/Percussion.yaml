@@ -3,15 +3,15 @@ song:
     Moog-0:
       deviceName: "Moog Messenger"
       midiChannel: 0
-      patchName: "Percussion: 9"
+      patchName: "Mallets and Metal: 2"
       uiName: "Moog"
       muted: 0
-      volume: 86
+      volume: 119
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 8
-      bank: 13
+      program: 1
+      bank: 10
     Augmented Mallets-0:
       deviceName: "IAC Driver Augmented Mallets"
       midiChannel: 0

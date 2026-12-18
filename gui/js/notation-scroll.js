@@ -1281,6 +1281,7 @@ function renderStaffGroup(ctx, params) {
     color,
     deviceColor,
     isPaper,
+    bandBg = isPaper ? '#ffffff' : '#080512',
     rawSegments,
     barToX,
     tickToX,
@@ -1690,7 +1691,7 @@ function renderStaffGroup(ctx, params) {
         ctx.beginPath();
         ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
         if (ev.quant.hollow) {
-          ctx.fillStyle = isPaper ? '#ffffff' : '#080512';
+          ctx.fillStyle = bandBg;
           ctx.fill();
           ctx.lineWidth = Math.max(1.5, s * 0.22);
           ctx.strokeStyle = color;
@@ -2032,18 +2033,6 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
   ctx.rect(gutterW, 0, Math.max(0, w - gutterW), h);
   ctx.clip();
 
-  // Alternating subtle bar background shading
-  for (let b = minBar; b < maxBar; b++) {
-    if (b % 2 === 1) {
-      const bx0 = Math.max(gutterW, barToX(b));
-      const bx1 = Math.min(playheadX, barToX(b + 1));
-      if (bx1 > bx0) {
-        ctx.fillStyle = isPaper ? 'rgba(0, 0, 0, 0.028)' : 'rgba(124, 58, 237, 0.03)';
-        ctx.fillRect(bx0, topHeaderH, bx1 - bx0, h - topHeaderH);
-      }
-    }
-  }
-
   // Bar numbers along top header
   ctx.save();
   ctx.fillStyle = isPaper ? 'rgba(45, 45, 60, 0.75)' : 'rgba(149, 133, 200, 0.72)';
@@ -2059,29 +2048,31 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
   ctx.restore();
 
   // Draw staff lines & barlines per active device
+  const baseBg = isPaper ? '#ffffff' : '#080512';
+  const altBandBg = isPaper ? '#f3f3f3' : '#141122';
   const staffLineStroke = isPaper ? 'rgba(20, 20, 28, 0.38)' : 'rgba(195, 185, 240, 0.30)';
   const barlineStroke = isPaper ? 'rgba(17, 17, 24, 0.68)' : 'rgba(195, 185, 240, 0.45)';
   const inkForDevice = (devColor) => (isPaper ? '#111111' : devColor);
 
   for (let idx = 0; idx < deviceLayouts.length; idx++) {
     const item = deviceLayouts[idx];
+    const bandBg = (idx % 2 === 1) ? altBandBg : baseBg;
     const centers = item.clefMode === 'grand'
       ? [item.trebleCenterY, item.bassCenterY]
       : [item.singleCenterY];
 
-    // Faint band separator tint (dark mode) or subtle divider (paper mode)
-    if (isPaper) {
-      if (idx > 0) {
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(gutterW, item.bandTop);
-        ctx.lineTo(playheadX, item.bandTop);
-        ctx.stroke();
-      }
-    } else {
-      ctx.fillStyle = `${item.color}0a`;
-      ctx.fillRect(gutterW, item.bandTop + 2, playheadX - gutterW, Math.max(0, item.bandH - 4));
+    // Alternating device band background & subtle divider
+    if (idx % 2 === 1) {
+      ctx.fillStyle = altBandBg;
+      ctx.fillRect(gutterW, item.bandTop, playheadX - gutterW, item.bandH);
+    }
+    if (idx > 0) {
+      ctx.strokeStyle = isPaper ? 'rgba(0, 0, 0, 0.08)' : 'rgba(167, 139, 250, 0.10)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(gutterW, item.bandTop);
+      ctx.lineTo(playheadX, item.bandTop);
+      ctx.stroke();
     }
 
     // Horizontal 5-line staves
@@ -2162,6 +2153,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         color: inkColor,
         deviceColor: item.color,
         isPaper,
+        bandBg,
         rawSegments: staffBuckets.treble,
         barToX,
         tickToX,
@@ -2181,6 +2173,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         color: inkColor,
         deviceColor: item.color,
         isPaper,
+        bandBg,
         rawSegments: staffBuckets.bass,
         barToX,
         tickToX,
@@ -2202,6 +2195,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         color: inkColor,
         deviceColor: item.color,
         isPaper,
+        bandBg,
         rawSegments: staffBuckets[role],
         barToX,
         tickToX,
@@ -2272,6 +2266,11 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
   for (let idx = 0; idx < deviceLayouts.length; idx++) {
     const item = deviceLayouts[idx];
     const { devIdx, dev, color, clefMode, bandTop, bandH } = item;
+
+    if (isPaper && idx % 2 === 1) {
+      ctx.fillStyle = altBandBg;
+      ctx.fillRect(clefStart, bandTop, clefZoneW, bandH);
+    }
 
     if (idx > 0) {
       ctx.strokeStyle = 'rgba(110, 70, 240, 0.18)';
