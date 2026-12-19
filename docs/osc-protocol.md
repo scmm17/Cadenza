@@ -99,6 +99,7 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
   "nextFragmentName": "",
   "loopFragmentName": "",
   "bpm": 120.0,
+  "timeSignature": "4:4",
   "muteMode": 0,
   "soloMode": 1,
   "golden": 0,
@@ -127,6 +128,8 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
   "repeatCount": 2
 }
 ```
+
+Valid `timeSignature` values are `"4:4"` (default), `"3:4"`, `"6:8"`, and `"5:4"`. Used only by the GUI notation scroll; playback timing is unaffected.
 
 ### `/cadenza/graphNode` JSON Payload
 

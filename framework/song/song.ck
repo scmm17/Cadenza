@@ -94,6 +94,7 @@ public class Song extends SongState
         0 => sequenceIndex;
         0 => inPlaybackLoop;
         setBPM(bpm);
+        "4:4" => timeSignature;
         root => rootNote;
         allParts @=> parts;
         startFrag @=> startFragment;

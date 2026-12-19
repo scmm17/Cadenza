@@ -278,7 +278,7 @@ Deterministic scored/notated `Part` supporting multi-voice note strings, chords,
 
 The runtime engine. Created once per performance. Key responsibilities:
 
-**Timing:** `song.whole()`, `song.half()`, `song.quarter()`, etc. return `dur` values derived from BPM (inherited from `SongContext`). `song.advance(dur d)` advances ChucK's clock while correctly handling pause/resume.
+**Timing:** `song.whole()`, `song.half()`, `song.quarter()`, etc. return `dur` values derived from BPM (inherited from `SongContext`). `song.advance(dur d)` advances ChucK's clock while correctly handling pause/resume. `song.setTimeSignature(string ts)` stores a display time signature (`"4:4"` default, plus `"3:4"`, `"6:8"`, `"5:4"`) that is broadcast in `/cadenza/state` and used only by the GUI notation scroll without affecting playback timing.
 
 **Device management:** `Song` accepts `(songName, bpm, root, startFrag, allParts)` or `(songName, bpm, root, startFrag, deviceOrder[])` (which registers `Patch`es in exact slot order for `.patch-sets/*.yaml` compatibility and auto-collects all reachable `Part`s via `Song.collectReachableParts(startFrag)`). `initDevices()` sets each device's 1-based `devIndex` used by `Patch` / `GuiLink` to route OSC to the GUI.
 

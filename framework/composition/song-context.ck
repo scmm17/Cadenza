@@ -10,6 +10,7 @@ public class SongContext
     string name;
     float BPM;
     dur beat;
+    string timeSignature;
     int rootNote;
 
     Patch @ devices[16];
@@ -38,6 +39,22 @@ public class SongContext
     {
         bpm => BPM;
         60::second / bpm => beat;
+    }
+
+    fun static int isValidTimeSignature(string ts)
+    {
+        return (ts == "4:4" || ts == "3:4" || ts == "6:8" || ts == "5:4");
+    }
+
+    fun void setTimeSignature(string ts)
+    {
+        if (isValidTimeSignature(ts)) {
+            ts => timeSignature;
+        } else {
+            <<< "SongContext: unsupported time signature '" + ts + "', defaulting to 4:4" >>>;
+            "4:4" => timeSignature;
+        }
+        notifyStateChanged();
     }
 
     fun dur whole() { return beat * 4; }

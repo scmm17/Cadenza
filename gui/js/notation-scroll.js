@@ -4,6 +4,83 @@ import { DEVICE_COLORS, isDrumDevice } from './piano-roll.js';
 export const TICKS_PER_BEAT = 24;
 export const TICKS_PER_BAR = 96;
 
+export const TIME_SIGNATURES = {
+  '4:4': {
+    id: '4:4',
+    num: 4,
+    den: 4,
+    ticksPerBar: 96,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 4,
+    pulseTicks: 24,
+    compound: false,
+    barW: 216,
+    midBarSplitTick: 48,
+    beamGroupTicksEighth: 48,
+    beamGroupTicksFine: 24,
+    halfRestStarts: [0, 48],
+  },
+  '3:4': {
+    id: '3:4',
+    num: 3,
+    den: 4,
+    ticksPerBar: 72,
+    ticksPerFrameworkBeat: 18,
+    frameworkBeatsPerBar: 4,
+    pulseTicks: 24,
+    compound: false,
+    barW: 176,
+    midBarSplitTick: null,
+    beamGroupTicksEighth: 24,
+    beamGroupTicksFine: 24,
+    halfRestStarts: [0],
+  },
+  '6:8': {
+    id: '6:8',
+    num: 6,
+    den: 8,
+    ticksPerBar: 72,
+    ticksPerFrameworkBeat: 36,
+    frameworkBeatsPerBar: 2,
+    pulseTicks: 36,
+    compound: true,
+    barW: 120,
+    midBarSplitTick: 36,
+    beamGroupTicksEighth: 36,
+    beamGroupTicksFine: 36,
+    halfRestStarts: [],
+  },
+  '5:4': {
+    id: '5:4',
+    num: 5,
+    den: 4,
+    ticksPerBar: 120,
+    ticksPerFrameworkBeat: 30,
+    frameworkBeatsPerBar: 4,
+    pulseTicks: 24,
+    compound: false,
+    barW: 264,
+    midBarSplitTick: 72,
+    beamGroupTicksEighth: 24,
+    beamGroupTicksFine: 24,
+    halfRestStarts: [0, 72],
+  },
+};
+
+export function resolveTimeSignature(ts) {
+  if (ts && typeof ts === 'object' && Number.isFinite(ts.ticksPerBar)) {
+    return ts;
+  }
+  if (typeof ts === 'string' && TIME_SIGNATURES[ts]) {
+    return TIME_SIGNATURES[ts];
+  }
+  return TIME_SIGNATURES['4:4'];
+}
+
+function getCurrentTimeSignatureSpec() {
+  return resolveTimeSignature(state.chuckState && state.chuckState.timeSignature);
+}
+
 // Chromatic spelling: C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B
 const CHROMATIC_TABLE = [
   { letter: 0, acc: null }, // C
@@ -101,9 +178,75 @@ function quantizeBarCapped(rawTicks, maxRemaining, allowTuplet = true) {
   return { ...best };
 }
 
-function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) {
+function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = null, timeSignature = '4:4') {
+  const ts = resolveTimeSignature(timeSignature);
+  const ticksPerBar = ts.ticksPerBar;
+  const barBase = bar * ticksPerBar;
+  const effHardCap = hardCapEnd == null ? ticksPerBar : hardCapEnd;
   const rawTicks = barEnd - barStart;
   if (rawTicks <= 0) return [];
+
+  if (ts.compound) {
+    // Full 6/8 bar = dotted half note
+    if (barStart === 0 && barEnd === ticksPerBar && ticksPerBar === 72) {
+      return [{
+        bar,
+        startTick: barBase,
+        rawTicks: 72,
+        quant: { ...DURATION_TABLE[1] },
+      }];
+    }
+    // Always split across the compound beat boundary (tick 36)
+    if (barStart < 36 && barEnd > 36) {
+      return [
+        ...decomposeBarSegment(bar, barStart, 36, 36, ts),
+        ...decomposeBarSegment(bar, 36, barEnd, effHardCap, ts),
+      ];
+    }
+    const cap = Math.max(3, effHardCap - barStart);
+    const single = quantizeBarCapped(rawTicks, cap, false);
+    if (Math.abs(rawTicks - single.ticks) <= 2) {
+      return [{
+        bar,
+        startTick: barBase + barStart,
+        rawTicks,
+        quant: single,
+      }];
+    }
+    const parts = [];
+    let cur = barStart;
+    while (cur < barEnd) {
+      const rem = barEnd - cur;
+      let chosen = null;
+      for (const cand of DURATION_TABLE) {
+        if (cand.tuplet === 0 && cand.ticks <= rem) {
+          chosen = cand;
+          break;
+        }
+      }
+      if (!chosen) {
+        chosen = DURATION_TABLE[DURATION_TABLE.length - 1];
+      }
+      const left = rem - chosen.ticks;
+      if (left <= 2) {
+        parts.push({
+          bar,
+          startTick: barBase + cur,
+          rawTicks: rem,
+          quant: { ...chosen },
+        });
+        break;
+      }
+      parts.push({
+        bar,
+        startTick: barBase + cur,
+        rawTicks: chosen.ticks,
+        quant: { ...chosen },
+      });
+      cur += chosen.ticks;
+    }
+    return parts;
+  }
 
   const startIsTriplet = barStart % 8 === 0 && barStart % 6 !== 0;
   const endIsTriplet = barEnd % 8 === 0 && barEnd % 6 !== 0;
@@ -111,8 +254,8 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) 
     const nextBeat = Math.floor(barStart / TICKS_PER_BEAT) * TICKS_PER_BEAT + TICKS_PER_BEAT;
     if (barEnd > nextBeat) {
       return [
-        ...decomposeBarSegment(bar, barStart, nextBeat, nextBeat),
-        ...decomposeBarSegment(bar, nextBeat, barEnd, hardCapEnd),
+        ...decomposeBarSegment(bar, barStart, nextBeat, nextBeat, ts),
+        ...decomposeBarSegment(bar, nextBeat, barEnd, effHardCap, ts),
       ];
     }
   }
@@ -120,8 +263,8 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) 
     const prevBeat = Math.floor(barEnd / TICKS_PER_BEAT) * TICKS_PER_BEAT;
     if (barStart < prevBeat) {
       return [
-        ...decomposeBarSegment(bar, barStart, prevBeat, prevBeat),
-        ...decomposeBarSegment(bar, prevBeat, barEnd, hardCapEnd),
+        ...decomposeBarSegment(bar, barStart, prevBeat, prevBeat, ts),
+        ...decomposeBarSegment(bar, prevBeat, barEnd, effHardCap, ts),
       ];
     }
   }
@@ -135,7 +278,7 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) 
     if (rawTicks === 16) {
       return [{
         bar,
-        startTick: bar * TICKS_PER_BAR + barStart,
+        startTick: barBase + barStart,
         rawTicks: 16,
         quant: { ...TRIPLET_QUARTER },
       }];
@@ -143,29 +286,37 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) 
     if (rawTicks === 8) {
       return [{
         bar,
-        startTick: bar * TICKS_PER_BAR + barStart,
+        startTick: barBase + barStart,
         rawTicks: 8,
         quant: { ...TRIPLET_EIGHTH },
       }];
     }
   }
 
+  // Full 5/4 bar splits cleanly as dotted-half (3 beats) + half (2 beats)
+  if (ts.id === '5:4' && barStart === 0 && barEnd === 120) {
+    return [
+      ...decomposeBarSegment(bar, 0, 72, 72, ts),
+      ...decomposeBarSegment(bar, 72, 120, effHardCap, ts),
+    ];
+  }
+
   const onStraightOnly = (barStart % 3 === 0 && barStart % 4 !== 0) || (barEnd % 3 === 0 && barEnd % 4 !== 0);
-  const cap = Math.max(3, hardCapEnd - barStart);
+  const cap = Math.max(3, effHardCap - barStart);
   const single = quantizeBarCapped(rawTicks, cap, !onStraightOnly);
-  if (Math.abs(rawTicks - single.ticks) <= 2) {
+  if (Math.abs(rawTicks - single.ticks) <= 2 && !(barStart > 0 && single.type === 'whole')) {
     return [{
       bar,
-      startTick: bar * TICKS_PER_BAR + barStart,
+      startTick: barBase + barStart,
       rawTicks,
       quant: single,
     }];
   }
 
-  if (barStart > 0 && barStart < 48 && barEnd > 48) {
+  if (ts.midBarSplitTick != null && barStart > 0 && barStart < ts.midBarSplitTick && barEnd > ts.midBarSplitTick) {
     return [
-      ...decomposeBarSegment(bar, barStart, 48, 48),
-      ...decomposeBarSegment(bar, 48, barEnd, hardCapEnd),
+      ...decomposeBarSegment(bar, barStart, ts.midBarSplitTick, ts.midBarSplitTick, ts),
+      ...decomposeBarSegment(bar, ts.midBarSplitTick, barEnd, effHardCap, ts),
     ];
   }
 
@@ -196,7 +347,7 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) 
     if (left <= 2) {
       parts.push({
         bar,
-        startTick: bar * TICKS_PER_BAR + cur,
+        startTick: barBase + cur,
         rawTicks: rem,
         quant: { ...chosen },
       });
@@ -205,7 +356,7 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) 
 
     parts.push({
       bar,
-      startTick: bar * TICKS_PER_BAR + cur,
+      startTick: barBase + cur,
       rawTicks: chosen.ticks,
       quant: { ...chosen },
     });
@@ -214,16 +365,18 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = TICKS_PER_BAR) 
   return parts;
 }
 
-export function splitNoteByBars(startTick, endTick) {
+export function splitNoteByBars(startTick, endTick, timeSignature = '4:4') {
+  const ts = resolveTimeSignature(timeSignature);
+  const ticksPerBar = ts.ticksPerBar;
   let sTick = Math.max(0, Math.round(startTick));
   let eTick = Math.max(sTick + 3, Math.round(endTick));
 
-  const firstBarEnd = (Math.floor(sTick / TICKS_PER_BAR) + 1) * TICKS_PER_BAR;
+  const firstBarEnd = (Math.floor(sTick / ticksPerBar) + 1) * ticksPerBar;
   if (eTick > firstBarEnd && (firstBarEnd - sTick) <= 2 && (eTick - firstBarEnd) >= 3) {
     sTick = firstBarEnd;
   }
 
-  const lastBarStart = Math.floor((eTick - 1) / TICKS_PER_BAR) * TICKS_PER_BAR;
+  const lastBarStart = Math.floor((eTick - 1) / ticksPerBar) * ticksPerBar;
   if (sTick < lastBarStart && (eTick - lastBarStart) <= 2 && (lastBarStart - sTick) >= 3) {
     eTick = lastBarStart;
   }
@@ -231,11 +384,11 @@ export function splitNoteByBars(startTick, endTick) {
   const segments = [];
   let cur = sTick;
   while (cur < eTick) {
-    const bar = Math.floor(cur / TICKS_PER_BAR);
-    const barBase = bar * TICKS_PER_BAR;
-    const barEnd = barBase + TICKS_PER_BAR;
+    const bar = Math.floor(cur / ticksPerBar);
+    const barBase = bar * ticksPerBar;
+    const barEnd = barBase + ticksPerBar;
     const segEnd = Math.min(eTick, barEnd);
-    const barParts = decomposeBarSegment(bar, cur - barBase, segEnd - barBase, TICKS_PER_BAR);
+    const barParts = decomposeBarSegment(bar, cur - barBase, segEnd - barBase, ticksPerBar, ts);
     for (const p of barParts) {
       segments.push(p);
     }
@@ -248,14 +401,18 @@ export function splitNoteByBars(startTick, endTick) {
   return segments;
 }
 
-export function normalizeStaffNotesForDisplay(notes, currentTick) {
+export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature = '4:4') {
   if (!Array.isArray(notes) || notes.length === 0) return [];
+  const ts = resolveTimeSignature(timeSignature);
+  const ticksPerBar = ts.ticksPerBar;
 
   const sorted = notes.slice().sort((a, b) => (a.startTick - b.startTick) || (a.midi - b.midi));
 
-  // Detect triplet/swing vs straight bars from onset subdivisions per bar
+  // Detect triplet/swing vs straight bars (simple meters) or fine subdivision bars (compound meters)
   const barStats = new Map();
   const sextupletBeats = new Set();
+  const sixteenthBars = new Set();
+  const thirtySecondBars = new Set();
   const ensureBarStats = (b) => {
     let st = barStats.get(b);
     if (!st) {
@@ -265,44 +422,58 @@ export function normalizeStaffNotesForDisplay(notes, currentTick) {
     return st;
   };
 
-  for (const n of sorted) {
-    const b = Math.floor(n.startTick / TICKS_PER_BAR);
-    const beatIdx = Math.floor(n.startTick / TICKS_PER_BEAT);
-    const sub = ((n.startTick % TICKS_PER_BEAT) + TICKS_PER_BEAT) % TICKS_PER_BEAT;
-    const st = ensureBarStats(b);
-    if (sub === 8 || sub === 16) {
-      st.tripletOnsets++;
-    } else if (sub === 4 || sub === 20) {
-      st.sextupletOnsets++;
-      sextupletBeats.add(beatIdx);
-    } else if (sub === 3 || sub === 6 || sub === 9 || sub === 15 || sub === 18 || sub === 21) {
-      st.straightFineOnsets++;
-    } else if (sub === 12) {
-      st.straightEighthOnsets++;
+  if (ts.compound) {
+    for (const n of sorted) {
+      const b = Math.floor(n.startTick / ticksPerBar);
+      const sub12 = ((n.startTick % 12) + 12) % 12;
+      if (sub12 === 6) {
+        sixteenthBars.add(b);
+      } else if (sub12 === 3 || sub12 === 9) {
+        thirtySecondBars.add(b);
+      }
+    }
+  } else {
+    for (const n of sorted) {
+      const b = Math.floor(n.startTick / ticksPerBar);
+      const beatIdx = Math.floor(n.startTick / TICKS_PER_BEAT);
+      const sub = ((n.startTick % TICKS_PER_BEAT) + TICKS_PER_BEAT) % TICKS_PER_BEAT;
+      const st = ensureBarStats(b);
+      if (sub === 8 || sub === 16) {
+        st.tripletOnsets++;
+      } else if (sub === 4 || sub === 20) {
+        st.sextupletOnsets++;
+        sextupletBeats.add(beatIdx);
+      } else if (sub === 3 || sub === 6 || sub === 9 || sub === 15 || sub === 18 || sub === 21) {
+        st.straightFineOnsets++;
+      } else if (sub === 12) {
+        st.straightEighthOnsets++;
+      }
     }
   }
 
   const tripletBars = new Set();
-  for (const [b, st] of barStats.entries()) {
-    if (
-      (st.tripletOnsets > 0 || st.sextupletOnsets > 0) &&
-      st.straightFineOnsets === 0 &&
-      (st.straightEighthOnsets === 0 || st.sextupletOnsets > 0)
-    ) {
-      tripletBars.add(b);
-    }
-  }
-
-  // Propagate triplet/swing context into neighboring sparse bars (e.g. quarter-only bars)
-  let changed = true;
-  while (changed) {
-    changed = false;
+  if (!ts.compound) {
     for (const [b, st] of barStats.entries()) {
-      if (tripletBars.has(b)) continue;
-      if (st.straightFineOnsets === 0 && st.straightEighthOnsets === 0) {
-        if (tripletBars.has(b - 1) || tripletBars.has(b + 1)) {
-          tripletBars.add(b);
-          changed = true;
+      if (
+        (st.tripletOnsets > 0 || st.sextupletOnsets > 0) &&
+        st.straightFineOnsets === 0 &&
+        (st.straightEighthOnsets === 0 || st.sextupletOnsets > 0)
+      ) {
+        tripletBars.add(b);
+      }
+    }
+
+    // Propagate triplet/swing context into neighboring sparse bars (e.g. quarter-only bars)
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [b, st] of barStats.entries()) {
+        if (tripletBars.has(b)) continue;
+        if (st.straightFineOnsets === 0 && st.straightEighthOnsets === 0) {
+          if (tripletBars.has(b - 1) || tripletBars.has(b + 1)) {
+            tripletBars.add(b);
+            changed = true;
+          }
         }
       }
     }
@@ -324,7 +495,7 @@ export function normalizeStaffNotesForDisplay(notes, currentTick) {
     const grp = groups[i];
     const startTick = grp.startTick;
     const nextStartTick = (i + 1 < groups.length) ? groups[i + 1].startTick : Infinity;
-    const startBar = Math.floor(startTick / TICKS_PER_BAR);
+    const startBar = Math.floor(startTick / ticksPerBar);
     const startBeatIdx = Math.floor(startTick / TICKS_PER_BEAT);
 
     const groupResults = [];
@@ -332,13 +503,16 @@ export function normalizeStaffNotesForDisplay(notes, currentTick) {
       const live = n.endTick === null;
       let effEnd;
       if (live) {
-        effEnd = Math.max(startTick + (tripletBars.has(startBar) ? 8 : 12), currentTick);
+        const liveMin = ts.compound
+          ? ((sixteenthBars.has(startBar) || thirtySecondBars.has(startBar)) ? 6 : 12)
+          : (tripletBars.has(startBar) ? 8 : 12);
+        effEnd = Math.max(startTick + liveMin, currentTick);
         if (nextStartTick < Infinity && effEnd > nextStartTick) {
           effEnd = nextStartTick;
         }
       } else {
         let rawEnd = (!n.isDrum && Number.isFinite(n.endBeat))
-          ? Math.round(n.endBeat * TICKS_PER_BEAT)
+          ? Math.round(n.endBeat * ts.ticksPerFrameworkBeat)
           : n.endTick;
         if (!Number.isFinite(rawEnd)) rawEnd = n.endTick;
 
@@ -350,47 +524,70 @@ export function normalizeStaffNotesForDisplay(notes, currentTick) {
         // Close tiny articulation gaps immediately before the next onset
         if (nextStartTick < Infinity && rawEnd < nextStartTick) {
           const gap = nextStartTick - rawEnd;
-          const endBar = Math.floor(rawEnd / TICKS_PER_BAR);
-          const nextBar = Math.floor(nextStartTick / TICKS_PER_BAR);
-          const inTriplet = tripletBars.has(startBar) || tripletBars.has(endBar) || tripletBars.has(nextBar);
-          if (inTriplet) {
-            if ((!sextupletBeats.has(Math.floor(rawEnd / TICKS_PER_BEAT)) && gap < 6) || gap <= 2) {
+          const endBar = Math.floor(rawEnd / ticksPerBar);
+          const nextBar = Math.floor(nextStartTick / ticksPerBar);
+          if (ts.compound) {
+            const hasFine = sixteenthBars.has(startBar) || sixteenthBars.has(endBar) || sixteenthBars.has(nextBar)
+              || thirtySecondBars.has(startBar) || thirtySecondBars.has(endBar) || thirtySecondBars.has(nextBar);
+            if ((!hasFine && gap < 6) || gap <= 2) {
               rawEnd = nextStartTick;
             }
-          } else if (gap <= 2 || (gap <= 3 && nextStartTick - startTick >= 12)) {
-            rawEnd = nextStartTick;
+          } else {
+            const inTriplet = tripletBars.has(startBar) || tripletBars.has(endBar) || tripletBars.has(nextBar);
+            if (inTriplet) {
+              if ((!sextupletBeats.has(Math.floor(rawEnd / TICKS_PER_BEAT)) && gap < 6) || gap <= 2) {
+                rawEnd = nextStartTick;
+              }
+            } else if (gap <= 2 || (gap <= 3 && nextStartTick - startTick >= 12)) {
+              rawEnd = nextStartTick;
+            }
           }
         }
 
         // Snap free releases to the active metric/triplet grid
         if (rawEnd < nextStartTick) {
-          const endBar = Math.floor(rawEnd / TICKS_PER_BAR);
-          const endBeatIdx = Math.floor(rawEnd / TICKS_PER_BEAT);
-          if (tripletBars.has(endBar)) {
-            if (sextupletBeats.has(endBeatIdx)) {
-              rawEnd = Math.round(rawEnd / 4) * 4;
+          const endBar = Math.floor(rawEnd / ticksPerBar);
+          if (ts.compound) {
+            if (thirtySecondBars.has(endBar)) {
+              rawEnd = Math.max(startTick + 3, snapToValidTick(rawEnd, ts));
+            } else if (sixteenthBars.has(endBar)) {
+              rawEnd = Math.max(startTick + 6, Math.round(rawEnd / 6) * 6);
             } else {
-              const overBeat = rawEnd - endBeatIdx * TICKS_PER_BEAT;
-              if (rawEnd - startTick > 16 && overBeat > 0 && overBeat <= 4) {
-                rawEnd = endBeatIdx * TICKS_PER_BEAT;
-              } else {
-                rawEnd = Math.round(rawEnd / 8) * 8;
-              }
+              rawEnd = Math.max(startTick + 12, Math.round(rawEnd / 12) * 12);
             }
-            const minStep = sextupletBeats.has(startBeatIdx) ? 4 : 8;
-            rawEnd = Math.max(startTick + minStep, rawEnd);
             if (nextStartTick < Infinity && rawEnd > nextStartTick) {
               rawEnd = nextStartTick;
             }
           } else {
-            rawEnd = Math.max(startTick + 3, snapToValidTick(rawEnd));
-            if (nextStartTick < Infinity && rawEnd > nextStartTick) {
-              rawEnd = nextStartTick;
+            const endBeatIdx = Math.floor(rawEnd / TICKS_PER_BEAT);
+            if (tripletBars.has(endBar)) {
+              if (sextupletBeats.has(endBeatIdx)) {
+                rawEnd = Math.round(rawEnd / 4) * 4;
+              } else {
+                const overBeat = rawEnd - endBeatIdx * TICKS_PER_BEAT;
+                if (rawEnd - startTick > 16 && overBeat > 0 && overBeat <= 4) {
+                  rawEnd = endBeatIdx * TICKS_PER_BEAT;
+                } else {
+                  rawEnd = Math.round(rawEnd / 8) * 8;
+                }
+              }
+              const minStep = sextupletBeats.has(startBeatIdx) ? 4 : 8;
+              rawEnd = Math.max(startTick + minStep, rawEnd);
+              if (nextStartTick < Infinity && rawEnd > nextStartTick) {
+                rawEnd = nextStartTick;
+              }
+            } else {
+              rawEnd = Math.max(startTick + 3, snapToValidTick(rawEnd, ts));
+              if (nextStartTick < Infinity && rawEnd > nextStartTick) {
+                rawEnd = nextStartTick;
+              }
             }
           }
         }
 
-        const minFinal = (tripletBars.has(startBar) && !sextupletBeats.has(startBeatIdx)) ? 8 : 3;
+        const minFinal = ts.compound
+          ? (sixteenthBars.has(startBar) ? 6 : (thirtySecondBars.has(startBar) ? 3 : 12))
+          : ((tripletBars.has(startBar) && !sextupletBeats.has(startBeatIdx)) ? 8 : 3);
         effEnd = Math.max(startTick + minFinal, rawEnd);
         if (nextStartTick < Infinity && effEnd > nextStartTick) {
           effEnd = nextStartTick;
@@ -460,18 +657,19 @@ export function classifyDeviceClef(midiNotes, isDrum, uiName = '', patchName = '
   return 'treble';
 }
 
-function getBeatGroupIndex(startTick, quantTicks) {
-  const barTick = ((startTick % TICKS_PER_BAR) + TICKS_PER_BAR) % TICKS_PER_BAR;
+function getBeatGroupIndex(startTick, quantTicks, ts) {
+  const barTick = ((startTick % ts.ticksPerBar) + ts.ticksPerBar) % ts.ticksPerBar;
   if (quantTicks === 12) {
-    return Math.floor(barTick / 48); // half-bar (beats 1-2 vs 3-4)
+    return Math.floor(barTick / ts.beamGroupTicksEighth);
   }
-  return Math.floor(barTick / TICKS_PER_BEAT); // single beat
+  return Math.floor(barTick / ts.beamGroupTicksFine);
 }
 
-export function groupChordsAndBeams(segments) {
+export function groupChordsAndBeams(segments, timeSignature = '4:4') {
   if (!Array.isArray(segments) || segments.length === 0) {
     return { events: [], beamGroups: [] };
   }
+  const ts = resolveTimeSignature(timeSignature);
 
   const byKey = new Map();
   for (const seg of segments) {
@@ -525,7 +723,7 @@ export function groupChordsAndBeams(segments) {
       const next = events[j];
       if (next.bar !== prev.bar) break;
       if (next.quant.beams < 1 || next.quant.ticks !== prev.quant.ticks) break;
-      if (getBeatGroupIndex(next.startTick, next.quant.ticks) !== getBeatGroupIndex(prev.startTick, prev.quant.ticks)) {
+      if (getBeatGroupIndex(next.startTick, next.quant.ticks, ts) !== getBeatGroupIndex(prev.startTick, prev.quant.ticks, ts)) {
         break;
       }
       const tol = prev.quant.ticks <= 4 ? 1 : 2;
@@ -550,8 +748,17 @@ export function groupChordsAndBeams(segments) {
   return { events, beamGroups };
 }
 
-export function snapToValidTick(tick) {
+export function snapToValidTick(tick, timeSignature = '4:4') {
+  const ts = resolveTimeSignature(timeSignature);
   const t = Math.max(0, Math.round(tick));
+  if (ts.compound) {
+    const eighthStart = Math.floor(t / 12) * 12;
+    const sub12 = t - eighthStart;
+    if (sub12 === 1 || sub12 === 2) return eighthStart;
+    if (sub12 === 4 || sub12 === 5 || sub12 === 7 || sub12 === 8) return eighthStart + 6;
+    if (sub12 === 10 || sub12 === 11) return eighthStart + 12;
+    return t;
+  }
   const beatStart = Math.floor(t / TICKS_PER_BEAT) * TICKS_PER_BEAT;
   const sub = t - beatStart;
   if (sub === 1 || sub === 2) return beatStart;
@@ -563,12 +770,15 @@ export function snapToValidTick(tick) {
   return t;
 }
 
-function snapToMetricGrid(tick, maxT) {
-  return Math.max(0, Math.min(maxT, snapToValidTick(tick)));
+function snapToMetricGrid(tick, maxT, ts = TIME_SIGNATURES['4:4']) {
+  return Math.max(0, Math.min(maxT, snapToValidTick(tick, ts)));
 }
 
-export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_BAR) {
-  const maxT = Math.max(0, Math.min(TICKS_PER_BAR, Math.round(maxBarTick)));
+export function computeBarRests(bar, occupiedIntervals, maxBarTick = null, timeSignature = '4:4') {
+  const ts = resolveTimeSignature(timeSignature);
+  const ticksPerBar = ts.ticksPerBar;
+  const effMax = maxBarTick == null ? ticksPerBar : maxBarTick;
+  const maxT = Math.max(0, Math.min(ticksPerBar, Math.round(effMax)));
   if (maxT < 4) return [];
 
   const norm = [];
@@ -599,13 +809,14 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
     merged[merged.length - 1][1] = maxT;
   }
 
-  if (merged.length === 0 && maxT === TICKS_PER_BAR) {
+  if (merged.length === 0 && maxT === ticksPerBar) {
     return [{
       bar,
-      startTick: bar * TICKS_PER_BAR,
-      centerTick: bar * TICKS_PER_BAR + 48,
-      ticks: TICKS_PER_BAR,
+      startTick: bar * ticksPerBar,
+      centerTick: bar * ticksPerBar + ticksPerBar / 2,
+      ticks: ticksPerBar,
       type: 'whole',
+      dots: 0,
       tuplet: 0,
     }];
   }
@@ -619,32 +830,66 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
   if (cursor < maxT) gaps.push([cursor, maxT]);
 
   const rests = [];
-  const pushRest = (barTick, ticks, type, tuplet = 0) => {
+  const pushRest = (barTick, ticks, type, tuplet = 0, dots = 0) => {
     rests.push({
       bar,
-      startTick: bar * TICKS_PER_BAR + barTick,
-      centerTick: bar * TICKS_PER_BAR + barTick,
+      startTick: bar * ticksPerBar + barTick,
+      centerTick: bar * ticksPerBar + barTick,
       ticks,
       type,
+      dots,
       tuplet,
     });
   };
 
   for (const [gStart, gEnd] of gaps) {
-    const s = snapToMetricGrid(gStart, maxT);
-    const e = snapToMetricGrid(gEnd, maxT);
+    const s = snapToMetricGrid(gStart, maxT, ts);
+    const e = snapToMetricGrid(gEnd, maxT, ts);
+    if (ts.compound) {
+      if (e - s < 6) continue;
+      let cur = s;
+      while (cur < e) {
+        if ((cur === 0 || cur === 36) && e - cur >= 36) {
+          pushRest(cur, 36, 'quarter', 0, 1);
+          cur += 36;
+          continue;
+        }
+        const beatStart = Math.floor(cur / 36) * 36;
+        const beatEnd = Math.min(e, beatStart + 36);
+        const subStart = cur - beatStart;
+        const subEnd = beatEnd - beatStart;
+        let p = subStart;
+        while (p < subEnd) {
+          if (p === 0 && subEnd - p >= 24) {
+            pushRest(beatStart + p, 24, 'quarter', 0, 0);
+            p += 24;
+          } else if (p % 12 === 0 && subEnd - p >= 12) {
+            pushRest(beatStart + p, 12, 'eighth', 0, 0);
+            p += 12;
+          } else if (subEnd - p >= 6) {
+            pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
+            p += 6;
+          } else {
+            break;
+          }
+        }
+        cur = beatEnd;
+      }
+      continue;
+    }
+
     const isPureSextupletGap = s % 4 === 0 && e % 4 === 0 && (s % 6 !== 0 || e % 6 !== 0);
     if (e - s < (isPureSextupletGap ? 4 : 6)) continue;
 
     let cur = s;
     while (cur < e) {
-      if ((cur === 0 || cur === 48) && e - cur >= 48) {
-        pushRest(cur, 48, 'half', 0);
+      if (ts.halfRestStarts.includes(cur) && e - cur >= 48) {
+        pushRest(cur, 48, 'half', 0, 0);
         cur += 48;
         continue;
       }
       if (cur % TICKS_PER_BEAT === 0 && e - cur >= TICKS_PER_BEAT) {
-        pushRest(cur, TICKS_PER_BEAT, 'quarter', 0);
+        pushRest(cur, TICKS_PER_BEAT, 'quarter', 0, 0);
         cur += TICKS_PER_BEAT;
         continue;
       }
@@ -660,10 +905,10 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
           let p = subStart;
           while (p < subEnd) {
             if ((p === 0 || p === 12) && subEnd - p >= 12) {
-              pushRest(beatStart + p, 12, 'eighth', 0);
+              pushRest(beatStart + p, 12, 'eighth', 0, 0);
               p += 12;
             } else if (subEnd - p >= 6) {
-              pushRest(beatStart + p, 6, 'sixteenth', 0);
+              pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
               p += 6;
             } else {
               break;
@@ -673,10 +918,10 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
           let p = subStart;
           while (p < subEnd) {
             if (p === 0 && subEnd - p >= 16) {
-              pushRest(beatStart + p, 16, 'quarter', 3);
+              pushRest(beatStart + p, 16, 'quarter', 3, 0);
               p += 16;
             } else if (subEnd - p >= 8) {
-              pushRest(beatStart + p, 8, 'eighth', 3);
+              pushRest(beatStart + p, 8, 'eighth', 3, 0);
               p += 8;
             } else {
               break;
@@ -686,13 +931,13 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
           let p = subStart;
           while (p < subEnd) {
             if (p === 0 && subEnd - p >= 16) {
-              pushRest(beatStart + p, 16, 'quarter', 3);
+              pushRest(beatStart + p, 16, 'quarter', 3, 0);
               p += 16;
             } else if (p % 8 === 0 && subEnd - p >= 8) {
-              pushRest(beatStart + p, 8, 'eighth', 3);
+              pushRest(beatStart + p, 8, 'eighth', 3, 0);
               p += 8;
             } else if (subEnd - p >= 4) {
-              pushRest(beatStart + p, 4, 'sixteenth', 3);
+              pushRest(beatStart + p, 4, 'sixteenth', 3, 0);
               p += 4;
             } else {
               break;
@@ -702,13 +947,13 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = TICKS_PER_B
           let p = subStart;
           while (p < subEnd) {
             if ((p === 0 || p === 12) && subEnd - p >= 12) {
-              pushRest(beatStart + p, 12, 'eighth', 0);
+              pushRest(beatStart + p, 12, 'eighth', 0, 0);
               p += 12;
             } else if (p % 8 === 0 && p % 6 !== 0 && subEnd - p >= 8) {
-              pushRest(beatStart + p, 8, 'eighth', 3);
+              pushRest(beatStart + p, 8, 'eighth', 3, 0);
               p += 8;
             } else if (subEnd - p >= 6) {
-              pushRest(beatStart + p, 6, 'sixteenth', 0);
+              pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
               p += 6;
             } else {
               break;
@@ -735,6 +980,18 @@ let lastFrameMs = null;
 let hasBeatAnchor = false;
 let hasExternalClock = false;
 let clockBpm = null;
+let activeTimeSigId = '4:4';
+
+function syncActiveTimeSignature(ts) {
+  if (ts.id === activeTimeSigId) return;
+  activeTimeSigId = ts.id;
+  for (const n of recordedNotes) {
+    n.startTick = snapToValidTick(Math.round(n.startBeat * ts.ticksPerFrameworkBeat), ts);
+    if (n.endBeat !== null) {
+      n.endTick = Math.max(n.startTick + 3, snapToValidTick(Math.round(n.endBeat * ts.ticksPerFrameworkBeat), ts));
+    }
+  }
+}
 
 function getEffectiveBpm() {
   const stateBpm = state.chuckState && state.chuckState.bpm != null ? Number(state.chuckState.bpm) : null;
@@ -769,6 +1026,7 @@ export function notationClearNotes() {
   hasBeatAnchor = false;
   hasExternalClock = false;
   clockBpm = null;
+  activeTimeSigId = getCurrentTimeSignatureSpec().id;
 }
 
 export function notationAdvanceClock(nowMs = performance.now()) {
@@ -827,15 +1085,15 @@ export function notationOnBeat(bar, beatInBar, totalBeat, bpm = null, nowMs = pe
   lastFrameMs = nowMs;
 }
 
-function finalizeOpenDrumHitsBefore(dev, newStartTick) {
+function finalizeOpenDrumHitsBefore(dev, newStartTick, ts = TIME_SIGNATURES['4:4']) {
   const list = openDrumHitsByDev.get(dev);
   if (!list || list.length === 0) return;
   const remaining = [];
   for (const hit of list) {
     if (hit.startTick < newStartTick) {
-      const endTick = Math.min(newStartTick, hit.startTick + TICKS_PER_BEAT);
+      const endTick = Math.min(newStartTick, hit.startTick + ts.pulseTicks);
       hit.endTick = Math.max(hit.startTick + 3, endTick);
-      hit.endBeat = hit.endTick / TICKS_PER_BEAT;
+      hit.endBeat = hit.endTick / ts.ticksPerFrameworkBeat;
     } else {
       remaining.push(hit);
     }
@@ -845,6 +1103,8 @@ function finalizeOpenDrumHitsBefore(dev, newStartTick) {
 }
 
 export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = performance.now()) {
+  const ts = getCurrentTimeSignatureSpec();
+  syncActiveTimeSignature(ts);
   notationAdvanceClock(nowMs);
 
   const hasAuthBeat = beat != null && Number.isFinite(beat) && beat >= 0;
@@ -869,20 +1129,20 @@ export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = perf
       hasBeatAnchor = true;
       lastFrameMs = nowMs;
     } else {
-      const exactTick = currentBeat * TICKS_PER_BEAT;
+      const exactTick = currentBeat * ts.ticksPerFrameworkBeat;
       const errTicks = Math.round(exactTick) - exactTick;
       if (Math.abs(errTicks) < 0.35) {
-        currentBeat += (errTicks * 0.08) / TICKS_PER_BEAT;
+        currentBeat += (errTicks * 0.08) / ts.ticksPerFrameworkBeat;
       }
     }
     noteBeat = currentBeat;
   }
 
-  const startTick = snapToValidTick(Math.round(noteBeat * TICKS_PER_BEAT));
+  const startTick = snapToValidTick(Math.round(noteBeat * ts.ticksPerFrameworkBeat), ts);
   const isDrum = isDrumDevice(dev);
 
   if (isDrum) {
-    finalizeOpenDrumHitsBefore(dev, startTick);
+    finalizeOpenDrumHitsBefore(dev, startTick, ts);
     const hit = {
       dev,
       midi: note,
@@ -906,7 +1166,7 @@ export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = perf
     const prev = activeNotes.get(key);
     if (prev) {
       prev.endBeat = Math.max(prev.startBeat + 0.08, noteBeat);
-      prev.endTick = Math.max(prev.startTick + 3, snapToValidTick(Math.round(prev.endBeat * TICKS_PER_BEAT)));
+      prev.endTick = Math.max(prev.startTick + 3, snapToValidTick(Math.round(prev.endBeat * ts.ticksPerFrameworkBeat), ts));
       activeNotes.delete(key);
     }
     const entry = {
@@ -930,6 +1190,8 @@ export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = perf
 }
 
 export function notationOnNoteOff(dev, note, beat = null, nowMs = performance.now()) {
+  const ts = getCurrentTimeSignatureSpec();
+  syncActiveTimeSignature(ts);
   notationAdvanceClock(nowMs);
   if (isDrumDevice(dev)) return;
 
@@ -940,18 +1202,20 @@ export function notationOnNoteOff(dev, note, beat = null, nowMs = performance.no
   const entry = activeNotes.get(key);
   if (entry) {
     entry.endBeat = Math.max(entry.startBeat + 0.08, offBeat);
-    entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * TICKS_PER_BEAT)));
+    entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * ts.ticksPerFrameworkBeat), ts));
     activeNotes.delete(key);
   }
 }
 
 export function notationOnAllNotesOff(dev) {
+  const ts = getCurrentTimeSignatureSpec();
+  syncActiveTimeSignature(ts);
   const nowMs = performance.now();
   notationAdvanceClock(nowMs);
   for (const [key, entry] of activeNotes.entries()) {
     if (!dev || entry.dev === dev) {
       entry.endBeat = Math.max(entry.startBeat + 0.08, currentBeat);
-      entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * TICKS_PER_BEAT)));
+      entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * ts.ticksPerFrameworkBeat), ts));
       activeNotes.delete(key);
     }
   }
@@ -1066,7 +1330,7 @@ function drawGrandBrace(ctx, x, topY, bottomY, color) {
   ctx.restore();
 }
 
-function drawTimeSignature(ctx, cx, centerY, s, color) {
+function drawTimeSignature(ctx, cx, centerY, s, color, ts = TIME_SIGNATURES['4:4']) {
   ctx.save();
   ctx.fillStyle = color;
   ctx.globalAlpha = 0.85;
@@ -1074,8 +1338,8 @@ function drawTimeSignature(ctx, cx, centerY, s, color) {
   ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('4', cx, centerY - s * 0.98);
-  ctx.fillText('4', cx, centerY + s * 1.02);
+  ctx.fillText(String(ts.num), cx, centerY - s * 0.98);
+  ctx.fillText(String(ts.den), cx, centerY + s * 1.02);
   ctx.restore();
 }
 
@@ -1259,6 +1523,13 @@ function drawRest(ctx, rest, x, centerY, s, color, alpha = 0.76, showTuplet = tr
     ctx.stroke();
   }
 
+  if (rest.dots > 0) {
+    const dotOffX = rest.type === 'half' ? 0.9 : (rest.type === 'quarter' ? 0.72 : 0.65);
+    ctx.beginPath();
+    ctx.arc(x + s * dotOffX, centerY - s * 0.5, Math.max(1.4, s * 0.19), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   if (showTuplet && rest.tuplet === 3) {
     ctx.font = `700 ${Math.max(8.5, Math.round(s * 1.05))}px "Inter", sans-serif`;
     ctx.textAlign = 'center';
@@ -1292,7 +1563,9 @@ function renderStaffGroup(ctx, params) {
     minBar,
     maxBar,
     currentTick,
+    ts = TIME_SIGNATURES['4:4'],
   } = params;
+  const ticksPerBar = ts.ticksPerBar;
 
   const centerStep = staffRole === 'treble' ? 34 : (staffRole === 'bass' ? 22 : 0);
   const topLineY = centerY - 2 * s;
@@ -1335,7 +1608,7 @@ function renderStaffGroup(ctx, params) {
     }
   }
 
-  const { events, beamGroups } = groupChordsAndBeams(mapped);
+  const { events, beamGroups } = groupChordsAndBeams(mapped, ts);
   const rx = s * 0.62;
   const ry = s * 0.44;
   const stemLen = Math.max(s * 3.2, 18.5);
@@ -1459,10 +1732,10 @@ function renderStaffGroup(ctx, params) {
   // Compute rests and per-beat tuplet brackets across notes and rests
   const occupiedByBar = new Map();
   for (const seg of mapped) {
-    const barStart = seg.bar * TICKS_PER_BAR;
+    const barStart = seg.bar * ticksPerBar;
     const startInBar = Math.max(0, seg.startTick - barStart);
     const segSpan = Math.max(seg.quant.ticks, seg.rawTicks || 0);
-    const endInBar = Math.min(TICKS_PER_BAR, startInBar + segSpan);
+    const endInBar = Math.min(ticksPerBar, startInBar + segSpan);
     if (endInBar <= startInBar) continue;
     let list = occupiedByBar.get(seg.bar);
     if (!list) {
@@ -1472,26 +1745,26 @@ function renderStaffGroup(ctx, params) {
     list.push([startInBar, endInBar]);
   }
 
-  const lastActiveBar = Math.min(maxBar, Math.floor(currentTick / TICKS_PER_BAR));
+  const lastActiveBar = Math.min(maxBar, Math.floor(currentTick / ticksPerBar));
   const barRests = [];
   for (let b = minBar; b <= lastActiveBar; b++) {
     const occupiedForBar = occupiedByBar.get(b) || [];
     let maxBarTick;
-    if ((b + 1) * TICKS_PER_BAR <= currentTick) {
-      maxBarTick = TICKS_PER_BAR;
+    if ((b + 1) * ticksPerBar <= currentTick) {
+      maxBarTick = ticksPerBar;
     } else {
-      const barLocalCur = Math.max(0, currentTick - b * TICKS_PER_BAR);
+      const barLocalCur = Math.max(0, currentTick - b * ticksPerBar);
       let maxOccupiedEndInBar = 0;
       for (const pair of occupiedForBar) {
         if (pair[1] > maxOccupiedEndInBar) maxOccupiedEndInBar = pair[1];
       }
       maxBarTick = Math.min(
-        TICKS_PER_BAR,
+        ticksPerBar,
         Math.max(maxOccupiedEndInBar, Math.floor(barLocalCur / 12) * 12)
       );
     }
 
-    const rests = computeBarRests(b, occupiedForBar, maxBarTick);
+    const rests = computeBarRests(b, occupiedForBar, maxBarTick, ts);
     for (const rest of rests) {
       const rxPos = rest.type === 'whole'
         ? barToX(b) + barW / 2
@@ -1519,7 +1792,7 @@ function renderStaffGroup(ctx, params) {
 
   for (const g of evGeom) {
     if (g.ev.quant.tuplet !== 3) continue;
-    const beatIdx = Math.floor(g.ev.startTick / TICKS_PER_BEAT);
+    const beatIdx = Math.floor(g.ev.startTick / ts.pulseTicks);
     const info = ensureTupletBeat(beatIdx);
     const headTopY = stepToY(g.maxStep, centerStep, centerY, s) - ry;
     const itemTopY = g.ev.quant.hasStem ? Math.min(headTopY, g.tipY) : headTopY;
@@ -1535,7 +1808,7 @@ function renderStaffGroup(ctx, params) {
 
   for (const item of barRests) {
     if (item.rest.tuplet !== 3) continue;
-    const beatIdx = Math.floor(item.rest.startTick / TICKS_PER_BEAT);
+    const beatIdx = Math.floor(item.rest.startTick / ts.pulseTicks);
     const info = ensureTupletBeat(beatIdx);
     const restTopY = centerY - s * 1.15;
     if (item.rxPos < info.minX) info.minX = item.rxPos;
@@ -1632,7 +1905,7 @@ function renderStaffGroup(ctx, params) {
       if (
         ev.quant.tuplet === 3 &&
         ev.beamGroupId === -1 &&
-        !bracketedBeats.has(Math.floor(ev.startTick / TICKS_PER_BEAT))
+        !bracketedBeats.has(Math.floor(ev.startTick / ts.pulseTicks))
       ) {
         ctx.save();
         ctx.fillStyle = color;
@@ -1768,7 +2041,7 @@ function renderStaffGroup(ctx, params) {
     }
 
     // Tuplet '3' numeral on pure beamed triplet groups
-    const beamBeatIdx = bg.grp.length > 0 ? Math.floor(evGeom[bg.grp[0]].ev.startTick / TICKS_PER_BEAT) : -1;
+    const beamBeatIdx = bg.grp.length > 0 ? Math.floor(evGeom[bg.grp[0]].ev.startTick / ts.pulseTicks) : -1;
     if (bg.tuplet === 3 && !bracketedBeats.has(beamBeatIdx)) {
       const mx = (bg.x0 + bg.x1) / 2;
       const my = (bg.y0 + bg.y1) / 2 - dirSign * (s * 0.9);
@@ -1825,7 +2098,7 @@ function renderStaffGroup(ctx, params) {
   // Draw rests for silent gaps within each bar
   for (const item of barRests) {
     if (item.rxPos < gutterW - 16 || item.rxPos > playheadX - 4) continue;
-    const beatIdx = Math.floor(item.rest.startTick / TICKS_PER_BEAT);
+    const beatIdx = Math.floor(item.rest.startTick / ts.pulseTicks);
     drawRest(ctx, item.rest, item.rxPos, centerY, s, color, isPaper ? 0.9 : 0.76, !bracketedBeats.has(beatIdx));
   }
 
@@ -1862,17 +2135,19 @@ function renderStaffGroup(ctx, params) {
   return { topLineY, bottomLineY };
 }
 
-export function computeBarGeometry(currentBeat, playheadX, s, barW = 216) {
+export function computeBarGeometry(currentBeat, playheadX, s, barW = null, timeSignature = '4:4') {
+  const ts = resolveTimeSignature(timeSignature);
+  const effBarW = barW == null ? ts.barW : barW;
   const barPadLeft = Math.max(16, Math.round(s * 2.0));
   const barPadRight = Math.max(10, Math.round(s * 1.1));
-  const barContentW = Math.max(40, barW - barPadLeft - barPadRight);
-  const barToX = (barIdx) => playheadX - barPadLeft - (currentBeat / 4 - barIdx) * barW;
+  const barContentW = Math.max(40, effBarW - barPadLeft - barPadRight);
+  const barToX = (barIdx) => playheadX - barPadLeft - (currentBeat / ts.frameworkBeatsPerBar - barIdx) * effBarW;
   const tickToX = (tick) => {
-    const b = Math.floor(tick / TICKS_PER_BAR);
-    const u = (tick - b * TICKS_PER_BAR) / TICKS_PER_BAR;
+    const b = Math.floor(tick / ts.ticksPerBar);
+    const u = (tick - b * ts.ticksPerBar) / ts.ticksPerBar;
     return barToX(b) + barPadLeft + u * barContentW;
   };
-  return { barW, barPadLeft, barPadRight, barContentW, barToX, tickToX };
+  return { barW: effBarW, barPadLeft, barPadRight, barContentW, barToX, tickToX };
 }
 
 export function sortDeviceLayouts(layouts) {
@@ -1885,6 +2160,8 @@ export function sortDeviceLayouts(layouts) {
 }
 
 export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme = 'dark') {
+  const ts = getCurrentTimeSignatureSpec();
+  syncActiveTimeSignature(ts);
   const isPaper = theme === 'paper';
   ctx.fillStyle = isPaper ? '#ffffff' : '#080512';
   ctx.fillRect(0, 0, w, h);
@@ -1892,15 +2169,15 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
   const gutterW = Math.max(124, Math.min(168, Math.round(w * 0.16)));
   const rightPad = 24;
   const playheadX = Math.max(gutterW + 60, w - rightPad);
-  const barW = 216;
-  const pxPerBeat = barW / 4;
+  const barW = ts.barW;
+  const pxPerBeat = barW / ts.frameworkBeatsPerBar;
   const minVisibleBeat = currentBeat - (playheadX - gutterW) / pxPerBeat;
 
   // Safety timeouts for stale active notes & finalize aged drum hits
   for (const [key, entry] of activeNotes.entries()) {
     if (entry.endBeat === null && (nowMs - entry.createdMs) > 15000) {
       entry.endBeat = Math.max(entry.startBeat + 0.08, currentBeat);
-      entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * TICKS_PER_BEAT)));
+      entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * ts.ticksPerFrameworkBeat), ts));
       activeNotes.delete(key);
     }
   }
@@ -1909,7 +2186,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
     for (const hit of list) {
       if ((currentBeat - hit.startBeat) >= 1.0) {
         hit.endTick = hit.startTick + 12; // isolated drum hit defaults to eighth note
-        hit.endBeat = hit.endTick / TICKS_PER_BEAT;
+        hit.endBeat = hit.endTick / ts.ticksPerFrameworkBeat;
       } else {
         keep.push(hit);
       }
@@ -2005,7 +2282,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
   const availH = Math.max(60, h - topHeaderH - bottomPad);
   const unitH = availH / totalUnits;
   const s = Math.max(4.5, Math.min(11, unitH / 8.8));
-  const { barToX, tickToX } = computeBarGeometry(currentBeat, playheadX, s, barW);
+  const { barToX, tickToX } = computeBarGeometry(currentBeat, playheadX, s, barW, ts);
 
   let cursorY = topHeaderH;
   for (const item of deviceLayouts) {
@@ -2024,8 +2301,8 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
   }
 
   // Bar boundaries visible in [gutterW, playheadX]
-  const minBar = Math.max(0, Math.floor(minVisibleBeat / 4) - 1);
-  const maxBar = Math.max(minBar, Math.ceil(currentBeat / 4) + 1);
+  const minBar = Math.max(0, Math.floor(minVisibleBeat / ts.frameworkBeatsPerBar) - 1);
+  const maxBar = Math.max(minBar, Math.ceil(currentBeat / ts.frameworkBeatsPerBar) + 1);
 
   // ── Scrolling Notation Area (clipped to [gutterW, playheadX + 18]) ──────────
   ctx.save();
@@ -2125,12 +2402,12 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
       }
     }
 
-    const currentTick = Math.max(0, Math.round(currentBeat * TICKS_PER_BEAT));
+    const currentTick = Math.max(0, Math.round(currentBeat * ts.ticksPerFrameworkBeat));
     for (const role of Object.keys(staffBuckets)) {
       const bucket = staffBuckets[role];
-      const normNotes = normalizeStaffNotesForDisplay(notesByRole[role], currentTick);
+      const normNotes = normalizeStaffNotesForDisplay(notesByRole[role], currentTick, ts);
       for (const entry of normNotes) {
-        const segs = splitNoteByBars(entry.startTick, entry.endTick);
+        const segs = splitNoteByBars(entry.startTick, entry.endTick, ts);
         for (const seg of segs) {
           bucket.push({
             ...seg,
@@ -2164,6 +2441,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         minBar,
         maxBar,
         currentTick,
+        ts,
       });
       renderStaffGroup(ctx, {
         devIdx: item.devIdx,
@@ -2184,6 +2462,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         minBar,
         maxBar,
         currentTick,
+        ts,
       });
     } else {
       const role = item.clefMode;
@@ -2206,6 +2485,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         minBar,
         maxBar,
         currentTick,
+        ts,
       });
     }
   }
@@ -2368,17 +2648,17 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
       drawGrandBrace(ctx, clefStart + 1, sysTopY, sysBotY, isPaper ? '#111111' : color);
       drawTrebleClef(ctx, clefX, item.trebleCenterY, s, gutterClefColor);
       drawBassClef(ctx, clefX, item.bassCenterY, s, gutterClefColor);
-      drawTimeSignature(ctx, timeX, item.trebleCenterY, s, gutterTimeColor);
-      drawTimeSignature(ctx, timeX, item.bassCenterY, s, gutterTimeColor);
+      drawTimeSignature(ctx, timeX, item.trebleCenterY, s, gutterTimeColor, ts);
+      drawTimeSignature(ctx, timeX, item.bassCenterY, s, gutterTimeColor, ts);
     } else if (clefMode === 'bass') {
       drawBassClef(ctx, clefX, item.singleCenterY, s, gutterClefColor);
-      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor);
+      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor, ts);
     } else if (clefMode === 'percussion') {
       drawPercussionClef(ctx, clefX, item.singleCenterY, s, gutterClefColor);
-      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor);
+      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor, ts);
     } else {
       drawTrebleClef(ctx, clefX, item.singleCenterY, s, gutterClefColor);
-      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor);
+      drawTimeSignature(ctx, timeX, item.singleCenterY, s, gutterTimeColor, ts);
     }
     ctx.restore();
   }

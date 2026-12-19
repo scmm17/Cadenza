@@ -33,6 +33,7 @@ public class MockSong extends Song {
         60 => rootNote; // Middle C
         120 => BPM;
         60::second / BPM => beat;
+        "4:4" => timeSignature;
         0 => muteMode;
         1 => soloMode;
         0 => liveUiEnabled;

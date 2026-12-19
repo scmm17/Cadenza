@@ -121,5 +121,37 @@ public class SongTempoTests {
         500::ms => now;
         Assert.equalFloat("testGuiLinkClock_afterBpmChange500ms", GuiLink.currentBeat(), 5.5, 0.001);
         GuiLink.resetClock();
+
+        // 8. Time signature defaults, validation, and StateBroadcaster serialization
+        MockSong tsSong;
+        tsSong.setBPM(120.0);
+        Assert.equalString("testTimeSig_default", tsSong.timeSignature, "4:4");
+        tsSong.stateBroadcaster.buildStateJson(tsSong) => string tsJsonDefault;
+        Assert.isTrue("testTimeSig_jsonDefault", tsJsonDefault.find("\"timeSignature\":\"4:4\"") >= 0);
+
+        (tsSong.whole() / 1::ms) => float baseWholeMs;
+        (tsSong.beat / 1::ms) => float baseBeatMs;
+
+        tsSong.setTimeSignature("3:4");
+        Assert.equalString("testTimeSig_3_4", tsSong.timeSignature, "3:4");
+        Assert.equalFloat("testTimeSig_3_4_wholeUnchanged", tsSong.whole() / 1::ms, baseWholeMs, 0.001);
+        Assert.equalFloat("testTimeSig_3_4_beatUnchanged", tsSong.beat / 1::ms, baseBeatMs, 0.001);
+
+        tsSong.setTimeSignature("6:8");
+        Assert.equalString("testTimeSig_6_8", tsSong.timeSignature, "6:8");
+        Assert.equalFloat("testTimeSig_6_8_wholeUnchanged", tsSong.whole() / 1::ms, baseWholeMs, 0.001);
+        Assert.equalFloat("testTimeSig_6_8_beatUnchanged", tsSong.beat / 1::ms, baseBeatMs, 0.001);
+        tsSong.stateBroadcaster.buildStateJson(tsSong) => string tsJson68;
+        Assert.isTrue("testTimeSig_json6_8", tsJson68.find("\"timeSignature\":\"6:8\"") >= 0);
+
+        tsSong.setTimeSignature("5:4");
+        Assert.equalString("testTimeSig_5_4", tsSong.timeSignature, "5:4");
+        Assert.equalFloat("testTimeSig_5_4_wholeUnchanged", tsSong.whole() / 1::ms, baseWholeMs, 0.001);
+        Assert.equalFloat("testTimeSig_5_4_beatUnchanged", tsSong.beat / 1::ms, baseBeatMs, 0.001);
+
+        tsSong.setTimeSignature("7:8");
+        Assert.equalString("testTimeSig_invalid_7_8_defaults", tsSong.timeSignature, "4:4");
+        tsSong.setTimeSignature("");
+        Assert.equalString("testTimeSig_invalid_empty_defaults", tsSong.timeSignature, "4:4");
     }
 }

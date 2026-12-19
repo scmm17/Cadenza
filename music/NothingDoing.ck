@@ -416,5 +416,6 @@ fOutro.linkTo(fSilence);
 fSilence.linkTo(fIntro);
 
 Song song("NothingDoing", BPM, root, fIntro, devices);
+song.setTimeSignature("6:8");
 
 song.play();

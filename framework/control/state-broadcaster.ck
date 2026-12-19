@@ -48,6 +48,7 @@ public class StateBroadcaster
         if (song.loopFragment != null) {
             song.loopFragment.name => loopFragName;
         }
+        (song.timeSignature != "" ? song.timeSignature : "4:4") => string timeSig;
         (song.currentSequence != "" ? song.currentSequence : "Random") => string seqName;
         (song.defaultSequence != "" ? song.defaultSequence : "Random") => string defSeqName;
         (song.sequenceFragments != null ? song.sequenceFragments.cap() : 0) => int seqLen;
@@ -64,6 +65,7 @@ public class StateBroadcaster
         j + "\"nextFragmentName\":\""    + escJson(nextFragName)           + "\"," => j;
         j + "\"loopFragmentName\":\""    + escJson(loopFragName)           + "\"," => j;
         j + "\"bpm\":"                   + song.BPM                        + ","   => j;
+        j + "\"timeSignature\":\""       + escJson(timeSig)                + "\"," => j;
         j + "\"muteMode\":"              + song.muteMode                   + ","   => j;
         j + "\"soloMode\":"              + song.soloMode                   + ","   => j;
         j + "\"golden\":"                + SongContext.golden              + ","   => j;
