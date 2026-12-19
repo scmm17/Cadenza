@@ -28,6 +28,7 @@ All song scripts import a single entry point: `@import "../framework/cadenza.ck"
 | `framework/core/constants.ck` | `CadenzaConstants` (OSC ports, MIDI CCs, LaunchControl mappings) |
 | `framework/core/gui-link.ck` | `GuiLink` (shared `OscOut` to `localhost:9450`) |
 | `framework/core/yaml.ck` | `YamlNode`, `YamlParser` (YAML parser and writer) |
+| `framework/core/midi-file.ck` | `MidiFile`, `MidiNoteEvent`, `MidiTempoEvent`, `MidiTimeSigEvent`, `MidiMarkerEvent` (SMF binary parser) |
 | `framework/devices/patch.ck` | `Patch` base class and polymorphic preset/state hooks |
 | `framework/devices/presets/` | `Preset`, `PresetCollection`, and `generated/*.ck` (from `presets/catalog.json` via `tools/gen-presets.js`) |
 | `framework/devices/{hydrasynth,moog-messenger,roland-s1,roland-sh4d,behringer-rd6,v3-grand-piano,acid-v,augmented-mallets}.ck` | Hardware & Arturia virtual synth subclasses of `Patch` |
@@ -41,7 +42,7 @@ All song scripts import a single entry point: `@import "../framework/cadenza.ck"
 | `framework/composition/lsystem-notes.ck` | `LSystemNotes` (YAML L-system grammar expander) |
 | `framework/composition/chord-chart.ck` | `ChordChart` (per-bar root/quality table, `stretch()`, `buildChords()`, `isChordTone()`) |
 | `framework/composition/scale-walker.ck` | `ScaleWalker` (stateful melodic walker with `ChordChart` downbeat gravity) |
-| `framework/composition/{chords,chord-progression,melody,score-part,drum-machine}.ck` | `Chord`, `ChordProgression`, `Melody`, `AleatoricMelody`, `SequentialMelody`, `ScorePart`, `ScoreEvent`, `DrumMachine` |
+| `framework/composition/{chords,chord-progression,melody,score-part,midi-part,midi-importer,drum-machine}.ck` | `Chord`, `ChordProgression`, `Melody`, `AleatoricMelody`, `SequentialMelody`, `ScorePart`, `ScoreEvent`, `MidiPart`, `MidiImporter`, `MidiSectionSpec`, `DrumMachine` |
 | `framework/generators/drum-kit-part.ck` | `DrumKitPart`, `DrumLane`, `DrumBreak`, `DrumBarEvent` (polyphonic drums, fills, breaks) |
 | `framework/generators/bass-part.ck` | `BassPart`, `BassStepOverride` (walking, riff, sparse, stop-time, turnarounds) |
 | `framework/generators/comp-part.ck` | `CompPart`, `LeftHandGroovePart` (voicing/rhythm comping + piano/Wurli left-hand grooves) |
@@ -245,6 +246,16 @@ Deterministic scored/notated `Part` supporting multi-voice note strings, chords,
   - Modifiers: `@ppp`..`@fff` or `@<1..127>` for dynamics; `g=<float>` for gate (`0.05..1.5`, default `0.94`).
 - **Key methods**: `addVoice(notation)`, `addVoiceBars(bars[])`, `addNote(startTick, durTicks, midi, vel, gate)`, `addNoteBeats(startBeat, durBeats, midi, vel)`, `setVelocity(vel)`, `setGate(g)`, `setTranspose(semis)`, `setStrictBars(on)`.
 - **Single-shred merged playback**: Multiple `addVoice`/`addVoiceBars` calls merge into one `ScoreEvent[]` array sorted chronologically on playback (`play(SongContext)`), advancing dynamically with `song.beat` so live BPM changes and `Song.restart()` shred cleanup work cleanly.
+
+---
+
+### `MidiFile`, `MidiPart`, & `MidiImporter` (`framework/core/midi-file.ck`, `framework/composition/midi-{part,importer}.ck`)
+
+Pure-ChucK Standard MIDI File (SMF Format 0, 1, and 2) importer that assigns a distinct `Patch` device to every active MIDI channel and builds linearly-linked `Fragment`s:
+
+- **`MidiFile`**: Binary parser (`MidiFile.load(path)` / `MidiFile.parseBytes(data[])`) handling big-endian chunks (`MThd` / `MTrk`), VLQ delta-times, running status, `0x90` velocity-0 Note Offs, FIFO overlapping note pairing, unclosed EOT notes, SysEx/unknown-chunk skipping, tempo (`0x51`), time signature (`0x58`), key signature (`0x59`), track/instrument names (`0x03`/`0x04`), markers (`0x06`), and program changes (`0xC0`). Notes are sorted with iterative bottom-up merge sort ($O(n \log n)$).
+- **`MidiPart`**: Extends `Part` to play a slice of `MidiNoteEvent[]` synced dynamically to `song.beat`, with fluent `setGate()`, `setVelocityScale()`, `setVelocity()`, and `setTranspose()`.
+- **`MidiImporter`**: Maps each active MIDI channel to a distinct `Patch` (caller-provided or auto-assigned `V3GrandPiano` slots with GM/organ preset selection), slices the file by `addSection()` (inclusive 1-based bars), `addSectionTicks()`, MIDI markers (auto-deduplicated), or `buildByBars()`, and returns the head of a linearly-linked `Fragment` chain (optionally looped with `setLoop(1)`).
 
 ---
 

@@ -7,6 +7,7 @@
 @import "core/constants.ck"
 @import "core/gui-link.ck"
 @import "core/yaml.ck"
+@import "core/midi-file.ck"
 
 // 2. MIDI devices & presets
 @import "devices/presets/preset.ck"
@@ -56,6 +57,8 @@
 @import "composition/chord-progression.ck"
 @import "composition/melody.ck"
 @import "composition/score-part.ck"
+@import "composition/midi-part.ck"
+@import "composition/midi-importer.ck"
 @import "composition/drum-machine.ck"
 
 // 3b. Generative band parts

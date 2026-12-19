@@ -249,6 +249,29 @@ organ.addVoiceBars([
 - **Durations** (`:<dur>`, sticky across following notes): `w`, `h`, `q`, `e`, `s`, `t`/`32`, `64`, triplets (`e3`, `q3`, `h3`), dots (`.`), and sums (`h+e`).
 - **Ties & modifiers**: trailing `~` ties across beats or bars; `@p`/`@mf`/`@f` or `@100` sets velocity; `g=1.0` sets gate; `setTranspose(semis)` transposes at playback.
 
+### Standard MIDI File Import (`MidiImporter`)
+
+`MidiImporter` loads a Standard MIDI File (`.mid`, SMF Format 0/1/2), assigns a distinct `Patch` device to every active MIDI channel in the file, and builds linearly-linked `Fragment`s ready for `Song`:
+
+```chuck
+MidiImporter imp("music/midi/bwv565-toccata-and-fugue.mid");
+imp.setGate(0.96);
+imp.addSection("Toccata I: Adagio",        1,  11);
+imp.addSection("Toccata II: Prestissimo", 12,  30);
+imp.addSection("Fugue: Exposition",       31,  52);
+imp.build() @=> Fragment @ startFrag;
+imp.printSummary();
+
+Song song("Toccata and Fugue in D Minor", imp.bpm(), imp.rootNote(), startFrag, imp.devices());
+song.setTimeSignature(imp.timeSignature());
+song.play();
+```
+
+- **Device assignment**: When no custom `Patch[]` is passed, `MidiImporter` auto-creates one `V3GrandPiano` per active MIDI channel using GM program and register heuristics (e.g., church organ stops for Great, Positiv, and Pedal). Pass custom devices via `new MidiImporter(path, customDevices)` or `imp.setChannelDevice(ch0Based, patch)`.
+- **Sections & modifiers**: Slice into named bar ranges with `addSection(name, startBar, endBar)`, chunk automatically with `buildByBars(n)` (or MIDI marker meta events), or play straight through with `buildSingle(name)`. Adjust articulation/levels globally or per channel with `setGate()`, `setChannelTranspose()`, `setVelocityScale()`, and `setLoop(1)`.
+
+See [`music/toccata-and-fugue.ck`](../music/toccata-and-fugue.ck) for a complete Bach organ demo driven by `music/midi/bwv565-toccata-and-fugue.mid`.
+
 ### DrumMachine
 
 Plays a fixed sequence of General MIDI drum notes. Unlike melodic parts, the `NoteCollection` is an array of explicit MIDI note numbers, not scale offsets.
