@@ -10,6 +10,9 @@ let activeViewHeight = 0;
 let midiAudioEnabled = true;
 let nativePoppedOut = false;
 let isDraggingMouse = false;
+let isResizingDivider = false;
+let cancelDividerDrag = null;
+let lastMouseDragPt = null;
 let lastMoveSentAt = 0;
 let pendingSelectSynthUi = false;
 let needsAutoFit = false;
@@ -172,6 +175,7 @@ export function closeSynthUi() {
   selectedDevIdx = null;
   pendingSelectSynthUi = false;
   needsAutoFit = false;
+  if (cancelDividerDrag) cancelDividerDrag();
   setSynthUiVisible(false);
   document.querySelectorAll('#devicesWrap tr.row-selected').forEach((tr) => tr.classList.remove('row-selected'));
 }
@@ -288,32 +292,79 @@ export function initSynthUi() {
   const row = bottomRow();
   if (divider && row) {
     let dragging = false;
+    let activePointerId = null;
+    let dragOffsetX = 7;
+
+    const onPointerMove = (e) => {
+      if (!dragging || e.pointerId !== activePointerId) return;
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+        endDrag(true);
+        return;
+      }
+      const rowRect = row.getBoundingClientRect();
+      setSynthUiWidth(rowRect.right - (e.clientX + dragOffsetX), false);
+    };
+
+    const onPointerUp = (e) => {
+      if (!dragging || (e && e.pointerId !== activePointerId)) return;
+      endDrag(true);
+    };
+
+    const onWindowBlur = () => {
+      if (dragging) endDrag(true);
+    };
+
+    const onLostPointerCapture = (e) => {
+      if (!dragging || (e && e.pointerId !== activePointerId)) return;
+      endDrag(true);
+    };
+
+    const endDrag = (persist = true) => {
+      if (!dragging) return;
+      const pid = activePointerId;
+      dragging = false;
+      isResizingDivider = false;
+      activePointerId = null;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', onPointerUp, true);
+      window.removeEventListener('blur', onWindowBlur);
+      divider.classList.remove('dragging');
+      document.body.classList.remove('graph-resizing');
+      if (pid !== null) {
+        try {
+          if (divider.hasPointerCapture(pid)) {
+            divider.releasePointerCapture(pid);
+          }
+        } catch (_) {}
+      }
+      if (persist && synthUiVisible()) {
+        const card = synthUiCard();
+        if (card) setSynthUiWidth(card.getBoundingClientRect().width, true);
+      }
+    };
+
+    cancelDividerDrag = () => endDrag(false);
+
     divider.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || dragging) return;
       e.preventDefault();
       needsAutoFit = false;
       dragging = true;
+      isResizingDivider = true;
+      activePointerId = e.pointerId;
+      const card = synthUiCard();
+      dragOffsetX = card ? (card.getBoundingClientRect().left - e.clientX) : 7;
       divider.classList.add('dragging');
       document.body.classList.add('graph-resizing');
-      divider.setPointerCapture(e.pointerId);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp, true);
+      window.addEventListener('pointercancel', onPointerUp, true);
+      window.addEventListener('blur', onWindowBlur);
+      try { divider.setPointerCapture(e.pointerId); } catch (_) {}
     });
-    divider.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const rowRect = row.getBoundingClientRect();
-      setSynthUiWidth(rowRect.right - e.clientX, false);
-    });
-    const endDrag = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      divider.classList.remove('dragging');
-      document.body.classList.remove('graph-resizing');
-      if (divider.hasPointerCapture(e.pointerId)) {
-        divider.releasePointerCapture(e.pointerId);
-      }
-      const card = synthUiCard();
-      if (card) setSynthUiWidth(card.getBoundingClientRect().width, true);
-    };
-    divider.addEventListener('pointerup', endDrag);
-    divider.addEventListener('pointercancel', endDrag);
+    divider.addEventListener('lostpointercapture', onLostPointerCapture);
+    divider.addEventListener('dragstart', (e) => e.preventDefault());
   }
 
   const img = streamImg();
@@ -324,6 +375,7 @@ export function initSynthUi() {
       const pt = getNormalizedImagePoint(img, e.clientX, e.clientY);
       if (!pt) return;
       isDraggingMouse = true;
+      lastMouseDragPt = pt;
       sendMouseEvent('down', pt);
     });
 
@@ -331,15 +383,22 @@ export function initSynthUi() {
       const pt = getNormalizedImagePoint(img, e.clientX, e.clientY);
       const now = performance.now();
       if (isDraggingMouse) {
+        const rect = img.getBoundingClientRect();
         const clamped = pt || {
-          x: Math.max(0, Math.min(1, (e.clientX - img.getBoundingClientRect().left) / Math.max(1, img.getBoundingClientRect().width))),
-          y: Math.max(0, Math.min(1, (e.clientY - img.getBoundingClientRect().top) / Math.max(1, img.getBoundingClientRect().height))),
+          x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
+          y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
         };
+        lastMouseDragPt = clamped;
+        if ((e.buttons & 1) === 0) {
+          isDraggingMouse = false;
+          sendMouseEvent('up', clamped);
+          return;
+        }
         if (now - lastMoveSentAt >= 16) {
           lastMoveSentAt = now;
           sendMouseEvent('drag', clamped);
         }
-      } else if (pt && synthUiVisible() && now - lastMoveSentAt >= 35) {
+      } else if (!isResizingDivider && pt && synthUiVisible() && now - lastMoveSentAt >= 35) {
         lastMoveSentAt = now;
         sendMouseEvent('move', pt);
       }
@@ -353,7 +412,14 @@ export function initSynthUi() {
         x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
         y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
       };
+      lastMouseDragPt = pt;
       sendMouseEvent('up', pt);
+    });
+
+    window.addEventListener('blur', () => {
+      if (!isDraggingMouse) return;
+      isDraggingMouse = false;
+      sendMouseEvent('up', lastMouseDragPt || { x: 0.5, y: 0.5 });
     });
 
     let pendingWheelDeltaX = 0;

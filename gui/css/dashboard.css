@@ -985,6 +985,7 @@ body.scroll-fullscreen {
 }
 #synthUiDivider {
   flex: 0 0 10px; align-self: stretch; cursor: col-resize; touch-action: none;
+  -webkit-user-select: none; user-select: none;
   position: relative; margin: 0 2px;
 }
 #synthUiDivider::after {
@@ -1060,6 +1061,7 @@ body.scroll-fullscreen {
 }
 #graphDivider {
   flex: 0 0 10px; align-self: stretch; cursor: col-resize; touch-action: none;
+  -webkit-user-select: none; user-select: none;
   position: relative; margin: 0 2px;
 }
 #graphDivider::after {
@@ -1075,7 +1077,7 @@ body.scroll-fullscreen {
   border-radius: var(--radius-card);
 }
 #mainRow.graph-hidden #graphWindow, #mainRow.graph-hidden #graphDivider { display: none; }
-body.graph-resizing { cursor: col-resize; user-select: none; }
+body.graph-resizing { cursor: col-resize; -webkit-user-select: none; user-select: none; }
 #graphTitlebar {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 12px; user-select: none;

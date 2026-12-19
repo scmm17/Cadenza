@@ -699,30 +699,74 @@ export function initFragmentGraph() {
   const graphDiv = document.getElementById('graphDivider');
   if (graphDiv) {
     let dragging = false;
-    graphDiv.addEventListener('pointerdown', e => {
-      dragging = true;
-      graphDiv.setPointerCapture(e.pointerId);
-      graphDiv.classList.add('dragging');
-      document.body.classList.add('graph-resizing');
-      e.preventDefault();
-    });
-    graphDiv.addEventListener('pointermove', e => {
-      if (!dragging) return;
+    let activePointerId = null;
+    let dragOffsetX = 7;
+
+    const onPointerMove = (e) => {
+      if (!dragging || e.pointerId !== activePointerId) return;
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+        endDrag();
+        return;
+      }
       const row = mainRow();
       if (!row) return;
       const rowRight = row.getBoundingClientRect().right;
-      setGraphWidth(rowRight - e.clientX - 7, false);
-    });
-    const end = () => {
+      setGraphWidth(rowRight - (e.clientX + dragOffsetX), false);
+    };
+
+    const onPointerUp = (e) => {
+      if (!dragging || (e && e.pointerId !== activePointerId)) return;
+      endDrag();
+    };
+
+    const onWindowBlur = () => {
+      if (dragging) endDrag();
+    };
+
+    const onLostPointerCapture = (e) => {
+      if (!dragging || (e && e.pointerId !== activePointerId)) return;
+      endDrag();
+    };
+
+    const endDrag = () => {
       if (!dragging) return;
+      const pid = activePointerId;
       dragging = false;
+      activePointerId = null;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', onPointerUp, true);
+      window.removeEventListener('blur', onWindowBlur);
       graphDiv.classList.remove('dragging');
       document.body.classList.remove('graph-resizing');
+      if (pid !== null) {
+        try {
+          if (graphDiv.hasPointerCapture(pid)) {
+            graphDiv.releasePointerCapture(pid);
+          }
+        } catch (_) {}
+      }
       const win = graphWin();
       if (win) setGraphWidth(parseInt(getComputedStyle(win).width, 10), true);
     };
-    graphDiv.addEventListener('pointerup', end);
-    graphDiv.addEventListener('pointercancel', end);
+
+    graphDiv.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || dragging) return;
+      e.preventDefault();
+      dragging = true;
+      activePointerId = e.pointerId;
+      const win = graphWin();
+      dragOffsetX = win ? (win.getBoundingClientRect().left - e.clientX) : 7;
+      graphDiv.classList.add('dragging');
+      document.body.classList.add('graph-resizing');
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp, true);
+      window.addEventListener('pointercancel', onPointerUp, true);
+      window.addEventListener('blur', onWindowBlur);
+      try { graphDiv.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    graphDiv.addEventListener('lostpointercapture', onLostPointerCapture);
+    graphDiv.addEventListener('dragstart', (e) => e.preventDefault());
   }
 
   const headerEl = document.querySelector('header');
