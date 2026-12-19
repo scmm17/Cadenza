@@ -1,0 +1,121 @@
+song:
+  devices:
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Grand Piano Hamburg - Rock"
+      uiName: "V3"
+      muted: 0
+      volume: 86
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 3
+      bank: 0
+      programChange: 1
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Grand Piano Vienna"
+      uiName: "V3"
+      muted: 0
+      volume: 92
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 1
+    V3-2:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 2
+      patchName: "BellPad 4"
+      uiName: "V3"
+      muted: 0
+      volume: 82
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 112
+      bank: 0
+      programChange: 1
+    V3-3:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 3
+      patchName: "Square Lead 4"
+      uiName: "V3"
+      muted: 0
+      volume: 88
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 115
+      bank: 0
+      programChange: 1
+    V3-4:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 4
+      patchName: "Electric Grand - - - 3"
+      uiName: "V3"
+      muted: 0
+      volume: 90
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 22
+      bank: 0
+      programChange: 1
+    V3-5:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 5
+      patchName: "E-Bass Pick"
+      uiName: "V3"
+      muted: 0
+      volume: 100
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 82
+      bank: 3
+      programChange: 1
+    V3-6:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 6
+      patchName: "Upright Bass finger attack"
+      uiName: "V3"
+      muted: 0
+      volume: 96
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 72
+      bank: 3
+      programChange: 1
+    V3-7:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 7
+      patchName: "Clarinet 2"
+      uiName: "V3"
+      muted: 0
+      volume: 86
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 108
+      bank: 0
+      programChange: 1
+    SH-4d-9:
+      deviceName: "SH-4d"
+      midiChannel: 9
+      patchName: "Drums"
+      uiName: "SH-4d"
+      muted: 0
+      volume: 92
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 0
+      presetType: "channel"
+  bpm: 118.990013

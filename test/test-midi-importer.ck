@@ -361,6 +361,182 @@ public class MidiImporterTests {
         Assert.equalFloat("testBWV565_f1_openAt1", greatRec.playedAtMs[1], 0.0, 0.01);
         Assert.equalFloat("testBWV565_f1_elapsedMs", bwvSong.elapsed / 1::ms, 44000.0, 0.01);
 
+        // 7. Integration test with Frank Zappa "Peaches en Regalia" MIDI file
+        MidiFile.load("music/midi/peaches-en-regalia.mid") @=> MidiFile @ peaches;
+        Assert.equalInt("testPeaches_loaded", peaches.loaded, 1);
+        Assert.equalInt("testPeaches_format", peaches.format, 1);
+        Assert.equalInt("testPeaches_tpq", peaches.ticksPerQuarter, 480);
+        Assert.equalFloat("testPeaches_bpm", peaches.initialBpm, 104.0, 0.01);
+        Assert.equalString("testPeaches_timeSig", peaches.timeSignatureString(), "4:4");
+        Assert.equalInt("testPeaches_totalBars", peaches.totalBars(), 91);
+        Assert.arraysEqualInt("testPeaches_usedChannels", peaches.usedChannels, [0, 1, 2, 3, 4, 5, 6, 9]);
+        Assert.equalInt("testPeaches_totalNotes", peaches.notes.cap(), 4985);
+
+        // Verify all 7 V3 preset names used in music/peaches-en-regalia.ck exist
+        [
+            "E-Piano Wurl. A200 - velocity splits 2",
+            "E-Bass Pick",
+            "Brass Section Pop 4",
+            "Tenor Saxophone - Jazz 2",
+            "Jazz Guitar 2",
+            "Clarinet 2",
+            "Square Lead 4"
+        ] @=> string peachesPresets[];
+        for (0 => int i; i < peachesPresets.cap(); i++) {
+            Assert.isTrue("testPeachesPresetExists_" + peachesPresets[i], v3Col.getPreset(peachesPresets[i]) != null);
+        }
+
+        // Build the 11 Peaches sections with 8 MockPatches
+        MockPatch pDevs[8];
+        Patch @ pDevRefs[8];
+        for (0 => int i; i < 8; i++) {
+            pDevs[i] @=> pDevRefs[i];
+        }
+        MidiImporter pImp(peaches, pDevRefs);
+        pImp.addSection("Intro",                     2,  3);
+        pImp.addSection("Main Theme A",              4, 11);
+        pImp.addSection("Theme B: Clarinet",        12, 19);
+        pImp.addSection("Bridge I: Tenor Sax",      20, 29);
+        pImp.addSection("Bridge II: Brass & Guitar",30, 41);
+        pImp.addSection("Synth Fanfare I",          42, 46);
+        pImp.addSection("Saxophone Interlude",      47, 54);
+        pImp.addSection("Synth Fanfare II",         55, 59);
+        pImp.addSection("Main Theme Reprise",       60, 67);
+        pImp.addSection("Full Band Finale",         68, 83);
+        pImp.addSection("Bass Outro",               84, 91);
+        pImp.build() @=> Fragment @ peachesStart;
+
+        Assert.equalInt("testPeaches_deviceCount", pImp.devices().cap(), 8);
+        Assert.equalInt("testPeaches_reachableFrags", Fragment.collectReachable(peachesStart).cap(), 11);
+
+        // 8. Integration test with Frank Zappa "Night School" MIDI file
+        MidiFile.load("music/midi/night-school.mid") @=> MidiFile @ nightSchool;
+        Assert.equalInt("testNightSchool_loaded", nightSchool.loaded, 1);
+        Assert.equalInt("testNightSchool_format", nightSchool.format, 1);
+        Assert.equalInt("testNightSchool_tpq", nightSchool.ticksPerQuarter, 240);
+        Assert.equalFloat("testNightSchool_bpm", nightSchool.initialBpm, 119.0, 0.1);
+        Assert.equalString("testNightSchool_timeSig", nightSchool.timeSignatureString(), "4:4");
+        Assert.equalInt("testNightSchool_totalBars", nightSchool.totalBars(), 148);
+        Assert.arraysEqualInt("testNightSchool_usedChannels", nightSchool.usedChannels, [0, 1, 2, 3, 4, 5, 6, 7, 9]);
+        Assert.equalInt("testNightSchool_totalNotes", nightSchool.notes.cap(), 8054);
+
+        // Verify all 8 V3 preset names used in music/night-school.ck exist
+        [
+            "Grand Piano Hamburg - Rock",
+            "Grand Piano Vienna",
+            "BellPad 4",
+            "Square Lead 4",
+            "Electric Grand - - - 3",
+            "E-Bass Pick",
+            "Upright Bass finger attack",
+            "Clarinet 2"
+        ] @=> string nsPresets[];
+        for (0 => int i; i < nsPresets.cap(); i++) {
+            Assert.isTrue("testNightSchoolPresetExists_" + nsPresets[i], v3Col.getPreset(nsPresets[i]) != null);
+        }
+
+        // Build the 10 Night School sections with 9 MockPatches
+        MockPatch nsDevs[9];
+        Patch @ nsDevRefs[9];
+        for (0 => int i; i < 9; i++) {
+            nsDevs[i] @=> nsDevRefs[i];
+        }
+        MidiImporter nsImp(nightSchool, nsDevRefs);
+        nsImp.addSection("Drum Intro",             2,   5);
+        nsImp.addSection("Groove I: Piano & Pad",  6,  24);
+        nsImp.addSection("Groove II: Build",      25,  41);
+        nsImp.addSection("Synclavier Solo I",     42,  58);
+        nsImp.addSection("Synclavier Solo II",    59,  72);
+        nsImp.addSection("Synclavier Solo III",   73,  86);
+        nsImp.addSection("Synclavier Solo IV",    87, 104);
+        nsImp.addSection("Synclavier Solo V",    105, 121);
+        nsImp.addSection("Climax & Breakdown",   122, 139);
+        nsImp.addSection("Arpeggio Coda",        140, 148);
+        nsImp.build() @=> Fragment @ nsStart;
+
+        Assert.equalInt("testNightSchool_deviceCount", nsImp.devices().cap(), 9);
+        Assert.equalInt("testNightSchool_reachableFrags", Fragment.collectReachable(nsStart).cap(), 10);
+
+        // 9. Integration test with Frank Zappa "Let's Make the Water Turn Black" MIDI file
+        MidiFile.load("music/midi/lets-make-the-water-turn-black.mid") @=> MidiFile @ water;
+        Assert.equalInt("testWater_loaded", water.loaded, 1);
+        Assert.equalInt("testWater_format", water.format, 1);
+        Assert.equalInt("testWater_tpq", water.ticksPerQuarter, 384);
+        Assert.equalFloat("testWater_bpm", water.initialBpm, 120.0, 0.01);
+        Assert.equalString("testWater_timeSig", water.timeSignatureString(), "4:4");
+        Assert.equalInt("testWater_totalBars", water.totalBars(), 64);
+        Assert.arraysEqualInt("testWater_usedChannels", water.usedChannels, [0, 1, 2]);
+        Assert.equalInt("testWater_totalNotes", water.notes.cap(), 1481);
+
+        // Verify all 3 V3 preset names used in music/lets-make-the-water-turn-black.ck exist
+        [
+            "Overdrive Guitar 2",
+            "Grand Piano Vienna",
+            "Grand Piano Hamburg - Rock"
+        ] @=> string waterPresets[];
+        for (0 => int i; i < waterPresets.cap(); i++) {
+            Assert.isTrue("testWaterPresetExists_" + waterPresets[i], v3Col.getPreset(waterPresets[i]) != null);
+        }
+
+        // Build the 8 Water Turn Black sections with 3 MockPatches
+        MockPatch wDevs[3];
+        Patch @ wDevRefs[3];
+        for (0 => int i; i < 3; i++) {
+            wDevs[i] @=> wDevRefs[i];
+        }
+        MidiImporter wImp(water, wDevRefs);
+        wImp.addSection("Intro",               1,  4);
+        wImp.addSection("Verse I",             5, 12);
+        wImp.addSection("Verse II",           13, 20);
+        wImp.addSection("Chorus I",           21, 28);
+        wImp.addSection("Verse III",          29, 36);
+        wImp.addSection("Bridge",             37, 44);
+        wImp.addSection("Chorus II",          45, 52);
+        wImp.addSection("Final Verse & Coda", 53, 64);
+        wImp.build() @=> Fragment @ waterStart;
+
+        Assert.equalInt("testWater_deviceCount", wImp.devices().cap(), 3);
+        Assert.equalInt("testWater_reachableFrags", Fragment.collectReachable(waterStart).cap(), 8);
+
+        // 10. Integration test with Frank Zappa "The Black Page #2" MIDI file
+        MidiFile.load("music/midi/the-black-page-2.mid") @=> MidiFile @ bp2;
+        Assert.equalInt("testBP2_loaded", bp2.loaded, 1);
+        Assert.equalInt("testBP2_format", bp2.format, 1);
+        Assert.equalInt("testBP2_tpq", bp2.ticksPerQuarter, 192);
+        Assert.equalFloat("testBP2_bpm", bp2.initialBpm, 60.0, 0.01);
+        Assert.equalString("testBP2_timeSig", bp2.timeSignatureString(), "4:4");
+        Assert.equalInt("testBP2_totalBars", bp2.totalBars(), 60);
+        Assert.arraysEqualInt("testBP2_usedChannels", bp2.usedChannels, [1, 2, 3, 9]);
+        Assert.equalInt("testBP2_totalNotes", bp2.notes.cap(), 2783);
+
+        // Verify all 3 V3 preset names used in music/the-black-page-2.ck exist
+        [
+            "SawLead 4",
+            "Marimba 1",
+            "E-Bass Pick"
+        ] @=> string bpPresets[];
+        for (0 => int i; i < bpPresets.cap(); i++) {
+            Assert.isTrue("testBP2PresetExists_" + bpPresets[i], v3Col.getPreset(bpPresets[i]) != null);
+        }
+
+        // Build the 6 Black Page #2 sections with 4 MockPatches
+        MockPatch bpDevs[4];
+        Patch @ bpDevRefs[4];
+        for (0 => int i; i < 4; i++) {
+            bpDevs[i] @=> bpDevRefs[i];
+        }
+        MidiImporter bpImp(bp2, bpDevRefs);
+        bpImp.addSection("Black Page #1: Mallets I",      1, 15);
+        bpImp.addSection("Black Page #1: Mallets II",    16, 30);
+        bpImp.addSection("Black Page #2: Theme",         31, 40);
+        bpImp.addSection("Black Page #2: Bar From Hell", 41, 45);
+        bpImp.addSection("Black Page #2: Recap",         46, 56);
+        bpImp.addSection("Black Page #2: Finale",        57, 60);
+        bpImp.build() @=> Fragment @ bpStart;
+
+        Assert.equalInt("testBP2_deviceCount", bpImp.devices().cap(), 4);
+        Assert.equalInt("testBP2_reachableFrags", Fragment.collectReachable(bpStart).cap(), 6);
+
         recPatch.stopNoteOffScheduler();
         greatRec.stopNoteOffScheduler();
         mDev0.stopNoteOffScheduler();
@@ -368,5 +544,17 @@ public class MidiImporterTests {
         mDev2.stopNoteOffScheduler();
         posMock.stopNoteOffScheduler();
         pedMock.stopNoteOffScheduler();
+        for (0 => int i; i < 8; i++) {
+            pDevs[i].stopNoteOffScheduler();
+        }
+        for (0 => int i; i < 9; i++) {
+            nsDevs[i].stopNoteOffScheduler();
+        }
+        for (0 => int i; i < 3; i++) {
+            wDevs[i].stopNoteOffScheduler();
+        }
+        for (0 => int i; i < 4; i++) {
+            bpDevs[i].stopNoteOffScheduler();
+        }
     }
 }
