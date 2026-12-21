@@ -845,8 +845,14 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
           const scanDir = (dir) => {
             for (const file of fs.readdirSync(dir)) {
               const fullPath = path.join(dir, file);
-              if (fs.statSync(fullPath).isDirectory()) scanDir(fullPath);
-              else if (file.endsWith('.ck')) songs.push(path.relative(musicDir, fullPath));
+              if (fs.statSync(fullPath).isDirectory()) {
+                if (file.startsWith('.') || file.endsWith('.patch-sets') || file.endsWith('.sequences') || file === 'midi') {
+                  continue;
+                }
+                scanDir(fullPath);
+              } else if (file.endsWith('.ck')) {
+                songs.push(path.relative(musicDir, fullPath).split(path.sep).join('/'));
+              }
             }
           };
           scanDir(musicDir);
@@ -869,13 +875,25 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         break;
       }
       case 'loadSong': {
+        const musicDir = path.resolve(__dirname, '..', '..', 'music');
+        const relInput = String(cmd.value || '').trim();
+        const resolvedSongPath = path.resolve(musicDir, relInput);
+        if (!relInput || !relInput.endsWith('.ck') || !resolvedSongPath.startsWith(musicDir + path.sep)) {
+          console.warn(`→ ChucK: rejected invalid song path "${relInput}"`);
+          break;
+        }
+        const relSongPath = path.relative(musicDir, resolvedSongPath);
+        const relSongPosix = relSongPath.split(path.sep).join('/');
+
         clearAllPendingSynthPresets();
-        console.log(`→ ChucK: shutdown & load ${cmd.value}`);
-        shared.lastLoadedSong = cmd.value;
+        console.log(`→ ChucK: shutdown & load ${relSongPosix}`);
+        shared.lastLoadedSong = relSongPosix;
+        shared.lastBroadcastSong = null;
+        shared.lastPatchSetInfo = null;
         clearAuEdits('');
-        const info = patchSets.ensurePatchSetsDir(cmd.value);
+        const info = patchSets.getPatchSetsInfo(relSongPosix);
         broadcast({ type: 'patchSets', data: info });
-        const seqInfo = sequences.getSequencesInfo(cmd.value);
+        const seqInfo = sequences.getSequencesInfo(relSongPosix);
         shared.lastSequencesInfo = seqInfo;
         broadcast({ type: 'sequences', data: seqInfo });
 
@@ -883,8 +901,8 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
           shared.lastState = null;
           shared.lastSyncedSynthSig = '';
           broadcastSynthReadiness({ ready: false, reason: 'Loading song…', pending: [], settling: [] });
-          broadcast({ type: 'songLoading', songName: patchSets.normalizeSongName(cmd.value) });
-          const songPath = path.join('music', cmd.value);
+          broadcast({ type: 'songLoading', songName: patchSets.normalizeSongName(relSongPosix) });
+          const songPath = path.join('music', relSongPath);
           console.log(`Spawning: chuck --dac:6 --in:0 ${songPath}`);
           const proc = spawn('chuck', ['--dac:6', '--in:0', songPath], {
             cwd: path.join(__dirname, '..', '..'),

@@ -372,7 +372,7 @@ public class MidiImporterTests {
         Assert.arraysEqualInt("testPeaches_usedChannels", peaches.usedChannels, [0, 1, 2, 3, 4, 5, 6, 9]);
         Assert.equalInt("testPeaches_totalNotes", peaches.notes.cap(), 4985);
 
-        // Verify all 7 V3 preset names used in music/peaches-en-regalia.ck exist
+        // Verify all 7 V3 preset names used in music/Zappa/peaches-en-regalia.ck exist
         [
             "E-Piano Wurl. A200 - velocity splits 2",
             "E-Bass Pick",
@@ -420,7 +420,7 @@ public class MidiImporterTests {
         Assert.arraysEqualInt("testNightSchool_usedChannels", nightSchool.usedChannels, [0, 1, 2, 3, 4, 5, 6, 7, 9]);
         Assert.equalInt("testNightSchool_totalNotes", nightSchool.notes.cap(), 8054);
 
-        // Verify all 8 V3 preset names used in music/night-school.ck exist
+        // Verify all 8 V3 preset names used in music/Zappa/night-school.ck exist
         [
             "Grand Piano Hamburg - Rock",
             "Grand Piano Vienna",
@@ -468,7 +468,7 @@ public class MidiImporterTests {
         Assert.arraysEqualInt("testWater_usedChannels", water.usedChannels, [0, 1, 2]);
         Assert.equalInt("testWater_totalNotes", water.notes.cap(), 1481);
 
-        // Verify all 3 V3 preset names used in music/lets-make-the-water-turn-black.ck exist
+        // Verify all 3 V3 preset names used in music/Zappa/lets-make-the-water-turn-black.ck exist
         [
             "Overdrive Guitar 2",
             "Grand Piano Vienna",
@@ -509,7 +509,7 @@ public class MidiImporterTests {
         Assert.arraysEqualInt("testBP2_usedChannels", bp2.usedChannels, [1, 2, 3, 9]);
         Assert.equalInt("testBP2_totalNotes", bp2.notes.cap(), 2783);
 
-        // Verify all 3 V3 preset names used in music/the-black-page-2.ck exist
+        // Verify all 3 V3 preset names used in music/Zappa/the-black-page-2.ck exist
         [
             "SawLead 4",
             "Marimba 1",
@@ -537,6 +537,174 @@ public class MidiImporterTests {
         Assert.equalInt("testBP2_deviceCount", bpImp.devices().cap(), 4);
         Assert.equalInt("testBP2_reachableFrags", Fragment.collectReachable(bpStart).cap(), 6);
 
+        // 11. Integration tests for Bach 15 Two-Part Inventions (BWV 772-786)
+        Assert.isTrue("testInventions_presetExists_Harpsichord2", v3Col.getPreset("Harpsichord - 2") != null);
+
+        [
+            "music/midi/bwv772-invention-01.mid",
+            "music/midi/bwv773-invention-02.mid",
+            "music/midi/bwv774-invention-03.mid",
+            "music/midi/bwv775-invention-04.mid",
+            "music/midi/bwv776-invention-05.mid",
+            "music/midi/bwv777-invention-06.mid",
+            "music/midi/bwv778-invention-07.mid",
+            "music/midi/bwv779-invention-08.mid",
+            "music/midi/bwv780-invention-09.mid",
+            "music/midi/bwv781-invention-10.mid",
+            "music/midi/bwv782-invention-11.mid",
+            "music/midi/bwv783-invention-12.mid",
+            "music/midi/bwv784-invention-13.mid",
+            "music/midi/bwv785-invention-14.mid",
+            "music/midi/bwv786-invention-15.mid"
+        ] @=> string invPaths[];
+        [80.0, 64.0, 80.0, 90.0, 105.0, 40.0, 90.0, 90.0, 94.0, 172.0, 85.0, 108.0, 100.0, 65.0, 105.0] @=> float invBpms[];
+        ["4:4", "4:4", "3:8", "3:8", "4:4", "3:8", "4:4", "3:4", "3:4", "9:8", "4:4", "12:8", "4:4", "4:4", "4:4"] @=> string invTimeSigs[];
+        [22, 27, 60, 52, 32, 62, 23, 34, 34, 32, 23, 21, 25, 20, 22] @=> int invBars[];
+        [458, 634, 495, 443, 734, 547, 473, 598, 558, 439, 568, 685, 564, 592, 477] @=> int invNotes[];
+
+        MidiFile @ invFiles[15];
+        for (0 => int i; i < 15; i++) {
+            "Inv" + Std.itoa(i + 1) => string tag;
+            MidiFile.load(invPaths[i]) @=> invFiles[i];
+            Assert.equalInt("test" + tag + "_loaded", invFiles[i].loaded, 1);
+            Assert.equalInt("test" + tag + "_format", invFiles[i].format, 1);
+            Assert.equalInt("test" + tag + "_tpq", invFiles[i].ticksPerQuarter, 384);
+            Assert.equalFloat("test" + tag + "_bpm", invFiles[i].initialBpm, invBpms[i], 0.01);
+            Assert.equalString("test" + tag + "_timeSig", invFiles[i].timeSignatureString(), invTimeSigs[i]);
+            Assert.equalInt("test" + tag + "_totalBars", invFiles[i].totalBars(), invBars[i]);
+            Assert.equalInt("test" + tag + "_totalNotes", invFiles[i].notes.cap(), invNotes[i]);
+            Assert.arraysEqualInt("test" + tag + "_usedChannels", invFiles[i].usedChannels, [1, 2]);
+        }
+
+        // Build fragments for Invention No. 1 (4/4, 3 fragments) and No. 3 (3/8, 4 fragments)
+        MockPatch invRh;
+        MockPatch invLh;
+        [invRh, invLh] @=> Patch @ invDevs[];
+
+        MidiImporter inv1Imp(invFiles[0], invDevs);
+        inv1Imp.setGate(0.92);
+        inv1Imp.addSection("Exposition",               1,  6);
+        inv1Imp.addSection("Development I: Dominant",  7, 14);
+        inv1Imp.addSection("Development II & Coda",   15, 22);
+        inv1Imp.build() @=> Fragment @ inv1Start;
+        Assert.equalInt("testInv1_deviceCount", inv1Imp.devices().cap(), 2);
+        Assert.equalInt("testInv1_reachableFrags", Fragment.collectReachable(inv1Start).cap(), 3);
+
+        MidiImporter inv3Imp(invFiles[2], invDevs);
+        inv3Imp.setGate(0.92);
+        inv3Imp.addSection("Exposition",               1, 16);
+        inv3Imp.addSection("Development I: Dominant", 17, 32);
+        inv3Imp.addSection("Development II & Return", 33, 48);
+        inv3Imp.addSection("Coda",                    49, 60);
+        inv3Imp.build() @=> Fragment @ inv3Start;
+        Assert.equalInt("testInv3_deviceCount", inv3Imp.devices().cap(), 2);
+        Assert.equalInt("testInv3_reachableFrags", Fragment.collectReachable(inv3Start).cap(), 4);
+        Assert.equalInt("testInv3_sec1_measures", inv3Imp.fragments()[0].parts[0].numberOfMeasures, 6);
+        Assert.equalInt("testInv3_sec2_measures", inv3Imp.fragments()[1].parts[0].numberOfMeasures, 6);
+        Assert.equalInt("testInv3_sec3_measures", inv3Imp.fragments()[2].parts[0].numberOfMeasures, 6);
+
+        // 12. Integration tests for Bach 15 Three-Part Inventions / Sinfonias (BWV 787-801)
+        [
+            "music/midi/bwv787-sinfonia-01.mid",
+            "music/midi/bwv788-sinfonia-02.mid",
+            "music/midi/bwv789-sinfonia-03.mid",
+            "music/midi/bwv790-sinfonia-04.mid",
+            "music/midi/bwv791-sinfonia-05.mid",
+            "music/midi/bwv792-sinfonia-06.mid",
+            "music/midi/bwv793-sinfonia-07.mid",
+            "music/midi/bwv794-sinfonia-08.mid",
+            "music/midi/bwv795-sinfonia-09.mid",
+            "music/midi/bwv796-sinfonia-10.mid",
+            "music/midi/bwv797-sinfonia-11.mid",
+            "music/midi/bwv798-sinfonia-12.mid",
+            "music/midi/bwv799-sinfonia-13.mid",
+            "music/midi/bwv800-sinfonia-14.mid",
+            "music/midi/bwv801-sinfonia-15.mid"
+        ] @=> string sinfPaths[];
+        [88.0, 144.0, 92.0, 88.0, 66.0, 180.0, 94.0, 98.0, 84.0, 100.0, 80.0, 96.0, 80.0, 96.0, 90.0] @=> float sinfBpms[];
+        ["4:4", "12:8", "4:4", "4:4", "3:4", "9:8", "3:4", "4:4", "4:4", "3:4", "3:8", "4:4", "3:8", "4:4", "9:16"] @=> string sinfTimeSigs[];
+        [22, 33, 26, 24, 39, 42, 45, 24, 36, 34, 73, 32, 65, 25, 39] @=> int sinfBars[];
+        [574, 877, 668, 554, 657, 527, 725, 579, 655, 624, 532, 771, 652, 637, 693] @=> int sinfNotes[];
+
+        MidiFile @ sinfFiles[15];
+        for (0 => int i; i < 15; i++) {
+            "Sinf" + Std.itoa(i + 1) => string tag;
+            MidiFile.load(sinfPaths[i]) @=> sinfFiles[i];
+            Assert.equalInt("test" + tag + "_loaded", sinfFiles[i].loaded, 1);
+            Assert.equalInt("test" + tag + "_format", sinfFiles[i].format, 1);
+            Assert.equalInt("test" + tag + "_tpq", sinfFiles[i].ticksPerQuarter, 240);
+            Assert.equalFloat("test" + tag + "_bpm", sinfFiles[i].initialBpm, sinfBpms[i], 0.01);
+            Assert.equalString("test" + tag + "_timeSig", sinfFiles[i].timeSignatureString(), sinfTimeSigs[i]);
+            Assert.equalInt("test" + tag + "_totalBars", sinfFiles[i].totalBars(), sinfBars[i]);
+            Assert.equalInt("test" + tag + "_totalNotes", sinfFiles[i].notes.cap(), sinfNotes[i]);
+            Assert.arraysEqualInt("test" + tag + "_usedChannels", sinfFiles[i].usedChannels, [0, 1, 2]);
+        }
+
+        // Build fragments for Sinfonia No. 1 (4/4, 3 fragments, 3 devices) and No. 15 (9/16, 3 fragments, 3 devices)
+        MockPatch sinfSop;
+        MockPatch sinfAlt;
+        MockPatch sinfBas;
+        [sinfSop, sinfAlt, sinfBas] @=> Patch @ sinfDevs[];
+
+        MidiImporter sinf1Imp(sinfFiles[0], sinfDevs);
+        sinf1Imp.setGate(0.92);
+        sinf1Imp.addSection("Exposition",                1,  6);
+        sinf1Imp.addSection("Development: G & A Minor",  7, 15);
+        sinf1Imp.addSection("Recapitulation & Coda",    16, 22);
+        sinf1Imp.build() @=> Fragment @ sinf1Start;
+        Assert.equalInt("testSinf1_deviceCount", sinf1Imp.devices().cap(), 3);
+        Assert.equalInt("testSinf1_reachableFrags", Fragment.collectReachable(sinf1Start).cap(), 3);
+
+        MidiImporter sinf15Imp(sinfFiles[14], sinfDevs);
+        sinf15Imp.setGate(0.92);
+        sinf15Imp.addSection("Exposition",                 1, 16);
+        sinf15Imp.addSection("Development: D & F# Minor", 17, 32);
+        sinf15Imp.addSection("Recapitulation & Coda",     33, 39);
+        sinf15Imp.build() @=> Fragment @ sinf15Start;
+        Assert.equalInt("testSinf15_deviceCount", sinf15Imp.devices().cap(), 3);
+        Assert.equalInt("testSinf15_reachableFrags", Fragment.collectReachable(sinf15Start).cap(), 3);
+        Assert.equalInt("testSinf15_sec1_measures", sinf15Imp.fragments()[0].parts[0].numberOfMeasures, 9);
+        Assert.equalInt("testSinf15_sec2_measures", sinf15Imp.fragments()[1].parts[0].numberOfMeasures, 9);
+
+        // 13. Integration test with Bach Brandenburg Concerto No. 3 (BWV 1048)
+        ["Violin", "Viola", "Cello", "Contrabass"] @=> string b3Presets[];
+        for (0 => int i; i < b3Presets.cap(); i++) {
+            Assert.isTrue("testBrandenburg3PresetExists_" + b3Presets[i], v3Col.getPreset(b3Presets[i]) != null);
+        }
+
+        MidiFile.load("music/midi/bwv1048-brandenburg-3.mid") @=> MidiFile @ b3;
+        Assert.equalInt("testBrandenburg3_loaded", b3.loaded, 1);
+        Assert.equalInt("testBrandenburg3_format", b3.format, 1);
+        Assert.equalInt("testBrandenburg3_tpq", b3.ticksPerQuarter, 120);
+        Assert.equalFloat("testBrandenburg3_bpm", b3.initialBpm, 105.0, 0.01);
+        Assert.equalString("testBrandenburg3_timeSig", b3.timeSignatureString(), "4:4");
+        Assert.equalInt("testBrandenburg3_totalBars", b3.totalBars(), 282);
+        Assert.equalInt("testBrandenburg3_totalNotes", b3.notes.cap(), 25151);
+        Assert.arraysEqualInt("testBrandenburg3_usedChannels", b3.usedChannels, [0, 1, 2, 3, 4, 5, 6, 7, 8, 10]);
+
+        MockPatch b3Devs[10];
+        Patch @ b3DevRefs[10];
+        for (0 => int i; i < 10; i++) {
+            b3Devs[i] @=> b3DevRefs[i];
+        }
+        MidiImporter b3Imp(b3, b3DevRefs);
+        b3Imp.setGate(0.94);
+        b3Imp.addSection("I. Allegro: Ritornello I",        1,  16);
+        b3Imp.addSection("I. Allegro: Episode I & D Major",17,  47);
+        b3Imp.addSection("I. Allegro: G Major & E Minor",  48,  78);
+        b3Imp.addSection("I. Allegro: Development",        79,  97);
+        b3Imp.addSection("I. Allegro: Pedal & Climax",     98, 126);
+        b3Imp.addSection("I. Allegro: Final Ritornello",  127, 137);
+        b3Imp.addSection("II. Adagio (Phrygian Cadence)", 138, 138);
+        b3Imp.addSection("III. Allegro: Part A",          139, 156);
+        b3Imp.addSection("III. Allegro: Part A (Repeat)", 157, 174);
+        b3Imp.addSection("III. Allegro: Part B",          175, 228);
+        b3Imp.addSection("III. Allegro: Part B (Repeat)", 229, 282);
+        b3Imp.build() @=> Fragment @ b3Start;
+
+        Assert.equalInt("testBrandenburg3_deviceCount", b3Imp.devices().cap(), 10);
+        Assert.equalInt("testBrandenburg3_reachableFrags", Fragment.collectReachable(b3Start).cap(), 11);
+
         recPatch.stopNoteOffScheduler();
         greatRec.stopNoteOffScheduler();
         mDev0.stopNoteOffScheduler();
@@ -544,6 +712,14 @@ public class MidiImporterTests {
         mDev2.stopNoteOffScheduler();
         posMock.stopNoteOffScheduler();
         pedMock.stopNoteOffScheduler();
+        invRh.stopNoteOffScheduler();
+        invLh.stopNoteOffScheduler();
+        sinfSop.stopNoteOffScheduler();
+        sinfAlt.stopNoteOffScheduler();
+        sinfBas.stopNoteOffScheduler();
+        for (0 => int i; i < 10; i++) {
+            b3Devs[i].stopNoteOffScheduler();
+        }
         for (0 => int i; i < 8; i++) {
             pDevs[i].stopNoteOffScheduler();
         }

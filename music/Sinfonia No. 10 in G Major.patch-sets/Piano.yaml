@@ -1,0 +1,39 @@
+song:
+  devices:
+    Augmented Grand Piano-0:
+      deviceName: "IAC Driver Augmented Grand Piano"
+      midiChannel: 0
+      patchName: "Abdict"
+      uiName: "Augmented Grand Piano"
+      muted: 0
+      volume: 42
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 2
+      bank: 4
+    Augmented Grand Piano-0-dev2:
+      deviceName: "IAC Driver Augmented Grand Piano"
+      midiChannel: 0
+      patchName: "Abdict"
+      uiName: "Augmented Grand Piano"
+      muted: 0
+      volume: 42
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 2
+      bank: 4
+    Augmented Grand Piano-0-dev3:
+      deviceName: "IAC Driver Augmented Grand Piano"
+      midiChannel: 0
+      patchName: "Abdict"
+      uiName: "Augmented Grand Piano"
+      muted: 0
+      volume: 42
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 2
+      bank: 4
+  bpm: 100.000000

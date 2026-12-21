@@ -24,7 +24,45 @@ function loadSynthMetaMap() {
 
 function normalizeSongName(songName) {
   if (!songName) return '';
-  return String(songName).replace(/\.ck$/i, '').trim();
+  const trimmed = String(songName).trim();
+  if (/\.ck$/i.test(trimmed)) {
+    return path.basename(trimmed).replace(/\.ck$/i, '').trim();
+  }
+  return trimmed;
+}
+
+function getPatchSetsInfo(rawSongName) {
+  const songName = normalizeSongName(rawSongName);
+  if (!songName) {
+    return { songName: '', patchSets: [], defaultPatchSet: 'Default' };
+  }
+  const patchSetsDir = path.join(MUSIC_DIR, `${songName}.patch-sets`);
+  if (!fs.existsSync(patchSetsDir)) {
+    return { songName, patchSets: [], defaultPatchSet: 'Default' };
+  }
+  const defaultMetaPath = path.join(patchSetsDir, '.default');
+  try {
+    const sets = fs.readdirSync(patchSetsDir)
+      .filter(f => f.endsWith('.yaml'))
+      .map(f => f.slice(0, -5))
+      .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+
+    let defaultPatchSet = '';
+    if (fs.existsSync(defaultMetaPath)) {
+      defaultPatchSet = fs.readFileSync(defaultMetaPath, 'utf8').trim();
+    }
+    if (sets.length > 0) {
+      if (!defaultPatchSet || !sets.includes(defaultPatchSet)) {
+        defaultPatchSet = sets[0];
+      }
+    } else {
+      defaultPatchSet = defaultPatchSet || 'Default';
+    }
+    return { songName, patchSets: sets, defaultPatchSet };
+  } catch (err) {
+    console.error(`Failed to read patch sets for ${songName}:`, err.message);
+    return { songName, patchSets: [], defaultPatchSet: 'Default' };
+  }
 }
 
 function getActiveSongName(explicitSong, lastState, lastLoadedSong) {
@@ -473,6 +511,7 @@ function deletePatchSet(songName, name, lastState, chuckClient, broadcast) {
 module.exports = {
   normalizeSongName,
   getActiveSongName,
+  getPatchSetsInfo,
   ensurePatchSetsDir,
   readPatchSetAuData,
   writePatchSetAuData,

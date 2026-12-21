@@ -1,0 +1,123 @@
+song:
+  devices:
+    Mini V4-0:
+      deviceName: "IAC Driver Mini V4"
+      midiChannel: 0
+      patchName: "Wendy's Flute"
+      uiName: "Mini V4"
+      muted: 0
+      volume: 36
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 44
+      program: 3
+      bank: 1
+    DX7 V-0:
+      deviceName: "IAC Driver DX7 V"
+      midiChannel: 0
+      patchName: "Domenico Scarlatti"
+      uiName: "DX7 V"
+      muted: 0
+      volume: 62
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 84
+      program: 11
+      bank: 4
+    Synclavier V-0:
+      deviceName: "IAC Driver Synclavier V"
+      midiChannel: 0
+      patchName: "Pluckish"
+      uiName: "Synclavier V"
+      muted: 0
+      volume: 74
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 56
+      program: 12
+      bank: 2
+    Prophet-5 V-0:
+      deviceName: "IAC Driver Prophet-5 V"
+      midiChannel: 0
+      patchName: "25 Trumpet Flute"
+      uiName: "Prophet-5 V"
+      muted: 0
+      volume: 56
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 88
+      program: 2
+      bank: 1
+    Clavinet V-0:
+      deviceName: "IAC Driver Clavinet V"
+      midiChannel: 0
+      patchName: "Elctrc Harpsichord I"
+      uiName: "Clavinet V"
+      muted: 0
+      volume: 74
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 38
+      program: 12
+      bank: 0
+    CS-80 V4-0:
+      deviceName: "IAC Driver CS-80 V4"
+      midiChannel: 0
+      patchName: "Synth Pluck"
+      uiName: "CS-80 V4"
+      muted: 0
+      volume: 72
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 74
+      program: 23
+      bank: 4
+    Jun-6 V-0:
+      deviceName: "IAC Driver Jun-6 V"
+      midiChannel: 0
+      patchName: "48 English Horn"
+      uiName: "Jun-6 V"
+      muted: 0
+      volume: 74
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 48
+      program: 8
+      bank: 1
+    OP-Xa V-0:
+      deviceName: "IAC Driver OP-Xa V"
+      midiChannel: 0
+      patchName: "B-1 French Horn"
+      uiName: "OP-Xa V"
+      muted: 0
+      volume: 63
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 82
+      program: 10
+      bank: 1
+    Augmented Strings-0:
+      deviceName: "IAC Driver Augmented Strings"
+      midiChannel: 0
+      patchName: "Solo Cello Hybrid"
+      uiName: "Augmented Strings"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 42
+      program: 74
+      bank: 2
+    Modular V3-0:
+      deviceName: "IAC Driver Modular V3"
+      midiChannel: 0
+      patchName: "Bass Cell"
+      uiName: "Modular V3"
+      muted: 0
+      volume: 37
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 5
+      bank: 0
+  bpm: 105.000105

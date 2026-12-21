@@ -270,7 +270,7 @@ song.play();
 - **Device assignment**: When no custom `Patch[]` is passed, `MidiImporter` auto-creates one `V3GrandPiano` per active MIDI channel using GM program and register heuristics (e.g., church organ stops for Great, Positiv, and Pedal). Pass custom devices via `new MidiImporter(path, customDevices)` or `imp.setChannelDevice(ch0Based, patch)`.
 - **Sections & modifiers**: Slice into named bar ranges with `addSection(name, startBar, endBar)`, chunk automatically with `buildByBars(n)` (or MIDI marker meta events), or play straight through with `buildSingle(name)`. Adjust articulation/levels globally or per channel with `setGate()`, `setChannelTranspose()`, `setVelocityScale()`, and `setLoop(1)`.
 
-See [`music/toccata-and-fugue.ck`](../music/toccata-and-fugue.ck) for a complete Bach organ demo driven by `music/midi/bwv565-toccata-and-fugue.mid`.
+See [`music/Bach/toccata-and-fugue.ck`](../music/Bach/toccata-and-fugue.ck) for a complete Bach organ demo driven by `music/midi/bwv565-toccata-and-fugue.mid`.
 
 ### DrumMachine
 

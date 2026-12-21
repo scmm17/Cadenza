@@ -291,7 +291,7 @@ public class MidiFile
             return mf;
         }
 
-        [path, "music/" + path, "../" + path] @=> string candidates[];
+        [path, "music/" + path, "../" + path, "../../" + path] @=> string candidates[];
         FileIO f;
         "" => string resolved;
         0 => int opened;

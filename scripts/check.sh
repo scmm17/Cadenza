@@ -28,12 +28,12 @@ if echo "$yaml_out" | grep -qi "error:"; then
     exit 1
 fi
 
-echo "=== 3. Syntax-checking music/*.ck ==="
+echo "=== 3. Syntax-checking music/**/*.ck ==="
 # Pre-existing legacy scripts that predate current constructor signatures
 SKIP_SONGS="first-song.ck lc-test.ck midi-keys.ck refactor.ck v3-midi.ck"
 song_failures=0
 song_count=0
-for f in music/*.ck; do
+while IFS= read -r f; do
     base=$(basename "$f")
     skip=0
     for s in $SKIP_SONGS; do
@@ -46,13 +46,13 @@ for f in music/*.ck; do
         continue
     fi
     song_count=$((song_count + 1))
-    out=$(cd music && chuck --syntax "$base" 2>&1 || true)
+    out=$(chuck --syntax "$f" 2>&1 || true)
     if echo "$out" | grep -qi "error"; then
         echo "FAIL: $f"
         echo "$out"
         song_failures=$((song_failures + 1))
     fi
-done
+done < <(find music -name '*.ck' | sort)
 if [ "$song_failures" -gt 0 ]; then
     echo "FAIL: $song_failures music script(s) failed syntax check"
     exit 1
