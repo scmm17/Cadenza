@@ -118,7 +118,7 @@
         </div>
       </div>
       <div id="scrollContainer">
-        <canvas id="scrollCanvas" style="display:block;width:100%;height:100%"></canvas>
+        <canvas id="scrollCanvas"></canvas>
       </div>
     </section>
 
@@ -168,7 +168,7 @@
 
 <!-- ── Modals ──────────────────────────────────────────────────────────────── -->
 <div class="modal-overlay" id="shutdownModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-  <div class="modal">
+  <div class="modal" tabindex="-1">
     <h3 id="modalTitle">⏹ Shutdown ChucK?</h3>
     <p>This will stop all audio, send All-Notes-Off on every MIDI channel, and exit the ChucK process. This cannot be undone.</p>
     <div class="modal-btns">
@@ -218,7 +218,7 @@
 </div>
 
 <div class="modal-overlay" id="patchSetModal" role="dialog" aria-modal="true" aria-labelledby="patchSetModalTitle">
-  <div class="modal" style="max-width: 420px;">
+  <div class="modal" tabindex="-1" style="max-width: 420px;">
     <h3 id="patchSetModalTitle" style="color: var(--accent-lite); margin-bottom: 12px;">🎛️ Patch Sets</h3>
     <div class="patchset-top-row">
       <input type="text" id="patchSetNameInput" class="patchset-name-input" placeholder="Patch set name..." title="Edit current patch set name">
@@ -232,7 +232,7 @@
 </div>
 
 <div class="modal-overlay" id="deletePatchSetModal" role="dialog" aria-modal="true" aria-labelledby="deletePatchSetModalTitle">
-  <div class="modal" style="max-width: 380px;">
+  <div class="modal" tabindex="-1" style="max-width: 380px;">
     <h3 id="deletePatchSetModalTitle">🗑️ Delete Patch Set?</h3>
     <p>Are you sure you want to delete patch set <strong id="deletePatchSetTargetName" style="color: var(--cyan);"></strong>? This cannot be undone.</p>
     <div class="modal-btns">
@@ -327,7 +327,7 @@
   </div>
 </dialog>
 
-<dialog id="sequenceEditorModal" popover="manual" class="cadenza-dialog sequence-editor-dialog" aria-labelledby="sequenceEditorTitle">
+<dialog id="sequenceEditorModal" popover="manual" tabindex="-1" class="cadenza-dialog sequence-editor-dialog" aria-labelledby="sequenceEditorTitle">
   <div class="seq-editor-header">
     <h2 id="sequenceEditorTitle" class="cadenza-dialog-title">🔀 Edit Sequence</h2>
     <button type="button" class="patchset-action-btn seq-editor-close-btn" data-action="cancelSequenceEditor" title="Close without saving" aria-label="Close sequence editor">✕</button>

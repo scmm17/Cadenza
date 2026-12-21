@@ -618,14 +618,14 @@ function startInlineEdit(spanEl, min, max, currentVal, onCommit) {
     else num = Math.max(min, Math.min(max, num));
     spanEl.textContent = num;
     onCommit(num);
-    setTimeout(() => { state.isDragging = false; }, 200);
+    setTimeout(() => { if (!activeDrag && !activeInlineEdit) state.isDragging = false; }, 200);
   }
   function cancel() {
     if (finished) return;
     finished = true;
     activeInlineEdit = null;
     spanEl.textContent = origText;
-    setTimeout(() => { state.isDragging = false; }, 200);
+    setTimeout(() => { if (!activeDrag && !activeInlineEdit) state.isDragging = false; }, 200);
   }
 
   activeInlineEdit = { commit, cancel };
@@ -775,6 +775,10 @@ export function initDevicesEvents() {
     wrap.addEventListener('mousedown', (e) => {
       const knob = e.target.closest('.knob-svg');
       if (!knob) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && typeof active.blur === 'function') {
+        active.blur();
+      }
       e.preventDefault();
       state.isDragging = true;
       activeDrag = {

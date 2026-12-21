@@ -23,6 +23,13 @@ function streamImg() { return document.getElementById('synthUiStream'); }
 function loadingEl() { return document.getElementById('synthUiLoading'); }
 function statusTextEl() { return document.getElementById('synthUiStatusText'); }
 
+function blurActiveElement() {
+  const el = document.activeElement;
+  if (el && el !== document.body && typeof el.blur === 'function') {
+    el.blur();
+  }
+}
+
 export function synthUiVisible() {
   const row = bottomRow();
   return row ? !row.classList.contains('synth-ui-hidden') : false;
@@ -94,8 +101,9 @@ function updateControlButtons() {
 
 function clampSynthUiWidth(w) {
   const row = bottomRow();
-  const maxW = row ? Math.max(260, row.clientWidth - 260) : 900;
-  return Math.min(Math.max(w, 280), maxW);
+  const maxW = row ? Math.max(260, row.clientWidth - 254) : 900;
+  const minW = Math.min(260, maxW);
+  return Math.min(Math.max(w, minW), maxW);
 }
 
 function setSynthUiWidth(w, persist) {
@@ -290,6 +298,15 @@ export function initSynthUi() {
 
   const divider = document.getElementById('synthUiDivider');
   const row = bottomRow();
+  if (row) {
+    new ResizeObserver(() => {
+      if (!synthUiVisible()) return;
+      const cur = parseFloat(row.style.getPropertyValue('--synth-ui-w'));
+      if (!isNaN(cur) && cur > 0) {
+        setSynthUiWidth(cur, false);
+      }
+    }).observe(row);
+  }
   if (divider && row) {
     let dragging = false;
     let activePointerId = null;
@@ -348,6 +365,7 @@ export function initSynthUi() {
 
     divider.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || dragging) return;
+      blurActiveElement();
       e.preventDefault();
       needsAutoFit = false;
       dragging = true;
@@ -371,6 +389,7 @@ export function initSynthUi() {
   if (img) {
     img.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
+      blurActiveElement();
       e.preventDefault();
       const pt = getNormalizedImagePoint(img, e.clientX, e.clientY);
       if (!pt) return;

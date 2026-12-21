@@ -40,9 +40,42 @@ import {
 import { selectDeviceForSynthUi } from './synth-ui.js';
 import { isScrollFullscreen, setScrollFullscreen } from './piano-roll.js';
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'range',
+  'button',
+  'checkbox',
+  'radio',
+  'submit',
+  'reset',
+  'color',
+  'file',
+  'image',
+  'hidden',
+]);
+
+export function isTextEntryElement(el) {
+  if (!el || typeof el !== 'object') return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const type = String(el.type || 'text').toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(type);
+  }
+  return false;
+}
+
+function blurActiveSelect() {
+  const el = document.activeElement;
+  if (el && el.tagName === 'SELECT' && typeof el.blur === 'function') {
+    el.blur();
+  }
+}
+
 export function initKeyboard() {
   document.addEventListener('keydown', e => {
-    const isInput = e.target.matches('input,textarea,select');
+    if (e.isComposing || e.keyCode === 229) return;
+    const isTextEntry = isTextEntryElement(e.target);
     const k = e.key;
 
     const isWarningModalOpen = document.getElementById('warningModal').classList.contains('open');
@@ -189,7 +222,7 @@ export function initKeyboard() {
     }
 
     if (isPatchSetModalOpen) {
-      if (isInput) return;
+      if (isTextEntry) return;
       if (k === 'Escape') { e.preventDefault(); closePatchSetModal(); return; }
       return;
     }
@@ -197,7 +230,6 @@ export function initKeyboard() {
     if (isShutdownOpen) {
       if (k === 'Enter') { e.preventDefault(); confirmShutdown(); return; }
       if (k === 'Escape') { e.preventDefault(); closeShutdown(); return; }
-      if (isInput) return;
       return;
     }
 
@@ -228,7 +260,6 @@ export function initKeyboard() {
         movePresetSelection(k === 'ArrowDown' ? 1 : -1);
         return;
       }
-      if (isInput) return;
       return;
     }
 
@@ -248,22 +279,31 @@ export function initKeyboard() {
         renderSongList();
         return;
       }
-      if (isInput) return;
       return;
     }
 
-    if (isInput) return;
+    if (isTextEntry) return;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
 
-    if (k === 'Escape' && isScrollFullscreen()) {
-      e.preventDefault();
-      setScrollFullscreen(false);
-      return;
+    if (k === 'Escape') {
+      if (isScrollFullscreen()) {
+        e.preventDefault();
+        setScrollFullscreen(false);
+        return;
+      }
+      if (document.activeElement && document.activeElement.tagName === 'SELECT') {
+        e.preventDefault();
+        document.activeElement.blur();
+        return;
+      }
     }
 
     if (k === ' ' || k === 'p') {
       e.preventDefault();
-      if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+      if (
+        document.activeElement &&
+        (document.activeElement.tagName === 'BUTTON' || document.activeElement.tagName === 'SELECT')
+      ) {
         document.activeElement.blur();
       }
       togglePlayPause();
@@ -271,6 +311,8 @@ export function initKeyboard() {
     }
 
     if (k >= '1' && k <= '8') {
+      e.preventDefault();
+      blurActiveSelect();
       const devIdx = parseInt(k, 10);
       send('device', devIdx);
       selectDeviceForSynthUi(devIdx);
@@ -278,14 +320,14 @@ export function initKeyboard() {
     }
 
     switch (k) {
-      case 'r': doRestart(); break;
-      case 'g': send('golden'); break;
-      case 'a': send('allMode'); break;
-      case 'w': doSave(); break;
-      case 'q': openShutdown(); break;
-      case 'o': openSongModal(); break;
-      case 'e': send('editSong'); break;
-      case 'f': toggleGraphWindow(); break;
+      case 'r': e.preventDefault(); blurActiveSelect(); doRestart(); break;
+      case 'g': e.preventDefault(); blurActiveSelect(); send('golden'); break;
+      case 'a': e.preventDefault(); blurActiveSelect(); send('allMode'); break;
+      case 'w': e.preventDefault(); blurActiveSelect(); doSave(); break;
+      case 'q': e.preventDefault(); blurActiveSelect(); openShutdown(); break;
+      case 'o': e.preventDefault(); blurActiveSelect(); openSongModal(); break;
+      case 'e': e.preventDefault(); blurActiveSelect(); send('editSong'); break;
+      case 'f': e.preventDefault(); blurActiveSelect(); toggleGraphWindow(); break;
     }
   });
 }

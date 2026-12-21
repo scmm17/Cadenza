@@ -3,14 +3,14 @@ song:
     Synclavier V-0:
       deviceName: "IAC Driver Synclavier V"
       midiChannel: 0
-      patchName: "Woodbright"
+      patchName: "Fanfare"
       uiName: "Synclavier V"
       muted: 0
-      volume: 64
+      volume: 74
       filterCutoff: -1
       filterResonance: -1
       pan: 46
-      program: 17
+      program: 8
       bank: 2
     Augmented Mallets-0:
       deviceName: "IAC Driver Augmented Mallets"
@@ -18,7 +18,7 @@ song:
       patchName: "Celestial Bells"
       uiName: "Augmented Mallets"
       muted: 0
-      volume: 46
+      volume: 42
       filterCutoff: -1
       filterResonance: -1
       pan: 82
@@ -30,7 +30,7 @@ song:
       patchName: "Church Chords"
       uiName: "B-3 V2"
       muted: 0
-      volume: 54
+      volume: 90
       filterCutoff: -1
       filterResonance: -1
       pan: 54
@@ -78,7 +78,7 @@ song:
       patchName: "48 English Horn"
       uiName: "Jun-6 V"
       muted: 0
-      volume: 56
+      volume: 46
       filterCutoff: -1
       filterResonance: -1
       pan: 84

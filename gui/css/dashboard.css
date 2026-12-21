@@ -801,6 +801,11 @@ button {
 }
 @keyframes modal-in { from { opacity:0; transform:scale(.95) } to { opacity:1; transform:scale(1) } }
 
+.modal:focus:not(:focus-visible),
+dialog.sequence-editor-dialog:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .modal h3 { font-size: 17px; margin-bottom: 9px; color: #f87171; }
 .modal p  { color: var(--text-secondary); font-size: 13px; line-height: 1.7; margin-bottom: 24px; }
 
@@ -875,6 +880,11 @@ button {
   );
   outline: none; cursor: ew-resize;
 }
+.vol-slider:focus-visible {
+  outline: 2px solid var(--accent-lite);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
 .vol-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 13px; height: 13px; border-radius: 50%;
@@ -913,15 +923,19 @@ button {
   display: flex; flex-direction: column; gap: 20px;
 }
 #bottomRow {
-  flex: 1 1 0; min-height: 250px;
+  flex: 1 1 0; min-width: 0; min-height: 250px;
   display: flex; align-items: stretch;
   --synth-ui-w: 58%;
 }
 #scrollCard {
   flex: 1 1 0; min-width: 240px;
   display: flex; flex-direction: column; min-height: 250px;
+  padding: 0; position: relative;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 .scroll-titlebar {
+  margin: 0; flex-shrink: 0;
+  position: relative; z-index: 2; pointer-events: auto;
   justify-content: space-between;
   gap: 8px;
 }
@@ -930,17 +944,20 @@ button {
 }
 .scroll-controls {
   display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  position: relative; z-index: 1;
 }
 .btn-scroll-ctrl {
+  display: inline-flex; align-items: center; justify-content: center;
   min-block-size: 24px;
   padding: 3px 9px;
   border-radius: 6px;
-  font-size: 11px; font-weight: 600;
+  font-size: 11px; font-weight: 600; line-height: 1.2;
   text-transform: none;
   letter-spacing: 0.2px;
   background: rgba(110, 70, 240, 0.12);
   border: 1px solid var(--border);
   color: var(--text-secondary);
+  position: relative; z-index: 1; pointer-events: auto;
 }
 .btn-scroll-ctrl:hover {
   border-color: var(--accent); color: var(--text-primary);
@@ -978,10 +995,15 @@ body.scroll-fullscreen {
   border-radius: 0;
 }
 #scrollContainer {
-  flex: 1 1 auto; min-height: 0;
-  position: relative; width: 100%;
+  flex: 1 1 0; min-height: 0;
+  margin: 12px 18px 18px;
+  position: relative; z-index: 1;
   background: #090614; border: 1px solid var(--border);
   border-radius: var(--radius-btn); overflow: hidden;
+}
+#scrollCanvas {
+  position: absolute; inset: 0;
+  display: block; width: 100%; height: 100%;
 }
 #synthUiDivider {
   flex: 0 0 10px; align-self: stretch; cursor: col-resize; touch-action: none;
@@ -994,12 +1016,17 @@ body.scroll-fullscreen {
 }
 #synthUiDivider:hover::after, #synthUiDivider.dragging::after { background: var(--accent); }
 #synthUiCard {
-  flex: 0 0 var(--synth-ui-w); width: var(--synth-ui-w); min-width: 260px;
+  flex: 0 1 var(--synth-ui-w); width: var(--synth-ui-w);
+  min-width: 260px; max-width: calc(100% - 254px);
   display: flex; flex-direction: column; min-height: 250px; overflow: hidden;
+  padding: 0; position: relative;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 #bottomRow.synth-ui-hidden #synthUiCard,
 #bottomRow.synth-ui-hidden #synthUiDivider { display: none; }
 .synth-ui-titlebar {
+  margin: 0; flex-shrink: 0;
+  position: relative; z-index: 2; pointer-events: auto;
   justify-content: space-between;
   gap: 8px;
 }
@@ -1014,14 +1041,18 @@ body.scroll-fullscreen {
 }
 .synth-ui-controls {
   display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  position: relative; z-index: 1;
 }
 .btn-synth-ui-ctrl {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-block-size: 24px;
   padding: 3px 8px;
   border-radius: 6px;
-  font-size: 11px; font-weight: 600;
+  font-size: 11px; font-weight: 600; line-height: 1.2;
   background: rgba(110, 70, 240, 0.12);
   border: 1px solid var(--border);
   color: var(--text-secondary);
+  position: relative; z-index: 1; pointer-events: auto;
 }
 .btn-synth-ui-ctrl:hover {
   border-color: var(--accent); color: var(--text-primary);
@@ -1033,8 +1064,9 @@ body.scroll-fullscreen {
 }
 #synthUiBody {
   flex: 1 1 0; min-height: 0;
+  margin: 12px 18px 18px;
   display: flex; align-items: center; justify-content: center;
-  position: relative;
+  position: relative; z-index: 1;
   background: #090614; border: 1px solid var(--border);
   border-radius: var(--radius-btn); overflow: hidden;
 }

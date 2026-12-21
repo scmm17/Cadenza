@@ -18,13 +18,33 @@ import { DEVICE_COLORS } from './piano-roll.js';
 let pendingDiffAction = null;
 let presetVolSliderTimer = null;
 
+function blurActiveElement() {
+  const el = document.activeElement;
+  if (el && el !== document.body && typeof el.blur === 'function') {
+    el.blur();
+  }
+}
+
+function blurInside(container) {
+  const el = document.activeElement;
+  if (el && container && container.contains(el) && typeof el.blur === 'function') {
+    el.blur();
+  }
+}
+
 // ─── Shutdown Modal ───────────────────────────────────────────────────────────
 export function openShutdown() {
+  blurActiveElement();
   const m = document.getElementById('shutdownModal');
-  if (m) m.classList.add('open');
+  if (m) {
+    m.classList.add('open');
+    const inner = m.querySelector('.modal');
+    if (inner) inner.focus();
+  }
 }
 export function closeShutdown() {
   const m = document.getElementById('shutdownModal');
+  blurInside(m);
   if (m) m.classList.remove('open');
 }
 export function confirmShutdown() {
@@ -42,15 +62,16 @@ export function openWarningModal(message, { title = '⚠️ Warning', color = 'v
   }
   const msgEl = document.getElementById('warningModalMessage');
   if (msgEl) msgEl.textContent = message || '';
+  blurActiveElement();
   const modal = document.getElementById('warningModal');
   if (modal) modal.classList.add('open');
   const okBtn = document.getElementById('btnWarningOk');
-  if (okBtn) setTimeout(() => okBtn.focus(), 20);
+  if (okBtn) okBtn.focus();
 }
 export function closeWarningModal() {
   const modal = document.getElementById('warningModal');
+  blurInside(modal);
   if (modal) modal.classList.remove('open');
-  document.body.focus();
 }
 
 // ─── Open Song Modal ──────────────────────────────────────────────────────────
@@ -63,17 +84,15 @@ export function openSongModal() {
   const searchInput = document.getElementById('songSearchInput');
   if (searchInput) {
     searchInput.value = '';
-    setTimeout(() => searchInput.focus(), 50);
   }
   state.selectedSongIdx = -1;
   renderSongList();
+  if (searchInput) searchInput.focus();
 }
 export function closeSongModal() {
   const modal = document.getElementById('openModal');
+  blurInside(modal);
   if (modal) modal.classList.remove('open');
-  const searchInput = document.getElementById('songSearchInput');
-  if (searchInput) searchInput.blur();
-  document.body.focus();
 }
 function executeOpenSong(songToLoad) {
   state.isSongReset = true;
@@ -200,12 +219,12 @@ export function openPresetModal(devIdx) {
   const searchInput = document.getElementById('presetSearchInput');
   if (searchInput) {
     searchInput.value = '';
-    setTimeout(() => searchInput.focus(), 50);
   }
 
   const modal = document.getElementById('presetModal');
   if (modal) modal.classList.add('open');
   renderPresetList(true);
+  if (searchInput) searchInput.focus();
 }
 
 export function onPresetCategoryChange(newCategory) {
@@ -224,11 +243,9 @@ export function onPresetCategoryChange(newCategory) {
 
 export function closePresetModal() {
   const modal = document.getElementById('presetModal');
+  blurInside(modal);
   if (modal) modal.classList.remove('open');
-  const searchInput = document.getElementById('presetSearchInput');
-  if (searchInput) searchInput.blur();
   state.presetModalState = null;
-  document.body.focus();
 }
 
 function syncLocalDevicePreset(devIdx, patchName, bank, program) {
@@ -449,19 +466,24 @@ export function confirmPresetModal(explicitPreset = null) {
 
 // ─── Patch Sets Modal ─────────────────────────────────────────────────────────
 export function openPatchSetModal() {
+  blurActiveElement();
   send('getPatchSets', { songName: state.chuckState ? state.chuckState.songName : '' });
   const modal = document.getElementById('patchSetModal');
-  if (modal) modal.classList.add('open');
-  renderPatchSetList(true);
+  if (modal) {
+    modal.classList.add('open');
+    renderPatchSetList(true);
+    const inner = modal.querySelector('.modal');
+    if (inner) inner.focus();
+  } else {
+    renderPatchSetList(true);
+  }
 }
 
 export function closePatchSetModal() {
   commitRenamePatchSet();
   const modal = document.getElementById('patchSetModal');
+  blurInside(modal);
   if (modal) modal.classList.remove('open');
-  const input = document.getElementById('patchSetNameInput');
-  if (input) input.blur();
-  document.body.focus();
 }
 
 function updatePatchSetSelectionClasses(container, currentName, isDirty) {
@@ -635,17 +657,28 @@ function setDefaultPatchSet(name) {
 
 function promptDeletePatchSet(name) {
   if (!name) return;
+  blurActiveElement();
   state.pendingDeletePatchSetName = name;
   const targetEl = document.getElementById('deletePatchSetTargetName');
   if (targetEl) targetEl.textContent = '"' + name + '"';
   const modal = document.getElementById('deletePatchSetModal');
-  if (modal) modal.classList.add('open');
+  if (modal) {
+    modal.classList.add('open');
+    const inner = modal.querySelector('.modal');
+    if (inner) inner.focus();
+  }
 }
 
 export function closeDeletePatchSetModal() {
   state.pendingDeletePatchSetName = null;
   const modal = document.getElementById('deletePatchSetModal');
+  blurInside(modal);
   if (modal) modal.classList.remove('open');
+  const patchSetModal = document.getElementById('patchSetModal');
+  if (patchSetModal && patchSetModal.classList.contains('open')) {
+    const inner = patchSetModal.querySelector('.modal');
+    if (inner) inner.focus();
+  }
 }
 
 export function confirmDeletePatchSet() {
@@ -661,35 +694,36 @@ export function confirmDeletePatchSet() {
 // ─── Diff Modal ───────────────────────────────────────────────────────────────
 export function openDiffModal(pending = null) {
   if (computeYamlDiffs().length === 0) return;
+  blurActiveElement();
   pendingDiffAction = typeof pending === 'function' ? { run: pending } : pending;
   renderDiffModal();
   const modal = document.getElementById('diffModal');
   if (modal) modal.classList.add('open');
   const focusBtn = document.getElementById(pendingDiffAction ? 'btnDiffSave' : 'btnDiffClose');
-  if (focusBtn) setTimeout(() => focusBtn.focus(), 20);
+  if (focusBtn) focusBtn.focus();
 }
 
 export function closeDiffModal() {
   const modal = document.getElementById('diffModal');
+  blurInside(modal);
   if (modal) modal.classList.remove('open');
   const action = pendingDiffAction;
   pendingDiffAction = null;
   if (action && typeof action.run === 'function') {
     action.run(false, action);
   }
-  document.body.focus();
 }
 
 export function saveDiffModal() {
   doSave();
   const modal = document.getElementById('diffModal');
+  blurInside(modal);
   if (modal) modal.classList.remove('open');
   const action = pendingDiffAction;
   pendingDiffAction = null;
   if (action && typeof action.run === 'function') {
     setTimeout(() => action.run(true, action), 60);
   }
-  document.body.focus();
 }
 
 export function renderDiffModal() {

@@ -6,7 +6,7 @@ song:
       patchName: "Classic Organ Pipe Combi Funds 8"
       uiName: "V3"
       muted: 0
-      volume: 86
+      volume: 52
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -19,7 +19,7 @@ song:
       patchName: "Classic Organ Pipe 4"
       uiName: "V3"
       muted: 0
-      volume: 74
+      volume: 49
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -32,7 +32,7 @@ song:
       patchName: "Classic Organ Pipe Pos Nazard"
       uiName: "V3"
       muted: 0
-      volume: 82
+      volume: 45
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -45,7 +45,7 @@ song:
       patchName: "Classic Organ Tutti 1"
       uiName: "V3"
       muted: 0
-      volume: 74
+      volume: 53
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -55,27 +55,27 @@ song:
     V3-4:
       deviceName: "U2MIDI Pro"
       midiChannel: 4
-      patchName: "Classic Organ Tutti 2"
+      patchName: "Classic Organ Tutti 1"
       uiName: "V3"
       muted: 0
-      volume: 80
+      volume: 65
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 42
+      program: 41
       bank: 1
       programChange: 1
     V3-5:
       deviceName: "U2MIDI Pro"
       midiChannel: 5
-      patchName: "Classic Organ Pedal Flute 16"
+      patchName: "Theatre Organ Mighty Tower"
       uiName: "V3"
       muted: 0
-      volume: 90
+      volume: 59
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 45
+      program: 28
       bank: 1
       programChange: 1
     V3-6:
@@ -84,7 +84,7 @@ song:
       patchName: "Classic Organ Pipe 4"
       uiName: "V3"
       muted: 0
-      volume: 70
+      volume: 52
       filterCutoff: -1
       filterResonance: -1
       pan: 64

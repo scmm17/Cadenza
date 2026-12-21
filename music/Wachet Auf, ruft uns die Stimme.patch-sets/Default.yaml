@@ -6,7 +6,7 @@ song:
       patchName: "Classic Organ Pipe Pos Nazard"
       uiName: "V3"
       muted: 0
-      volume: 90
+      volume: 58
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -19,7 +19,7 @@ song:
       patchName: "Classic Organ Tutti 1"
       uiName: "V3"
       muted: 0
-      volume: 92
+      volume: 54
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -32,7 +32,7 @@ song:
       patchName: "Classic Organ Pedal Flute 16"
       uiName: "V3"
       muted: 0
-      volume: 94
+      volume: 65
       filterCutoff: -1
       filterResonance: -1
       pan: 64

@@ -487,13 +487,12 @@ function openSequenceEditor({ isNew, originalName, name, fragments, startPicking
 
   if (startPicking) {
     enterPickingMode('append');
+    if (dlg) dlg.focus();
   } else {
     updatePickingUi();
     if (nameInput) {
-      setTimeout(() => {
-        nameInput.focus();
-        nameInput.select();
-      }, 20);
+      nameInput.focus();
+      nameInput.select();
     }
   }
 }
@@ -509,6 +508,10 @@ export function closeSequenceEditor() {
 
   const dlg = editorModalEl();
   if (dlg) {
+    const active = document.activeElement;
+    if (active && dlg.contains(active) && typeof active.blur === 'function') {
+      active.blur();
+    }
     if (SUPPORTS_POPOVER) {
       if (isSequenceEditorOpen()) {
         try { dlg.hidePopover(); } catch (_) {}

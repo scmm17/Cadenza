@@ -22,6 +22,13 @@ function mainRow() { return document.getElementById('mainRow'); }
 function graphWin() { return document.getElementById('graphWindow'); }
 function nodeTooltipEl() { return document.getElementById('graphNodeTooltip'); }
 
+function blurActiveElement() {
+  const el = document.activeElement;
+  if (el && el !== document.body && typeof el.blur === 'function') {
+    el.blur();
+  }
+}
+
 function isTooltipOpen(tip) {
   if (!tip) return false;
   if (SUPPORTS_POPOVER) {
@@ -464,6 +471,7 @@ function initCy() {
       handleHoveredNode(null);
     });
     canvas.addEventListener('pointerdown', (e) => {
+      blurActiveElement();
       if (cy && cy.renderer && typeof cy.renderer().invalidateContainerClientCoordsCache === 'function') {
         cy.renderer().invalidateContainerClientCoordsCache();
       }
@@ -752,6 +760,7 @@ export function initFragmentGraph() {
 
     graphDiv.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || dragging) return;
+      blurActiveElement();
       e.preventDefault();
       dragging = true;
       activePointerId = e.pointerId;

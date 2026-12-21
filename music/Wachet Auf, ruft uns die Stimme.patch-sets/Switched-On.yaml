@@ -18,7 +18,7 @@ song:
       patchName: "B-1 French Horn"
       uiName: "OP-Xa V"
       muted: 0
-      volume: 58
+      volume: 70
       filterCutoff: -1
       filterResonance: -1
       pan: 80
@@ -27,13 +27,13 @@ song:
     Jun-6 V-0:
       deviceName: "IAC Driver Jun-6 V"
       midiChannel: 0
-      patchName: "Finger Tribute"
+      patchName: "Flappy Bass"
       uiName: "Jun-6 V"
       muted: 0
       volume: 54
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 7
+      program: 8
       bank: 0
   bpm: 60.000000
