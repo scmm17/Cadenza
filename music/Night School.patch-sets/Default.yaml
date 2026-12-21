@@ -65,19 +65,18 @@ song:
       program: 22
       bank: 0
       programChange: 1
-    V3-5:
-      deviceName: "U2MIDI Pro"
-      midiChannel: 5
-      patchName: "E-Bass Pick"
-      uiName: "V3"
+    Moog-0:
+      deviceName: "Moog Messenger"
+      midiChannel: 0
+      patchName: "Messenger: 1"
+      uiName: "Moog"
       muted: 0
-      volume: 100
+      volume: 101
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 82
-      bank: 3
-      programChange: 1
+      program: 0
+      bank: 0
     V3-6:
       deviceName: "U2MIDI Pro"
       midiChannel: 6

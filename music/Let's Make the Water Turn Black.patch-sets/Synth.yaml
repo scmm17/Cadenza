@@ -1,0 +1,39 @@
+song:
+  devices:
+    MiniFreak V-0:
+      deviceName: "IAC Driver MiniFreak V"
+      midiChannel: 0
+      patchName: "Zen Horn"
+      uiName: "MiniFreak V"
+      muted: 0
+      volume: 93
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 9
+      bank: 2
+    Prophet-5 V-0:
+      deviceName: "IAC Driver Prophet-5 V"
+      midiChannel: 0
+      patchName: "Wet Pluck"
+      uiName: "Prophet-5 V"
+      muted: 0
+      volume: 49
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 26
+      bank: 3
+    Synclavier V-0:
+      deviceName: "IAC Driver Synclavier V"
+      midiChannel: 0
+      patchName: "Bevolve"
+      uiName: "Synclavier V"
+      muted: 0
+      volume: 90
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 8
+      bank: 9
+  bpm: 120.000000

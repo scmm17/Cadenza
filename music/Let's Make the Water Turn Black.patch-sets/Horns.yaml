@@ -1,0 +1,42 @@
+song:
+  devices:
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Cornet soft Repetition"
+      uiName: "V3"
+      muted: 0
+      volume: 93
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 10
+      bank: 5
+      programChange: 1
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Flugelhorn"
+      uiName: "V3"
+      muted: 0
+      volume: 49
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 15
+      bank: 5
+      programChange: 1
+    V3-2:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 2
+      patchName: "Horn"
+      uiName: "V3"
+      muted: 0
+      volume: 68
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 17
+      bank: 5
+      programChange: 1
+  bpm: 120.000000

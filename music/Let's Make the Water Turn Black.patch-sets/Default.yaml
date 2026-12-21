@@ -3,36 +3,35 @@ song:
     V3-0:
       deviceName: "U2MIDI Pro"
       midiChannel: 0
-      patchName: "Jazz Guitar 2"
+      patchName: "Grand Piano Hamburg"
       uiName: "V3"
       muted: 0
-      volume: 96
+      volume: 111
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 110
+      program: 1
       bank: 0
       programChange: 1
-    V3-1:
-      deviceName: "U2MIDI Pro"
-      midiChannel: 1
-      patchName: "Grand Piano Vienna"
-      uiName: "V3"
+    Augmented Grand Piano-0:
+      deviceName: "IAC Driver Augmented Grand Piano"
+      midiChannel: 0
+      patchName: "Classical Reinvented"
+      uiName: "Augmented Grand Piano"
       muted: 0
-      volume: 92
+      volume: 61
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 0
+      program: 2
       bank: 0
-      programChange: 1
     V3-2:
       deviceName: "U2MIDI Pro"
       midiChannel: 2
       patchName: "Grand Piano Hamburg - Rock"
       uiName: "V3"
       muted: 0
-      volume: 96
+      volume: 119
       filterCutoff: -1
       filterResonance: -1
       pan: 64
