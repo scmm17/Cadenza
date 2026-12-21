@@ -702,6 +702,110 @@ public class Song extends SongState
         }
     }
 
+    fun int hasNextValidSequenceFragment(int startIdx)
+    {
+        if (sequenceFragments == null) return false;
+        for (startIdx => int i; i < sequenceFragments.cap(); i++) {
+            if (findFragmentByName(sequenceFragments[i]) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fun int isFinalPassOfSong()
+    {
+        if (forever || queuedFragment != null || loopFragment != null) {
+            return false;
+        }
+        if (startFragment == null) {
+            return (parts != null);
+        }
+        if (currentFragment == null) {
+            return false;
+        }
+        if (currentFragment.currentRepeat < currentFragment.repeatCount) {
+            return false;
+        }
+        if (hasActiveSequence()) {
+            return !hasNextValidSequenceFragment(sequenceIndex + 1);
+        }
+        if (currentFragment.nextFragments != null) {
+            for (0 => int i; i < currentFragment.nextFragments.cap(); i++) {
+                currentFragment.nextFragments[i] @=> FragmentTransition @ t;
+                if (t != null && t.nextFragment != null && t.probability > 0.0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    fun void armEndingSustainForFinalBar()
+    {
+        if (!isFinalPassOfSong()) return;
+        for (0 => int i; i < devices.cap(); i++) {
+            if (devices[i] != null && !devices[i].muted && devices[i].isPiano()) {
+                devices[i].armEndingSustain();
+            }
+        }
+    }
+
+    fun int hasActiveEndingSustain()
+    {
+        for (0 => int i; i < devices.cap(); i++) {
+            if (devices[i] != null && devices[i].sustainActive != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fun void disarmEndingSustainAll()
+    {
+        for (0 => int i; i < devices.cap(); i++) {
+            if (devices[i] != null) {
+                devices[i].disarmEndingSustain();
+            }
+        }
+    }
+
+    fun void holdEndingSustainTail()
+    {
+        for (0 => int i; i < devices.cap(); i++) {
+            if (devices[i] != null) {
+                0 => devices[i].endingSustainArmed;
+            }
+        }
+        for (0 => int beatIdx; beatIdx < 8; beatIdx++) {
+            quarter() => dur beatDur;
+            now + beatDur => time target;
+            while (now < target) {
+                if (restartRequested || SongContext.isPaused || !hasActiveEndingSustain()) {
+                    return;
+                }
+                target - now => dur rem;
+                if (rem > 20::ms) {
+                    advance(20::ms);
+                } else {
+                    advance(rem);
+                }
+            }
+        }
+        if (restartRequested || SongContext.isPaused) return;
+        disarmEndingSustainAll();
+        now + 200::ms => time decayTarget;
+        while (now < decayTarget) {
+            if (restartRequested || SongContext.isPaused) return;
+            decayTarget - now => dur rem;
+            if (rem > 20::ms) {
+                advance(20::ms);
+            } else {
+                advance(rem);
+            }
+        }
+    }
+
     // ── Playback loop ────────────────────────────────────────────────────────
     fun void play()
     {
@@ -736,6 +840,10 @@ public class Song extends SongState
                             if (oldShreds[i] != null) oldShreds[i].exit();
                         }
                     }
+                    if (hasActiveEndingSustain()) {
+                        holdEndingSustainTail();
+                    }
+                    disarmEndingSustainAll();
                     0 => sequenceIndex;
                     getInitialFragment() @=> Fragment @ initFrag;
                     if (initFrag != null) {
@@ -747,6 +855,7 @@ public class Song extends SongState
                     pause();
                     continue;
                 }
+                disarmEndingSustainAll();
             } else if (parts != null) {
                 while (SongContext.isPaused) {
                     resumeEvent => now;
@@ -754,6 +863,22 @@ public class Song extends SongState
                 }
                 if (!restartRequested) {
                     playParts();
+                    if (!restartRequested) {
+                        if (shreds != null) {
+                            for (0 => int i; i < shreds.cap(); i++) {
+                                if (shreds[i] != null) shreds[i].exit();
+                            }
+                        }
+                        if (oldShreds != null) {
+                            for (0 => int i; i < oldShreds.cap(); i++) {
+                                if (oldShreds[i] != null) oldShreds[i].exit();
+                            }
+                        }
+                        if (hasActiveEndingSustain()) {
+                            holdEndingSustainTail();
+                        }
+                    }
+                    disarmEndingSustainAll();
                 }
             }
             if (!restartRequested) break;
@@ -770,7 +895,11 @@ public class Song extends SongState
 
     fun Fragment playFragment(Fragment frag)
     {
-        return frag.play(this);
+        frag.play(this) @=> Fragment @ next;
+        if (next != null) {
+            disarmEndingSustainAll();
+        }
+        return next;
     }
 
     fun int containsPart(Part part)
@@ -844,11 +973,21 @@ public class Song extends SongState
         } else {
             if (maxBars > 0) {
                 for (0 => int bar; bar < maxBars; bar++) {
+                    if (bar == maxBars - 1) {
+                        armEndingSustainForFinalBar();
+                    }
                     for (0 => int b; b < 4; b++) {
                         if (!(bar == 0 && b == 0)) {
                             GuiLink.sendBeat(musicalBar, b, quarter(), BPM);
                         }
-                        advance(quarter());
+                        if (bar == maxBars - 2 && b == 3 && quarter() > 1::samp) {
+                            advance(quarter() - 1::samp);
+                            if (restartRequested) break;
+                            armEndingSustainForFinalBar();
+                            advance(1::samp);
+                        } else {
+                            advance(quarter());
+                        }
                         if (restartRequested) break;
                     }
                     if (restartRequested) break;

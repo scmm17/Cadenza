@@ -6,7 +6,7 @@ song:
       patchName: "Abdict"
       uiName: "Augmented Grand Piano"
       muted: 0
-      volume: 42
+      volume: 40
       filterCutoff: -1
       filterResonance: -1
       pan: 54
@@ -18,7 +18,7 @@ song:
       patchName: "Dreamy Celesta"
       uiName: "Augmented Mallets"
       muted: 0
-      volume: 48
+      volume: 53
       filterCutoff: -1
       filterResonance: -1
       pan: 74

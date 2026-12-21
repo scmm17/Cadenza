@@ -1,24 +1,25 @@
 song:
   devices:
-    Augmented Woodwinds-0:
-      deviceName: "IAC Driver Augmented Woodwinds"
+    V3-0:
+      deviceName: "U2MIDI Pro"
       midiChannel: 0
-      patchName: "Synthetic Flutes"
-      uiName: "Augmented Woodwinds"
+      patchName: "Whistle"
+      uiName: "V3"
       muted: 0
-      volume: 48
+      volume: 49
       filterCutoff: -1
       filterResonance: -1
       pan: 40
-      program: 7
-      bank: 2
+      program: 114
+      bank: 5
+      programChange: 1
     Mellotron V-0:
       deviceName: "IAC Driver Mellotron V"
       midiChannel: 0
       patchName: "Oboe Solo"
       uiName: "Mellotron V"
       muted: 0
-      volume: 58
+      volume: 36
       filterCutoff: -1
       filterResonance: -1
       pan: 86
@@ -30,7 +31,7 @@ song:
       patchName: "La Viola"
       uiName: "Augmented Strings"
       muted: 0
-      volume: 50
+      volume: 40
       filterCutoff: -1
       filterResonance: -1
       pan: 52
@@ -42,7 +43,7 @@ song:
       patchName: "Chamber Strings"
       uiName: "CS-80 V4"
       muted: 0
-      volume: 58
+      volume: 49
       filterCutoff: -1
       filterResonance: -1
       pan: 76
@@ -66,7 +67,7 @@ song:
       patchName: "Bass Cell"
       uiName: "Modular V3"
       muted: 0
-      volume: 38
+      volume: 32
       filterCutoff: -1
       filterResonance: -1
       pan: 64

@@ -19,6 +19,7 @@
 @import "test-band-integration.ck"
 @import "test-score-part.ck"
 @import "test-midi-importer.ck"
+@import "test-ending-sustain.ck"
 
 // Explicitly call the runner functions from each module
 // since @import does not execute top-level statements.
@@ -38,6 +39,7 @@ ImprovPartTests.run();
 BandIntegrationTests.run();
 ScorePartTests.run();
 MidiImporterTests.run();
+EndingSustainTests.run();
 
 // Print final summary
 <<< "===========================" >>>;

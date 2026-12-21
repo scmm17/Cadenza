@@ -9,6 +9,51 @@
 @import "presets/preset.ck"
 @import "presets/preset-collection.ck"
 
+public class SustainBusState
+{
+    static int held[];
+    static float onsetSec[];
+
+    fun static void ensureInit()
+    {
+        if (held == null) {
+            int h[0];
+            h @=> held;
+        }
+        if (onsetSec == null) {
+            float o[0];
+            o @=> onsetSec;
+        }
+    }
+
+    fun static int isHeld(string key)
+    {
+        ensureInit();
+        if (!held.isInMap(key)) return 0;
+        return held[key] != 0;
+    }
+
+    fun static float getOnsetSec(string key)
+    {
+        ensureInit();
+        if (!onsetSec.isInMap(key)) return -1.0;
+        return onsetSec[key];
+    }
+
+    fun static void setState(string key, int isOn, float sec)
+    {
+        ensureInit();
+        (isOn != 0) => held[key];
+        sec => onsetSec[key];
+    }
+
+    fun static void clearAll()
+    {
+        if (held != null) held.clear();
+        if (onsetSec != null) onsetSec.clear();
+    }
+}
+
 public class Patch
 {
     string deviceName;
@@ -26,6 +71,8 @@ public class Patch
     int devIndex;         // 1-based device index (1-16)
     int activeNotes[128];
     int noteGen[128];
+    int sustainActive;
+    int endingSustainArmed;
     int pendingOffNotes[0];
     dur pendingOffDurs[0];
     int pendingOffGens[0];
@@ -44,6 +91,8 @@ public class Patch
         64 => pan;
         false => muted;
         false => userMuted;
+        0 => sustainActive;
+        0 => endingSustainArmed;
         "" => openedDeviceName;
     }
 
@@ -70,6 +119,8 @@ public class Patch
         64 => pan;
         false => muted;
         false => userMuted;
+        0 => sustainActive;
+        0 => endingSustainArmed;
         updateControllers();
     }
 
@@ -244,9 +295,97 @@ public class Patch
         }
     }
 
+    fun string sustainBusKey()
+    {
+        if (deviceName != "") {
+            return deviceName + ":" + Std.itoa(midiChannel);
+        }
+        return "mock:" + Std.itoa(devIndex) + ":" + Std.itoa(midiChannel);
+    }
+
+    fun int hasActiveNotes()
+    {
+        for (0 => int n; n < 128; n++) {
+            if (activeNotes[n] > 0) return true;
+        }
+        return false;
+    }
+
+    fun void setSustain(int on)
+    {
+        (on != 0) => int target;
+        target => sustainActive;
+        SustainBusState.setState(sustainBusKey(), target, target ? (now / 1::second) : -1.0);
+        sendControllerChange(CadenzaConstants.CC_SUSTAIN(), target ? 127 : 0);
+    }
+
+    fun int isPiano()
+    {
+        if (uiName == "Augmented Grand Piano" ||
+            uiName == "Piano V3" ||
+            uiName == "CP-70 V" ||
+            uiName == "Stage-73 V2" ||
+            uiName == "Wurli V3") {
+            return true;
+        }
+        if (uiName == "V3") {
+            presets() @=> PresetCollection @ col;
+            if (col != null && patchName != "" && col.hasPreset(patchName)) {
+                col.getPreset(patchName) @=> Preset @ p;
+                if (p != null) {
+                    p.category => string cat;
+                    return (cat == "Grand Piano" ||
+                            cat == "Grand Piano & Layer" ||
+                            cat == "Electric Piano" ||
+                            cat == "E-Piano" ||
+                            cat == "Piano & Bass & Cymbal Split " ||
+                            cat == "Sympathetic Resonance");
+                }
+            }
+            if (patchName != "") {
+                if (patchName.find("Grand Piano") >= 0 ||
+                    patchName.find("Upright Piano") >= 0 ||
+                    patchName.find("Electric Piano") >= 0 ||
+                    patchName.find("E-Piano") >= 0 ||
+                    patchName.find("Honky Tonk") >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    fun void armEndingSustain()
+    {
+        if (endingSustainArmed) return;
+        1 => endingSustainArmed;
+        if (hasActiveNotes()) {
+            sustainBusKey() => string bKey;
+            if (!SustainBusState.isHeld(bKey)) {
+                setSustain(1);
+            } else {
+                1 => sustainActive;
+            }
+        }
+    }
+
+    fun void disarmEndingSustain()
+    {
+        0 => endingSustainArmed;
+        if (sustainActive) {
+            0 => sustainActive;
+            sustainBusKey() => string bKey;
+            if (SustainBusState.isHeld(bKey)) {
+                setSustain(0);
+            }
+        }
+    }
+
     fun void sendAllNotesOff()
     {
         cancelPendingControllers();
+        0 => endingSustainArmed;
+        0 => sustainActive;
         pendingOffNotes.clear();
         pendingOffDurs.clear();
         pendingOffGens.clear();
@@ -257,6 +396,8 @@ public class Patch
             }
         }
         GuiLink.sendAllNotesOff(devIndex);
+        SustainBusState.setState(sustainBusKey(), 0, -1.0);
+        sendControllerChange(CadenzaConstants.CC_SUSTAIN(), 0);
         sendControllerChange(CadenzaConstants.CC_ALL_SOUND_OFF(), 0);
         sendControllerChange(CadenzaConstants.CC_ALL_NOTES_OFF(), 0);
     }
@@ -286,12 +427,32 @@ public class Patch
         noteGen[note]++;
         noteGen[note] => gen;
         1 => activeNotes[note];
+        0 => int engageEndingSustain;
+        if (endingSustainArmed) {
+            now / 1::second => float nowSec;
+            sustainBusKey() => string bKey;
+            SustainBusState.isHeld(bKey) => int busHeld;
+            if (!busHeld) {
+                1 => engageEndingSustain;
+            } else {
+                SustainBusState.getOnsetSec(bKey) => float prevSec;
+                if (prevSec < 0.0 || (nowSec - prevSec) > 0.025) {
+                    setSustain(0);
+                    1 => engageEndingSustain;
+                } else {
+                    1 => sustainActive;
+                }
+            }
+        }
         GuiLink.sendNoteOn(devIndex, note, velocity);
         MidiMsg msg;
         0x90 | midiChannel => msg.data1;
         note => msg.data2;
         velocity => msg.data3;
         gma.send(msg);
+        if (engageEndingSustain) {
+            setSustain(1);
+        }
         if (duration > 0::ms) {
             duration - 1::ms => dur offDur;
             if (offDur < 0::ms) {

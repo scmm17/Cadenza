@@ -14,6 +14,7 @@ public class CadenzaConstants
     fun static int CC_VOLUME()         { return 7; }
     fun static int CC_PAN()            { return 10; }
     fun static int CC_BANK_LSB()       { return 32; }
+    fun static int CC_SUSTAIN()        { return 64; }
     fun static int CC_RESONANCE()      { return 71; }
     fun static int CC_CUTOFF()         { return 74; }
     fun static int CC_ALL_SOUND_OFF()  { return 120; }
