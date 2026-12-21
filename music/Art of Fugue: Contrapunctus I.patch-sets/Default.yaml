@@ -1,0 +1,55 @@
+song:
+  devices:
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Violin"
+      uiName: "V3"
+      muted: 0
+      volume: 88
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 22
+      bank: 4
+      programChange: 1
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Viola"
+      uiName: "V3"
+      muted: 0
+      volume: 84
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 23
+      bank: 4
+      programChange: 1
+    V3-2:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 2
+      patchName: "Cello"
+      uiName: "V3"
+      muted: 0
+      volume: 84
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 24
+      bank: 4
+      programChange: 1
+    V3-3:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 3
+      patchName: "Contrabass"
+      uiName: "V3"
+      muted: 0
+      volume: 88
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 25
+      bank: 4
+      programChange: 1
+  bpm: 120.000000

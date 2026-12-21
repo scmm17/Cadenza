@@ -1,0 +1,51 @@
+song:
+  devices:
+    CS-80 V4-0:
+      deviceName: "IAC Driver CS-80 V4"
+      midiChannel: 0
+      patchName: "CS80 Strings"
+      uiName: "CS-80 V4"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 48
+      program: 3
+      bank: 11
+    Solina V2-0:
+      deviceName: "IAC Driver Solina V2"
+      midiChannel: 0
+      patchName: "Ambi Strings 2"
+      uiName: "Solina V2"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 82
+      program: 2
+      bank: 5
+    Augmented Strings-0:
+      deviceName: "IAC Driver Augmented Strings"
+      midiChannel: 0
+      patchName: "Il Violino"
+      uiName: "Augmented Strings"
+      muted: 0
+      volume: 40
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 38
+      program: 52
+      bank: 2
+    Moog-0:
+      deviceName: "Moog Messenger"
+      midiChannel: 0
+      patchName: "Orchestral: 2"
+      uiName: "Moog"
+      muted: 0
+      volume: 62
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 1
+      bank: 7
+  bpm: 35.000015

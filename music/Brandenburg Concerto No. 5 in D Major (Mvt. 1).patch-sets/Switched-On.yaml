@@ -1,0 +1,99 @@
+song:
+  devices:
+    Mini V4-0:
+      deviceName: "IAC Driver Mini V4"
+      midiChannel: 0
+      patchName: "Wendy's Flute"
+      uiName: "Mini V4"
+      muted: 0
+      volume: 38
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 44
+      program: 3
+      bank: 1
+    CS-80 V4-0:
+      deviceName: "IAC Driver CS-80 V4"
+      midiChannel: 0
+      patchName: "Chamber Strings"
+      uiName: "CS-80 V4"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 84
+      program: 4
+      bank: 11
+    Mellotron V-0:
+      deviceName: "IAC Driver Mellotron V"
+      midiChannel: 0
+      patchName: "Strawberry Flutes"
+      uiName: "Mellotron V"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 52
+      program: 7
+      bank: 0
+    Prophet-5 V-0:
+      deviceName: "IAC Driver Prophet-5 V"
+      midiChannel: 0
+      patchName: "25 Trumpet Flute"
+      uiName: "Prophet-5 V"
+      muted: 0
+      volume: 52
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 86
+      program: 2
+      bank: 1
+    Augmented Strings-0:
+      deviceName: "IAC Driver Augmented Strings"
+      midiChannel: 0
+      patchName: "Solo Cello Hybrid"
+      uiName: "Augmented Strings"
+      muted: 0
+      volume: 52
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 42
+      program: 74
+      bank: 2
+    Modular V3-0:
+      deviceName: "IAC Driver Modular V3"
+      midiChannel: 0
+      patchName: "Bass Cell"
+      uiName: "Modular V3"
+      muted: 0
+      volume: 38
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 5
+      bank: 0
+    Clavinet V-0:
+      deviceName: "IAC Driver Clavinet V"
+      midiChannel: 0
+      patchName: "Elctrc Harpsichord I"
+      uiName: "Clavinet V"
+      muted: 0
+      volume: 62
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 56
+      program: 12
+      bank: 0
+    DX7 V-0:
+      deviceName: "IAC Driver DX7 V"
+      midiChannel: 0
+      patchName: "Domenico Scarlatti"
+      uiName: "DX7 V"
+      muted: 0
+      volume: 60
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 72
+      program: 11
+      bank: 4
+  bpm: 86.000052

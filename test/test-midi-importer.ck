@@ -705,6 +705,91 @@ public class MidiImporterTests {
         Assert.equalInt("testBrandenburg3_deviceCount", b3Imp.devices().cap(), 10);
         Assert.equalInt("testBrandenburg3_reachableFrags", Fragment.collectReachable(b3Start).cap(), 11);
 
+        // 14. Integration tests for 9 additional Bach masterpieces
+        [
+            "Flute 2",
+            "Oboe 2",
+            "Solo Violin Vibrato 2",
+            "Classic Organ Pipe Combi Funds 8",
+            "Classic Organ Pipe 4",
+            "Classic Organ Pipe Pos Nazard",
+            "Classic Organ Tutti 1",
+            "Classic Organ Tutti 2",
+            "Classic Organ Pedal Flute 16"
+        ] @=> string bachExtraPresets[];
+        for (0 => int i; i < bachExtraPresets.cap(); i++) {
+            Assert.isTrue("testBachExtraPresetExists_" + bachExtraPresets[i], v3Col.getPreset(bachExtraPresets[i]) != null);
+        }
+
+        [
+            "music/midi/bwv1050-brandenburg-5-mvt1.mid",
+            "music/midi/bwv582-passacaglia-and-fugue.mid",
+            "music/midi/bwv1079-ricercar-a-6.mid",
+            "music/midi/bwv1080-contrapunctus-1.mid",
+            "music/midi/bwv849-wtc1-fugue-04.mid",
+            "music/midi/bwv847-wtc1-fugue-02.mid",
+            "music/midi/bwv1068-air-on-the-g-string.mid",
+            "music/midi/bwv645-wachet-auf.mid",
+            "music/midi/bwv988-goldberg-aria.mid"
+        ] @=> string bePaths[];
+        ["B5", "Pass", "Ric6", "AoF1", "Wtc4", "Wtc2", "Air", "Wach", "Gold"] @=> string beTags[];
+        [48, 384, 384, 384, 240, 240, 192, 384, 384] @=> int beTpqs[];
+        [86.000052, 72.000029, 120.0, 120.0, 143.999885, 65.869355, 35.000015, 60.0, 60.0] @=> float beBpms[];
+        ["4:4", "3:4", "2:2", "2:2", "2:2", "4:4", "4:4", "4:4", "3:4"] @=> string beTimeSigs[];
+        [228, 293, 206, 78, 116, 32, 37, 56, 32] @=> int beBars[];
+        [11011, 11687, 2693, 898, 1316, 754, 1016, 865, 418] @=> int beNotes[];
+
+        MidiFile @ beFiles[9];
+        for (0 => int i; i < 9; i++) {
+            MidiFile.load(bePaths[i]) @=> beFiles[i];
+            Assert.equalInt("test" + beTags[i] + "_loaded", beFiles[i].loaded, 1);
+            Assert.equalInt("test" + beTags[i] + "_format", beFiles[i].format, 1);
+            Assert.equalInt("test" + beTags[i] + "_tpq", beFiles[i].ticksPerQuarter, beTpqs[i]);
+            Assert.equalFloat("test" + beTags[i] + "_bpm", beFiles[i].initialBpm, beBpms[i], 0.01);
+            Assert.equalString("test" + beTags[i] + "_timeSig", beFiles[i].timeSignatureString(), beTimeSigs[i]);
+            Assert.equalInt("test" + beTags[i] + "_totalBars", beFiles[i].totalBars(), beBars[i]);
+            Assert.equalInt("test" + beTags[i] + "_totalNotes", beFiles[i].notes.cap(), beNotes[i]);
+        }
+        Assert.arraysEqualInt("testB5_usedChannels", beFiles[0].usedChannels, [1, 2, 3, 4, 5, 6, 7, 8]);
+        Assert.arraysEqualInt("testPass_usedChannels", beFiles[1].usedChannels, [0, 1, 2, 3, 4, 5, 6]);
+        Assert.arraysEqualInt("testRic6_usedChannels", beFiles[2].usedChannels, [0, 1, 2, 3, 4, 5]);
+        Assert.arraysEqualInt("testAoF1_usedChannels", beFiles[3].usedChannels, [0, 1, 2, 3]);
+        Assert.arraysEqualInt("testWtc4_usedChannels", beFiles[4].usedChannels, [0, 1, 2, 3, 4]);
+        Assert.arraysEqualInt("testWtc2_usedChannels", beFiles[5].usedChannels, [0, 1, 2]);
+        Assert.arraysEqualInt("testAir_usedChannels", beFiles[6].usedChannels, [0, 1, 2, 3]);
+        Assert.arraysEqualInt("testWach_usedChannels", beFiles[7].usedChannels, [0, 1, 2]);
+        Assert.arraysEqualInt("testGold_usedChannels", beFiles[8].usedChannels, [0, 1]);
+
+        // Build fragments for Passacaglia (3/4, 8 frags, 7 devices) and WTC I Fugue 4 (2/2, 3 frags, 5 devices)
+        MockPatch passDevs[7];
+        Patch @ passDevRefs[7];
+        for (0 => int i; i < 7; i++) { passDevs[i] @=> passDevRefs[i]; }
+        MidiImporter passImp(beFiles[1], passDevRefs);
+        passImp.setGate(0.96);
+        passImp.addSection("Theme & Variations 1-4",   1,  40);
+        passImp.addSection("Variations 5-8",          41,  72);
+        passImp.addSection("Variations 9-12",         73, 104);
+        passImp.addSection("Variations 13-16",       105, 140);
+        passImp.addSection("Variations 17-20",       141, 172);
+        passImp.addSection("Fugue: Exposition",      173, 212);
+        passImp.addSection("Fugue: Development",     213, 252);
+        passImp.addSection("Fugue: Climax & Coda",   253, 293);
+        passImp.build() @=> Fragment @ passStart;
+        Assert.equalInt("testPass_deviceCount", passImp.devices().cap(), 7);
+        Assert.equalInt("testPass_reachableFrags", Fragment.collectReachable(passStart).cap(), 8);
+
+        MockPatch wtc4Devs[5];
+        Patch @ wtc4DevRefs[5];
+        for (0 => int i; i < 5; i++) { wtc4Devs[i] @=> wtc4DevRefs[i]; }
+        MidiImporter wtc4Imp(beFiles[4], wtc4DevRefs);
+        wtc4Imp.setGate(0.96);
+        wtc4Imp.addSection("Exposition: Subject I",     1,  35);
+        wtc4Imp.addSection("Triple Fugue: Subject II", 36,  52);
+        wtc4Imp.addSection("Development & Coda",       53, 116);
+        wtc4Imp.build() @=> Fragment @ wtc4Start;
+        Assert.equalInt("testWtc4_deviceCount", wtc4Imp.devices().cap(), 5);
+        Assert.equalInt("testWtc4_reachableFrags", Fragment.collectReachable(wtc4Start).cap(), 3);
+
         recPatch.stopNoteOffScheduler();
         greatRec.stopNoteOffScheduler();
         mDev0.stopNoteOffScheduler();
@@ -719,6 +804,12 @@ public class MidiImporterTests {
         sinfBas.stopNoteOffScheduler();
         for (0 => int i; i < 10; i++) {
             b3Devs[i].stopNoteOffScheduler();
+        }
+        for (0 => int i; i < 7; i++) {
+            passDevs[i].stopNoteOffScheduler();
+        }
+        for (0 => int i; i < 5; i++) {
+            wtc4Devs[i].stopNoteOffScheduler();
         }
         for (0 => int i; i < 8; i++) {
             pDevs[i].stopNoteOffScheduler();

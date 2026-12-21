@@ -1,0 +1,75 @@
+song:
+  devices:
+    Augmented Woodwinds-0:
+      deviceName: "IAC Driver Augmented Woodwinds"
+      midiChannel: 0
+      patchName: "Synthetic Flutes"
+      uiName: "Augmented Woodwinds"
+      muted: 0
+      volume: 48
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 40
+      program: 7
+      bank: 2
+    Mellotron V-0:
+      deviceName: "IAC Driver Mellotron V"
+      midiChannel: 0
+      patchName: "Oboe Solo"
+      uiName: "Mellotron V"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 86
+      program: 3
+      bank: 0
+    Augmented Strings-0:
+      deviceName: "IAC Driver Augmented Strings"
+      midiChannel: 0
+      patchName: "La Viola"
+      uiName: "Augmented Strings"
+      muted: 0
+      volume: 50
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 52
+      program: 54
+      bank: 2
+    CS-80 V4-0:
+      deviceName: "IAC Driver CS-80 V4"
+      midiChannel: 0
+      patchName: "Chamber Strings"
+      uiName: "CS-80 V4"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 76
+      program: 4
+      bank: 11
+    Augmented Brass-0:
+      deviceName: "IAC Driver Augmented Brass"
+      midiChannel: 0
+      patchName: "A New Day"
+      uiName: "Augmented Brass"
+      muted: 0
+      volume: 46
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 46
+      program: 0
+      bank: 1
+    Modular V3-0:
+      deviceName: "IAC Driver Modular V3"
+      midiChannel: 0
+      patchName: "Bass Cell"
+      uiName: "Modular V3"
+      muted: 0
+      volume: 38
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 5
+      bank: 0
+  bpm: 120.000000

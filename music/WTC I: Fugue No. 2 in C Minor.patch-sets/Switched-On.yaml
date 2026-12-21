@@ -1,0 +1,39 @@
+song:
+  devices:
+    DX7 V-0:
+      deviceName: "IAC Driver DX7 V"
+      midiChannel: 0
+      patchName: "Domenico Scarlatti"
+      uiName: "DX7 V"
+      muted: 0
+      volume: 60
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 44
+      program: 11
+      bank: 4
+    Clavinet V-0:
+      deviceName: "IAC Driver Clavinet V"
+      midiChannel: 0
+      patchName: "Instant Funk"
+      uiName: "Clavinet V"
+      muted: 0
+      volume: 62
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 84
+      program: 27
+      bank: 0
+    Mini V4-0:
+      deviceName: "IAC Driver Mini V4"
+      midiChannel: 0
+      patchName: "Low Pluckwave"
+      uiName: "Mini V4"
+      muted: 0
+      volume: 38
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 14
+      bank: 0
+  bpm: 65.869355

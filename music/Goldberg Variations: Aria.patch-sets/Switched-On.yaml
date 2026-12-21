@@ -1,0 +1,27 @@
+song:
+  devices:
+    Augmented Grand Piano-0:
+      deviceName: "IAC Driver Augmented Grand Piano"
+      midiChannel: 0
+      patchName: "Abdict"
+      uiName: "Augmented Grand Piano"
+      muted: 0
+      volume: 42
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 54
+      program: 2
+      bank: 4
+    Augmented Mallets-0:
+      deviceName: "IAC Driver Augmented Mallets"
+      midiChannel: 0
+      patchName: "Dreamy Celesta"
+      uiName: "Augmented Mallets"
+      muted: 0
+      volume: 48
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 74
+      program: 3
+      bank: 2
+  bpm: 60.000000

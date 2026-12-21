@@ -1,0 +1,55 @@
+song:
+  devices:
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Solo Violin Vibrato 2"
+      uiName: "V3"
+      muted: 0
+      volume: 90
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 89
+      bank: 0
+      programChange: 1
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Violin"
+      uiName: "V3"
+      muted: 0
+      volume: 80
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 22
+      bank: 4
+      programChange: 1
+    V3-2:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 2
+      patchName: "Viola"
+      uiName: "V3"
+      muted: 0
+      volume: 80
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 23
+      bank: 4
+      programChange: 1
+    V3-3:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 3
+      patchName: "Contrabass"
+      uiName: "V3"
+      muted: 0
+      volume: 86
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 25
+      bank: 4
+      programChange: 1
+  bpm: 35.000015

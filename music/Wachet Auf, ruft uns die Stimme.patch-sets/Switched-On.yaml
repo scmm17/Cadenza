@@ -1,0 +1,39 @@
+song:
+  devices:
+    Mini V4-0:
+      deviceName: "IAC Driver Mini V4"
+      midiChannel: 0
+      patchName: "Wendy's Flute"
+      uiName: "Mini V4"
+      muted: 0
+      volume: 38
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 44
+      program: 3
+      bank: 1
+    OP-Xa V-0:
+      deviceName: "IAC Driver OP-Xa V"
+      midiChannel: 0
+      patchName: "B-1 French Horn"
+      uiName: "OP-Xa V"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 80
+      program: 10
+      bank: 1
+    Jun-6 V-0:
+      deviceName: "IAC Driver Jun-6 V"
+      midiChannel: 0
+      patchName: "Finger Tribute"
+      uiName: "Jun-6 V"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 7
+      bank: 0
+  bpm: 60.000000

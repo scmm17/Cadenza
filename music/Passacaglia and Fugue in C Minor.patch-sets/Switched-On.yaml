@@ -1,0 +1,87 @@
+song:
+  devices:
+    Synclavier V-0:
+      deviceName: "IAC Driver Synclavier V"
+      midiChannel: 0
+      patchName: "Woodbright"
+      uiName: "Synclavier V"
+      muted: 0
+      volume: 64
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 46
+      program: 17
+      bank: 2
+    Augmented Mallets-0:
+      deviceName: "IAC Driver Augmented Mallets"
+      midiChannel: 0
+      patchName: "Celestial Bells"
+      uiName: "Augmented Mallets"
+      muted: 0
+      volume: 46
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 82
+      program: 0
+      bank: 1
+    B-3 V2-0:
+      deviceName: "IAC Driver B-3 V2"
+      midiChannel: 0
+      patchName: "Church Chords"
+      uiName: "B-3 V2"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 54
+      program: 2
+      bank: 0
+    CS-80 V4-0:
+      deviceName: "IAC Driver CS-80 V4"
+      midiChannel: 0
+      patchName: "Gentle Syn Brass"
+      uiName: "CS-80 V4"
+      muted: 0
+      volume: 56
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 76
+      program: 5
+      bank: 1
+    OP-Xa V-0:
+      deviceName: "IAC Driver OP-Xa V"
+      midiChannel: 0
+      patchName: "B-1 French Horn"
+      uiName: "OP-Xa V"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 42
+      program: 10
+      bank: 1
+    Modular V3-0:
+      deviceName: "IAC Driver Modular V3"
+      midiChannel: 0
+      patchName: "Bass Clear Sub"
+      uiName: "Modular V3"
+      muted: 0
+      volume: 36
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 7
+      bank: 0
+    Jun-6 V-0:
+      deviceName: "IAC Driver Jun-6 V"
+      midiChannel: 0
+      patchName: "48 English Horn"
+      uiName: "Jun-6 V"
+      muted: 0
+      volume: 56
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 84
+      program: 8
+      bank: 1
+  bpm: 72.000029

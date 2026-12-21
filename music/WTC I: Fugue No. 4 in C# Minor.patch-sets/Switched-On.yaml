@@ -1,0 +1,63 @@
+song:
+  devices:
+    Augmented Voices-0:
+      deviceName: "IAC Driver Augmented Voices"
+      midiChannel: 0
+      patchName: "Ah Choir"
+      uiName: "Augmented Voices"
+      muted: 0
+      volume: 46
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 44
+      program: 3
+      bank: 5
+    Solina V2-0:
+      deviceName: "IAC Driver Solina V2"
+      midiChannel: 0
+      patchName: "Blue Strings"
+      uiName: "Solina V2"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 84
+      program: 7
+      bank: 5
+    Jup-8 V4-0:
+      deviceName: "IAC Driver Jup-8 V4"
+      midiChannel: 0
+      patchName: "Clarinet"
+      uiName: "Jup-8 V4"
+      muted: 0
+      volume: 52
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 52
+      program: 1
+      bank: 1
+    Matrix-12 V2-0:
+      deviceName: "IAC Driver Matrix-12 V2"
+      midiChannel: 0
+      patchName: "Horn Ens"
+      uiName: "Matrix-12 V2"
+      muted: 0
+      volume: 50
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 76
+      program: 9
+      bank: 1
+    Modular V3-0:
+      deviceName: "IAC Driver Modular V3"
+      midiChannel: 0
+      patchName: "Bass Clear Sub"
+      uiName: "Modular V3"
+      muted: 0
+      volume: 36
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 7
+      bank: 0
+  bpm: 143.999885

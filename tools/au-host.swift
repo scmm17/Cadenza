@@ -347,6 +347,7 @@ final class HostedSynth {
     var isPoppedOut: Bool = false
     var midiDest: MIDIEndpointRef = 0
     var activeNotes: Set<UInt16> = []
+    var recentNotes: Set<UInt16> = []
     var paramToCC: [UInt64: MidiCCMapping] = [:]
     var paramObserverToken: AUParameterObserverToken?
     var suppressOutgoingUntil: TimeInterval = 0
@@ -569,32 +570,44 @@ final class AUHostController {
         return Unmanaged.passUnretained(nsKey).toOpaque()
     }
 
-    private func releaseAllActiveNotes(for hosted: HostedSynth, channel: UInt8? = nil) {
-        guard !hosted.activeNotes.isEmpty else { return }
-        guard let scheduleMIDI = hosted.avUnit.auAudioUnit.scheduleMIDIEventBlock else {
-            if let ch = channel {
-                hosted.activeNotes = hosted.activeNotes.filter { UInt8(($0 >> 8) & 0x0F) != ch }
-            } else {
-                hosted.activeNotes.removeAll()
-            }
-            return
-        }
+    private func releaseAllActiveNotes(for hosted: HostedSynth, channel: UInt8? = nil, hardReset: Bool = false) {
+        let allTracked = hosted.activeNotes.union(hosted.recentNotes)
         let notesToRelease: [UInt16]
         if let ch = channel {
-            notesToRelease = hosted.activeNotes.filter { UInt8(($0 >> 8) & 0x0F) == ch }
+            notesToRelease = allTracked.filter { UInt8(($0 >> 8) & 0x0F) == ch }
         } else {
-            notesToRelease = Array(hosted.activeNotes)
+            notesToRelease = Array(allTracked)
         }
-        for noteKey in notesToRelease {
-            let noteCh = UInt8((noteKey >> 8) & 0x0F)
-            let noteNum = UInt8(noteKey & 0x7F)
-            let offMsg: [UInt8] = [0x80 | noteCh, noteNum, 0]
-            offMsg.withUnsafeBufferPointer { buf in
-                if let base = buf.baseAddress {
-                    scheduleMIDI(AUEventSampleTimeImmediate, 0, offMsg.count, base)
+        if let scheduleMIDI = hosted.avUnit.auAudioUnit.scheduleMIDIEventBlock {
+            for noteKey in notesToRelease {
+                let noteCh = UInt8((noteKey >> 8) & 0x0F)
+                let noteNum = UInt8(noteKey & 0x7F)
+                let offMsg: [UInt8] = [0x80 | noteCh, noteNum, 0]
+                offMsg.withUnsafeBufferPointer { buf in
+                    if let base = buf.baseAddress {
+                        scheduleMIDI(AUEventSampleTimeImmediate, 0, offMsg.count, base)
+                    }
                 }
             }
-            hosted.activeNotes.remove(noteKey)
+            let sustainChannels: [UInt8] = channel.map { [$0] } ?? [0, 1, 2, 3]
+            for c in sustainChannels {
+                let susOff: [UInt8] = [0xB0 | (c & 0x0F), 64, 0]
+                susOff.withUnsafeBufferPointer { buf in
+                    if let base = buf.baseAddress {
+                        scheduleMIDI(AUEventSampleTimeImmediate, 0, susOff.count, base)
+                    }
+                }
+            }
+        }
+        if let ch = channel {
+            hosted.activeNotes = hosted.activeNotes.filter { UInt8(($0 >> 8) & 0x0F) != ch }
+            hosted.recentNotes = hosted.recentNotes.filter { UInt8(($0 >> 8) & 0x0F) != ch }
+        } else {
+            hosted.activeNotes.removeAll()
+            hosted.recentNotes.removeAll()
+        }
+        if hardReset {
+            hosted.avUnit.reset()
         }
     }
 
@@ -616,7 +629,7 @@ final class AUHostController {
                         continue
                     }
                     if cc == 120 || cc == 123 {
-                        releaseAllActiveNotes(for: hosted, channel: ch)
+                        releaseAllActiveNotes(for: hosted, channel: ch, hardReset: cc == 120)
                     } else {
                         let cacheKey = "\(ch):\(cc)"
                         if let recent = hosted.recentOutgoingCC[cacheKey], recent.val == val, (now - recent.time) < 0.15 {
@@ -631,6 +644,7 @@ final class AUHostController {
                     let noteKey = (UInt16(ch) << 8) | UInt16(msg[1] & 0x7F)
                     if msg[2] > 0 {
                         hosted.activeNotes.insert(noteKey)
+                        hosted.recentNotes.insert(noteKey)
                     } else {
                         hosted.activeNotes.remove(noteKey)
                     }
@@ -1777,7 +1791,7 @@ final class AUHostController {
         if let src = connectedSources.removeValue(forKey: key) {
             MIDIPortDisconnectSource(midiInPort, src)
         }
-        releaseAllActiveNotes(for: hosted)
+        releaseAllActiveNotes(for: hosted, hardReset: true)
         // Park in standby rather than detaching/disposing in-process AUs mid-session;
         // Arturia/JUCE AUs can crash if AudioComponentInstanceDispose runs while
         // CFRunLoopSource callbacks are still queued on the main thread.
@@ -1823,16 +1837,14 @@ final class AUHostController {
             )
         }
 
-        if !activeKeys.isEmpty {
-            // Unload any previously hosted synths that are no longer in the song's device list
-            for existingKey in Array(hostedByKey.keys) where !activeKeys.contains(existingKey) {
-                if activeSynth?.key == existingKey { continue }
-                unloadHostedSynth(key: existingKey)
-            }
-            loadQueue.removeAll { req in
-                let k = normalizeSynthKey(!req.appName.isEmpty ? req.appName : req.uiName)
-                return !activeKeys.contains(k)
-            }
+        // Unload any previously hosted synths that are no longer in the song's device list
+        // (including when switching to a song/patch set with zero Arturia synths).
+        for existingKey in Array(hostedByKey.keys) where !activeKeys.contains(existingKey) {
+            unloadHostedSynth(key: existingKey)
+        }
+        loadQueue.removeAll { req in
+            let k = normalizeSynthKey(!req.appName.isEmpty ? req.appName : req.uiName)
+            return !activeKeys.contains(k)
         }
 
         for req in requests {

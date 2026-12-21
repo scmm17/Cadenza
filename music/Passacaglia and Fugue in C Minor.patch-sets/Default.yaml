@@ -1,0 +1,94 @@
+song:
+  devices:
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Classic Organ Pipe Combi Funds 8"
+      uiName: "V3"
+      muted: 0
+      volume: 86
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 44
+      bank: 1
+      programChange: 1
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Classic Organ Pipe 4"
+      uiName: "V3"
+      muted: 0
+      volume: 74
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 73
+      bank: 0
+      programChange: 1
+    V3-2:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 2
+      patchName: "Classic Organ Pipe Pos Nazard"
+      uiName: "V3"
+      muted: 0
+      volume: 82
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 43
+      bank: 1
+      programChange: 1
+    V3-3:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 3
+      patchName: "Classic Organ Tutti 1"
+      uiName: "V3"
+      muted: 0
+      volume: 74
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 41
+      bank: 1
+      programChange: 1
+    V3-4:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 4
+      patchName: "Classic Organ Tutti 2"
+      uiName: "V3"
+      muted: 0
+      volume: 80
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 42
+      bank: 1
+      programChange: 1
+    V3-5:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 5
+      patchName: "Classic Organ Pedal Flute 16"
+      uiName: "V3"
+      muted: 0
+      volume: 90
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 45
+      bank: 1
+      programChange: 1
+    V3-6:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 6
+      patchName: "Classic Organ Pipe 4"
+      uiName: "V3"
+      muted: 0
+      volume: 70
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 73
+      bank: 0
+      programChange: 1
+  bpm: 72.000029
