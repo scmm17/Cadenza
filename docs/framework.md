@@ -47,7 +47,8 @@ All song scripts import a single entry point: `@import "../framework/cadenza.ck"
 | `framework/generators/bass-part.ck` | `BassPart`, `BassStepOverride` (walking, riff, sparse, stop-time, turnarounds) |
 | `framework/generators/comp-part.ck` | `CompPart`, `LeftHandGroovePart` (voicing/rhythm comping + piano/Wurli left-hand grooves) |
 | `framework/generators/improv-part.ck` | `ImprovPart`, `ImprovProfile`, `OrnamentConfig`, `ImprovMotifStep` (live improvising soloist) |
-| `framework/control/midi-mapper.ck` | `MidiMapper` (keyboard-to-active-synth MIDI forwarder) |
+| `framework/control/midi-mapper.ck` | `MidiMapper` (legacy keyboard-to-synth MIDI forwarder) |
+| `framework/control/keyboard-controller.ck` | `KeyboardController`, `KeyboardRoute` (dynamic per-device MIDI keyboard routing) |
 | `framework/control/launch-control.ck` | `LaunchControl`, `ControlChange` (Launch Control XL input & LEDs) |
 | `framework/control/keyboard-control.ck` | `KeyboardControl` (terminal `KBHit` loop) |
 | `framework/control/osc-control.ck` | `OscControl` (OSC `:9449` receiver & dispatcher — see [osc-protocol.md](osc-protocol.md)) |

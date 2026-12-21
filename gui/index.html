@@ -362,6 +362,21 @@
   </div>
 </dialog>
 
+<span id="deviceContextMenuAnchor" class="menu-anchor" aria-hidden="true"></span>
+<div id="deviceContextMenu" class="cadenza-context-menu" popover="auto">
+  <div focusgroup="menu nomemory" aria-label="Device actions">
+    <button id="ctxKeyboardTrigger" type="button" class="ctx-menu-item ctx-submenu-trigger"
+      aria-haspopup="menu" aria-expanded="false"
+      commandfor="ctxKeyboardSubmenu" command="toggle-popover">
+      <span class="ctx-menu-label">Keyboard</span>
+      <span class="hint" aria-hidden="true">›</span>
+    </button>
+    <div id="ctxKeyboardSubmenu" class="cadenza-context-menu cadenza-context-submenu" popover="auto">
+      <div id="ctxKeyboardSubmenuList" focusgroup="menu nomemory" aria-labelledby="ctxKeyboardTrigger"></div>
+    </div>
+  </div>
+</div>
+
 <script src="/vendor/cytoscape.min.js"></script>
 <script type="module" src="/js/main.js"></script>
 </body>

@@ -217,9 +217,6 @@ public class PatchSetStore
                         }
                     }
                     p.loadConfig(patchConfig);
-                    if (song.currentDevice == p) {
-                        song.setMidiThruChannel(p.midiChannel);
-                    }
                 } else {
                     p.uiName + "-" + Std.itoa(p.midiChannel) => string propName;
                     <<< "Warning: Config for patch ", propName, " not found in YAML." >>>;

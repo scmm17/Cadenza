@@ -67,7 +67,7 @@ imp.addSection("Saxophone Interlude",      47, 54);
 imp.addSection("Synth Fanfare II",         55, 59);
 imp.addSection("Main Theme Reprise",       60, 67);
 imp.addSection("Full Band Finale",         68, 83);
-imp.addSection("Bass Outro",               84, 91);
+// imp.addSection("Bass Outro",               84, 91);
 
 // Build linearly-linked Fragment chain (ends cleanly and pauses after m. 91)
 imp.build() @=> Fragment @ startFrag;

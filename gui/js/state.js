@@ -40,6 +40,7 @@ export const state = {
   patchSetLoadTimer: null,
   auUiEdits: {},
   synthReadiness: { ready: true, reason: '', pending: [], settling: [] },
+  midiKeyboards: [],
   ignoreNotesUntil: 0,
   audioOutputState: {
     loading: false,
@@ -74,6 +75,7 @@ const ui = {
   onSynthUiStatus: () => {},
   closeSynthUi: () => {},
   onAudioOutputDevices: () => {},
+  onMidiKeyboards: () => {},
   syncPresetModalControls: () => {},
   syncUniversalPresetControls: () => {},
 };
@@ -700,6 +702,9 @@ export function connect() {
         syncModeButtons();
       } else if (msg.type === 'audioOutputDevices') {
         ui.onAudioOutputDevices(msg.data);
+      } else if (msg.type === 'midiKeyboards') {
+        state.midiKeyboards = Array.isArray(msg.data) ? msg.data : [];
+        ui.onMidiKeyboards();
       }
     } catch (e) {
       console.error('Parse error:', e);

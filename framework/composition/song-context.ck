@@ -76,6 +76,8 @@ public class SongContext
     fun void replaceDevice(int idx, Patch @ newPatch) {}
     fun void setDeviceSynth(int devIdx, string synthUiName) {}
     fun void setDeviceChannel(int devIdx, int channel) {}
+    fun void setDeviceKeyboard(int devIdx, string keyboardName) {}
+    fun string getDeviceKeyboard(int devIdx0) { return ""; }
     fun void setNextPreset(int volume) {}
     fun void setPreviousPreset(int volume) {}
     fun void setNextPresetCategory(int volume) {}

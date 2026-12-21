@@ -95,7 +95,8 @@ public class StateBroadcaster
                 j + "\"muted\":"           + p.userMuted                              + "," => j;
                 j + "\"soloed\":"          + (song.isPatchSoloed(p) ? 1 : 0)          + "," => j;
                 j + "\"active\":"          + (p == song.currentDevice ? 1 : 0)        + "," => j;
-                j + "\"playing\":"         + isPlaying(song, p)                       + "}" => j;
+                j + "\"playing\":"         + isPlaying(song, p)                       + "," => j;
+                j + "\"keyboard\":\""      + escJson(song.getDeviceKeyboard(dNum))    + "\"}" => j;
                 1 => first;
             }
             dNum++;

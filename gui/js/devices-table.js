@@ -9,6 +9,7 @@ import {
 } from './state.js';
 import { DEVICE_COLORS, clearDrumCache, isDrumDevice } from './piano-roll.js';
 import { getSelectedSynthUiDevIdx, selectDeviceForSynthUi, syncAuHostDevicesFromState } from './synth-ui.js';
+import { openDeviceContextMenu } from './device-context-menu.js';
 
 let activeDrag = null;
 let activeInlineEdit = null;
@@ -268,7 +269,14 @@ export function renderDevicesTable() {
 
   const rows = s.devices.map(dev => {
     normalizeMoogDevicePatchName(dev);
-    const icons = dev.playing === 1 ? '&#x2611;&#xFE0F;' : '';
+    let icons = dev.playing === 1 ? '&#x2611;&#xFE0F;' : '';
+    if (dev.keyboard) {
+      const kbMeta = Array.isArray(state.midiKeyboards)
+        ? state.midiKeyboards.find(k => k && (k.midiName === dev.keyboard || k.id === dev.keyboard))
+        : null;
+      const kbLabel = (kbMeta && kbMeta.label) ? kbMeta.label : dev.keyboard;
+      icons += '<span class="kbd-ctrl-indicator" title="Keyboard: ' + esc(kbLabel) + '" aria-label="Controlled by ' + esc(kbLabel) + '">🎹</span>';
+    }
 
     const cls = [
       dev.active === 1 ? 'row-active' : '',
@@ -757,6 +765,15 @@ export function initDevicesEvents() {
       modalCallbacks.openUniversalPresetModal(devIdx);
     });
 
+    wrap.addEventListener('contextmenu', (e) => {
+      const row = e.target.closest('tr[data-dev]');
+      if (!row) return;
+      const devIdx = parseInt(row.dataset.dev, 10);
+      if (isNaN(devIdx)) return;
+      e.preventDefault();
+      openDeviceContextMenu(devIdx, e.clientX, e.clientY);
+    });
+
     wrap.addEventListener('change', (e) => {
       const target = e.target;
       if (target.classList.contains('cell-synth-select')) {
@@ -807,5 +824,9 @@ export function initDevicesEvents() {
       activeDrag = null;
       setTimeout(() => { state.isDragging = false; }, 400);
     }
+  });
+
+  document.addEventListener('cadenza:devicesUpdated', () => {
+    renderDevicesTable();
   });
 }

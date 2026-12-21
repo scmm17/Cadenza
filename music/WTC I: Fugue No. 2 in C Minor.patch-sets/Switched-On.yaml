@@ -18,7 +18,7 @@ song:
       patchName: "Instant Funk"
       uiName: "Clavinet V"
       muted: 0
-      volume: 62
+      volume: 107
       filterCutoff: -1
       filterResonance: -1
       pan: 84
@@ -30,7 +30,7 @@ song:
       patchName: "Low Pluckwave"
       uiName: "Mini V4"
       muted: 0
-      volume: 38
+      volume: 20
       filterCutoff: -1
       filterResonance: -1
       pan: 64

@@ -69,6 +69,7 @@
 
 // 4. Control & display
 @import "control/midi-mapper.ck"
+@import "control/keyboard-controller.ck"
 @import "control/terminal-display.ck"
 @import "control/state-broadcaster.ck"
 @import "control/launch-control.ck"

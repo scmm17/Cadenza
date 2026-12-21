@@ -12,6 +12,7 @@
       "deviceName": "HYDRASYNTH EXPLORER",
       "fixedChannel": 0,
       "maxChannels": 1,
+      "hasKeyboard": true,
       "defaultPreset": "A001"
     },
     "SH-4d": {
@@ -33,6 +34,7 @@
       "deviceName": "Moog Messenger",
       "fixedChannel": 0,
       "maxChannels": 1,
+      "hasKeyboard": true,
       "defaultPreset": "Messenger: 1"
     },
     "RD-6": {

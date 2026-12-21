@@ -167,6 +167,10 @@ public class OscControl
             e.getInt() => int devIdx;
             e.getInt() => int ch;
             song.setDeviceChannel(devIdx, ch);
+        } else if (cmd == "setKeyboard") {
+            e.getInt() => int devIdx;
+            e.getString() => string keyboardName;
+            song.setDeviceKeyboard(devIdx, keyboardName);
         } else if (cmd == "loadPatchSet") {
             e.getString() => string setName;
             song.loadPatchSet(setName);
@@ -213,6 +217,7 @@ public class OscControl
         spork ~ listen(recv.event("/cadenza/setPreset, is"),      "setPreset");
         spork ~ listen(recv.event("/cadenza/setSynth, is"),       "setSynth");
         spork ~ listen(recv.event("/cadenza/setChannel, ii"),     "setChannel");
+        spork ~ listen(recv.event("/cadenza/setKeyboard, is"),    "setKeyboard");
         spork ~ listen(recv.event("/cadenza/loadPatchSet, s"),    "loadPatchSet");
         spork ~ listen(recv.event("/cadenza/setPatchSetName, ss"),"setPatchSetName");
         spork ~ listen(recv.event("/cadenza/createPatchSet, ss"), "createPatchSet");

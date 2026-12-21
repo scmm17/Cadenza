@@ -485,6 +485,70 @@ public class Patch
         gma.send(msg);
     }
 
+    // ── Live keyboard performance helpers (bypass muted & endingSustainArmed) ─
+    fun void sendLiveNoteOn(int note, int velocity)
+    {
+        if (note < 0) 0 => note;
+        if (note > 127) 127 => note;
+        if (velocity < 1) 1 => velocity;
+        if (velocity > 127) 127 => velocity;
+        beforeNoteOn();
+        GuiLink.sendNoteOn(devIndex, note, velocity);
+        MidiMsg msg;
+        0x90 | midiChannel => msg.data1;
+        note => msg.data2;
+        velocity => msg.data3;
+        gma.send(msg);
+    }
+
+    fun void sendLiveNoteOff(int note)
+    {
+        if (note < 0) 0 => note;
+        if (note > 127) 127 => note;
+        GuiLink.sendNoteOff(devIndex, note);
+        MidiMsg msg;
+        0x80 | midiChannel => msg.data1;
+        note => msg.data2;
+        0 => msg.data3;
+        gma.send(msg);
+    }
+
+    fun void sendLiveCC(int cc, int value)
+    {
+        if (cc < 0) 0 => cc;
+        if (cc > 127) 127 => cc;
+        if (value < 0) 0 => value;
+        if (value > 127) 127 => value;
+        sendControllerChange(cc, value);
+    }
+
+    fun void sendLivePitchBend(int lsb, int msb)
+    {
+        MidiMsg msg;
+        0xE0 | midiChannel => msg.data1;
+        lsb & 0x7F => msg.data2;
+        msb & 0x7F => msg.data3;
+        gma.send(msg);
+    }
+
+    fun void sendLiveChannelPressure(int pressure)
+    {
+        MidiMsg msg;
+        0xD0 | midiChannel => msg.data1;
+        pressure & 0x7F => msg.data2;
+        0 => msg.data3;
+        gma.send(msg);
+    }
+
+    fun void sendLivePolyPressure(int note, int pressure)
+    {
+        MidiMsg msg;
+        0xA0 | midiChannel => msg.data1;
+        note & 0x7F => msg.data2;
+        pressure & 0x7F => msg.data3;
+        gma.send(msg);
+    }
+
     fun void noteOffFun(int note, dur duration, int gen)
     {
         duration => now;

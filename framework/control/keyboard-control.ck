@@ -14,9 +14,6 @@ public class KeyboardControl
         if (song.currentDevice == null && song.devices[0] != null) {
             song.devices[0] @=> song.currentDevice;
         }
-        if (song.currentDevice != null) {
-            song.setMidiThruChannel(song.currentDevice.midiChannel);
-        }
 
         while (true) {
             kb => now;

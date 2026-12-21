@@ -1965,3 +1965,231 @@ dialog.sequence-editor-dialog:is(:popover-open, .\:popover-open, .is-open) {
 .seq-editor-error[hidden] {
   display: none;
 }
+
+/* ─── Device Row Keyboard Indicator ───────────────────────────────────────── */
+.status-icons {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.kbd-ctrl-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  filter: drop-shadow(0 0 5px rgba(6, 182, 212, 0.45));
+  cursor: default;
+}
+
+/* ─── Device Context Menu & Submenu ───────────────────────────────────────── */
+.menu-anchor {
+  position: fixed;
+  inline-size: 0;
+  block-size: 0;
+  pointer-events: none;
+}
+
+.cadenza-context-menu {
+  margin: 0;
+  padding: 4px;
+  min-inline-size: 170px;
+  max-inline-size: min(300px, calc(100vw - 16px));
+  background: #100e20;
+  color: var(--text-primary);
+  border: 1px solid var(--border-bright);
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 18px rgba(124, 58, 237, 0.18);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 12.5px;
+  z-index: 400;
+}
+
+@supports (position-area: block-end) {
+  .cadenza-context-menu {
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    inset: auto;
+  }
+
+  .cadenza-context-submenu {
+    position-area: inline-end span-block-end;
+    position-try-fallbacks: flip-inline, flip-block, --ctx-below;
+    overflow: visible;
+  }
+
+  @position-try --ctx-below {
+    position-area: block-end span-inline-end;
+    margin-inline-start: 1rem;
+    min-inline-size: 0;
+    max-inline-size: calc(100% - 1rem);
+  }
+}
+
+@supports not (position-area: block-end) {
+  .cadenza-context-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+@supports not selector(:popover-open) {
+  .cadenza-context-menu:not(.\:popover-open):not(.is-open) {
+    display: none;
+  }
+  .cadenza-context-menu.is-open {
+    display: block;
+  }
+}
+
+.cadenza-context-menu:is(:popover-open, .\:popover-open, .is-open) {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cadenza-context-menu {
+    opacity: 0;
+    transition: opacity, translate, display, overlay;
+    transition-duration: 0.14s;
+    transition-behavior: allow-discrete;
+  }
+  @supports selector(:popover-open) {
+    .cadenza-context-menu {
+      translate: 0 -0.25rem;
+    }
+    .cadenza-context-menu:popover-open {
+      opacity: 1;
+      translate: 0 0;
+      transition-duration: 0.1s;
+    }
+    @starting-style {
+      .cadenza-context-menu:popover-open {
+        opacity: 0;
+        translate: 0 -0.25rem;
+      }
+    }
+  }
+}
+
+.cadenza-context-menu > [focusgroup~="menu"] {
+  --menu-icon-size: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  inline-size: 100%;
+  padding: 6px 10px 6px 6px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item::before {
+  content: "";
+  flex: none;
+  inline-size: var(--menu-icon-size);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item[aria-checked="true"]::before {
+  content: "✓" / "";
+  color: var(--cyan);
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item:hover:not(:disabled),
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item[aria-expanded="true"] {
+  background: rgba(124, 58, 237, 0.28);
+  color: #fff;
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item:focus-visible {
+  background: rgba(124, 58, 237, 0.34);
+  color: #fff;
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item:disabled {
+  color: var(--text-dim);
+  cursor: default;
+  opacity: 0.8;
+}
+
+.cadenza-context-menu .ctx-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cadenza-context-menu .hint {
+  margin-inline-start: auto;
+  padding-inline-start: 14px;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.cadenza-context-menu .ctx-submenu-trigger .hint {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* Safe pointer triangle for diagonal movement from trigger into submenu */
+.cadenza-context-submenu {
+  overflow: visible;
+}
+.cadenza-context-submenu[data-bridge]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  z-index: -1;
+}
+@supports (width: calc(sign(1px) * 1px)) {
+  .cadenza-context-submenu[data-bridge]::before {
+    position: absolute;
+    inset: -100vh -100vw;
+    --bridge-slack: 5px;
+    --bridge-side: sign(var(--pointer-x));
+    --bridge-edge: calc(50% + var(--bridge-side) * (50% - 100vw));
+    --bridge-apex: calc(100vw + var(--pointer-x) + var(--bridge-side) * var(--bridge-slack));
+    clip-path: polygon(
+      var(--bridge-apex) calc(100vh + var(--pointer-y) - var(--bridge-slack)),
+      var(--bridge-edge) 100vh,
+      var(--bridge-edge) calc(100% - 100vh),
+      var(--bridge-apex) calc(100vh + var(--pointer-y) + var(--bridge-slack))
+    );
+  }
+}
+@supports not (width: calc(sign(1px) * 1px)) {
+  .cadenza-context-submenu[data-bridge]::before {
+    position: absolute;
+    inset: -100vh -100vw;
+    --bridge-slack: 5px;
+    --bridge-edge: clamp(100vw, 50% + var(--pointer-x) * 1e6, 100% - 100vw);
+    --bridge-apex: calc(100vw + var(--pointer-x) + clamp(-1 * var(--bridge-slack), var(--pointer-x) * 1e6, var(--bridge-slack)));
+    clip-path: polygon(
+      var(--bridge-apex) calc(100vh + var(--pointer-y) - var(--bridge-slack)),
+      var(--bridge-edge) 100vh,
+      var(--bridge-edge) calc(100% - 100vh),
+      var(--bridge-apex) calc(100vh + var(--pointer-y) + var(--bridge-slack))
+    );
+  }
+}

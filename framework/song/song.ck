@@ -14,6 +14,7 @@
 @import "patch-set-store.ck"
 @import "sequence-store.ck"
 @import "../control/midi-mapper.ck"
+@import "../control/keyboard-controller.ck"
 @import "../control/terminal-display.ck"
 @import "../control/state-broadcaster.ck"
 @import "../control/launch-control.ck"
@@ -32,7 +33,7 @@ public class Song extends SongState
     Mixer mixer;
     PatchSetStore @ patchSetStore;
     SequenceStore @ sequenceStore;
-    MidiMapper @ midiThru;
+    KeyboardController @ keyboardController;
     LaunchControl @ launchControl;
     TerminalDisplay terminalDisplay;
     StateBroadcaster stateBroadcaster;
@@ -124,7 +125,7 @@ public class Song extends SongState
         }
 
         new PatchSetStore(this) @=> patchSetStore;
-        new MidiMapper("HYDRASYNTH EXPLORER", "U2MIDI Pro", 1) @=> midiThru;
+        new KeyboardController(this) @=> keyboardController;
         new LaunchControl(this) @=> launchControl;
         new OscControl(this) @=> oscControl;
 
@@ -138,7 +139,6 @@ public class Song extends SongState
             initFrag.parts @=> currentParts;
         }
 
-        spork ~ midiThru.startEventLoop();
         spork ~ launchControl.startEventLoop();
         spork ~ keyboardControl.keyboardLoop(this);
         spork ~ oscControl.oscControlLoop();
@@ -320,9 +320,22 @@ public class Song extends SongState
 
     fun void setMidiThruChannel(int ch)
     {
-        if (midiThru != null) {
-            ch => midiThru.outputChannel;
+    }
+
+    fun void setDeviceKeyboard(int devIdx, string keyboardName)
+    {
+        if (keyboardController != null) {
+            keyboardController.setDeviceKeyboard(devIdx - 1, keyboardName);
         }
+        notifyStateChanged();
+    }
+
+    fun string getDeviceKeyboard(int devIdx0)
+    {
+        if (keyboardController != null) {
+            return keyboardController.getKeyboardForDevice(devIdx0);
+        }
+        return "";
     }
 
     fun int selectDevice(int idx)
@@ -331,7 +344,6 @@ public class Song extends SongState
             return 0;
         }
         devices[idx] @=> currentDevice;
-        setMidiThruChannel(currentDevice.midiChannel);
         currentDevice.syncPresetCursor();
         return 1;
     }
@@ -349,6 +361,9 @@ public class Song extends SongState
     fun void replaceDevice(int idx, Patch @ newPatch)
     {
         if (idx < 0 || idx >= devices.cap() || newPatch == null) return;
+        if (keyboardController != null) {
+            keyboardController.onBeforeDeviceChange(idx);
+        }
         devices[idx] @=> Patch @ oldPatch;
         if (oldPatch != null && oldPatch != newPatch) {
             oldPatch.stopNoteOffScheduler();
@@ -359,7 +374,9 @@ public class Song extends SongState
 
         if (currentDevice == oldPatch) {
             newPatch @=> currentDevice;
-            setMidiThruChannel(newPatch.midiChannel);
+        }
+        if (keyboardController != null) {
+            keyboardController.onAfterDeviceChange(idx);
         }
 
         mixer.replacePatchReference(oldPatch, newPatch);
@@ -425,9 +442,15 @@ public class Song extends SongState
             notifyStateChanged();
             return;
         }
+        if (keyboardController != null) {
+            keyboardController.onBeforeDeviceChange(idx);
+        }
         p.sendAllNotesOff();
         newMidiChannel => p.midiChannel;
         p.onChannelChanged(channel);
+        if (keyboardController != null) {
+            keyboardController.onAfterDeviceChange(idx);
+        }
         selectDevice(idx);
         p.updateControllers();
         notifyStateChanged();
@@ -575,6 +598,9 @@ public class Song extends SongState
             launchControl.setActiveMutedLED(0, muteBase, red);
             launchControl.setLED(0, CadenzaConstants.LC_MUTE_MODE(), green, false);
             launchControl.setLED(0, CadenzaConstants.LC_SOLO_MODE(), green, false);
+        }
+        if (keyboardController != null) {
+            keyboardController.shutdown();
         }
         for (Patch device : devices) {
             if (device != null) {

@@ -8,6 +8,7 @@ const patchSets = require('./patch-sets');
 const sequences = require('./sequences');
 const auHost = require('./au-host-bridge');
 const localPrefs = require('./local-prefs');
+const { listMidiKeyboards } = require('./midi-inputs');
 
 const ARTURIA_APPS_DIR = '/Applications/Arturia';
 const ARTURIA_LIB_ROOT = '/Library/Arturia';
@@ -63,6 +64,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     lastSyncedSynthSig: '',
     lastAuUiEdits: {},
     lastSynthReadiness: { ready: true, reason: '', pending: [], settling: [] },
+    lastMidiKeyboards: [],
   };
 
   const AUTO_RESYNC_COOLDOWN_MS = 15000;
@@ -766,6 +768,19 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     }).catch(() => {});
   }
 
+  function sendMidiKeyboards(ws) {
+    listMidiKeyboards(loadPresetCatalog()).then((data) => {
+      shared.lastMidiKeyboards = Array.isArray(data) ? data : [];
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'midiKeyboards', data: shared.lastMidiKeyboards }));
+      }
+    }).catch(() => {
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'midiKeyboards', data: shared.lastMidiKeyboards || [] }));
+      }
+    });
+  }
+
   function handleBrowserCommand(cmd, ws) {
     const simple = SIMPLE_OSC_COMMANDS[cmd.type];
     if (simple) {
@@ -1064,6 +1079,20 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         }
         break;
       }
+      case 'getMidiKeyboards': {
+        sendMidiKeyboards(ws);
+        break;
+      }
+      case 'setKeyboard': {
+        const { devIdx, keyboardName } = cmd.value || cmd || {};
+        if (devIdx != null) {
+          const idxNum = parseInt(devIdx, 10);
+          const kbName = String(keyboardName || '');
+          console.log(`→ ChucK: /cadenza/setKeyboard dev=${idxNum} keyboard="${kbName}"`);
+          chuckClient.send('/cadenza/setKeyboard', idxNum, kbName);
+        }
+        break;
+      }
       case 'getPatchSets': {
         const songName = patchSets.getActiveSongName(
           cmd.value && cmd.value.songName,
@@ -1330,7 +1359,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     }
   }
 
-  return { shared, handleBrowserCommand, sendAudioOutputStatus };
+  return { shared, handleBrowserCommand, sendAudioOutputStatus, sendMidiKeyboards };
 }
 
 module.exports = { createOscBridge };

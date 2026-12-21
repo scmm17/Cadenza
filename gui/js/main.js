@@ -98,9 +98,17 @@ import {
   popoutSynthUi,
   closeSynthUi,
 } from './synth-ui.js';
+import {
+  initDeviceContextMenu,
+  refreshDeviceContextMenu,
+  closeDeviceContextMenu,
+} from './device-context-menu.js';
 
 registerUiCallbacks({
-  render,
+  render: () => {
+    render();
+    refreshDeviceContextMenu();
+  },
   updateGraph,
   clearNotes: () => {
     clearNotes();
@@ -129,8 +137,15 @@ registerUiCallbacks({
   renderDiffModal,
   syncTempoSlider,
   onSynthUiStatus,
-  closeSynthUi,
+  closeSynthUi: () => {
+    closeDeviceContextMenu();
+    closeSynthUi();
+  },
   onAudioOutputDevices,
+  onMidiKeyboards: () => {
+    refreshDeviceContextMenu();
+    render();
+  },
   syncPresetModalControls,
   syncUniversalPresetControls,
 });
@@ -197,6 +212,7 @@ document.addEventListener('click', (e) => {
 });
 
 initDevicesEvents();
+initDeviceContextMenu();
 initModals();
 initSequencerModals();
 initUniversalPresetModal();

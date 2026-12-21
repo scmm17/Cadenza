@@ -51,6 +51,7 @@ All `devIdx` arguments are **1-based** (`1`–`16`). All MIDI `channel` argument
 | `/cadenza/pan` | `ii` | Set stereo pan (`devIdx`, `-64`–`63`; stored as `0`–`127` with `64` center, CC 10 except on Moog). |
 | `/cadenza/setSynth` | `is` | Replace device synth (`devIdx`, `uiName` e.g. `"V3"`, `"Hydrasynth"`, `"SH-4d"`, `"S-1"`, `"Moog"`, `"RD-6"`, `"Acid V"`, `"Augmented Mallets"`). |
 | `/cadenza/setChannel` | `ii` | Change device MIDI channel (`devIdx`, `1`–`16`). |
+| `/cadenza/setKeyboard` | `is` | Assign or clear a live MIDI keyboard controller for a device (`devIdx`, `keyboardName` or `""` to turn off). |
 
 ### Presets & Patch Sets
 
@@ -121,7 +122,8 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
       "muted": 0,
       "soloed": 0,
       "active": 1,
-      "playing": 0
+      "playing": 0,
+      "keyboard": ""
     }
   ],
   "repeatIndex": 1,
@@ -164,9 +166,10 @@ Valid `timeSignature` values are `"4:4"` (default), `"3:4"`, `"6:8"`, and `"5:4"
 | `noteOn` | `dev, note, vel` | Piano-roll note-on. |
 | `noteOff` | `dev, note` | Piano-roll note-off. |
 | `allNotesOff` | `dev` | Piano-roll all-notes-off. |
+| `midiKeyboards` | `data: { id, label, midiName }[]` | Available hardware MIDI keyboard controllers discovered via `chuck --probe`. |
 
 ### Browser → Server (`{ type, value }`)
 
 - **Simple OSC pass-throughs:** `device`, `golden`, `allMode`, `save`, `shutdown`, `play`, `pause`, `restart`, `nextFragment`, `loopFragment`, `muteDevice`, `soloDevice`, `prevPresetCat`, `prevPreset`, `nextPreset`, `nextPresetCat`, `setTempo`.
-- **Parameterized OSC commands:** `setParam` (`{ devIdx, param, value }`), `setPreset` (`{ devIdx, presetName }`), `setSynth` (`{ devIdx, synthName }`), `setChannel` (`{ devIdx, channel }`), `setSynthAndPreset` (`{ devIdx, synthName, channel, presetName }`).
-- **Disk / Process commands:** `getSongs`, `loadSong` (`value: relPath`), `editSong`, `openSynthApp` (`{ uiName }`), `getPresets`, `getPatchSets`, `selectPatchSet`, `createPatchSet`, `renamePatchSet`, `setDefaultPatchSet`, `deletePatchSet`, `getSequences`, `selectSequence`, `saveSequence`, `renameSequence`, `setDefaultSequence`, `deleteSequence`.
+- **Parameterized OSC commands:** `setParam` (`{ devIdx, param, value }`), `setPreset` (`{ devIdx, presetName }`), `setSynth` (`{ devIdx, synthName }`), `setChannel` (`{ devIdx, channel }`), `setKeyboard` (`{ devIdx, keyboardName }`), `setSynthAndPreset` (`{ devIdx, synthName, channel, presetName }`).
+- **Disk / Process commands:** `getSongs`, `loadSong` (`value: relPath`), `editSong`, `openSynthApp` (`{ uiName }`), `getPresets`, `getMidiKeyboards`, `getPatchSets`, `selectPatchSet`, `createPatchSet`, `renamePatchSet`, `setDefaultPatchSet`, `deletePatchSet`, `getSequences`, `selectSequence`, `saveSequence`, `renameSequence`, `setDefaultSequence`, `deleteSequence`.
