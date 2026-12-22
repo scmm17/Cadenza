@@ -4,6 +4,7 @@ import {
   notationOnNoteOff,
   notationOnAllNotesOff,
   notationOnBeat,
+  notationOnTempoUpdate,
   notationClearNotes,
   notationAdvanceClock,
   renderNotationFrame,
@@ -120,6 +121,10 @@ function getOrAssignDevIdx(pitchKey, dev) {
 
 export function onBeat(bar, beatInBar, totalBeat, bpm) {
   notationOnBeat(bar, beatInBar, totalBeat, bpm);
+}
+
+export function onTempoUpdate(effectiveBpm) {
+  notationOnTempoUpdate(effectiveBpm);
 }
 
 export function onNoteOn(dev, note, vel, beat = null) {

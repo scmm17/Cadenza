@@ -569,29 +569,29 @@ public class ScorePart extends Part
         }
         if (endTick <= 0) return;
 
-        0 => int curTick;
+        song.currentSongBeat() => float partStartBeat;
+        0.0 => float curRelBeat;
+        endTick * 1.0 / TPQ() => float endBeats;
         for (0 => int i; i < events.cap(); i++) {
             if (song.restartRequested) return;
             events[i] @=> ScoreEvent @ ev;
             if (ev == null) continue;
             if (ev.startTick >= endTick) break;
 
-            if (ev.startTick > curTick) {
-                ((ev.startTick - curTick) * 1.0 / TPQ()) * song.beat => dur stepDur;
-                song.advance(stepDur);
+            ev.startTick * 1.0 / TPQ() => float evStartBeats;
+            if (evStartBeats > curRelBeat) {
+                song.syncPartBeat(partStartBeat, curRelBeat, evStartBeats);
                 if (song.restartRequested) return;
-                ev.startTick => curTick;
+                evStartBeats => curRelBeat;
             }
 
-            endTick - curTick => int remTicks;
-            ((ev.durTicks * 1.0 / TPQ()) * song.beat) * ev.gate => dur noteDur;
-            ((remTicks * 1.0 / TPQ()) * song.beat) => dur remainDur;
-            playNote(ev.midi + transpose, ev.velocity, noteDur, remainDur);
+            (ev.durTicks * 1.0 / TPQ()) * ev.gate => float noteBeats;
+            endBeats - curRelBeat => float remainBeats;
+            playNoteBeats(song, ev.midi + transpose, ev.velocity, noteBeats, remainBeats);
         }
 
-        if (endTick > curTick && !song.restartRequested) {
-            ((endTick - curTick) * 1.0 / TPQ()) * song.beat => dur tailDur;
-            song.advance(tailDur);
+        if (endBeats > curRelBeat && !song.restartRequested) {
+            song.syncPartBeat(partStartBeat, curRelBeat, endBeats);
         }
     }
 }

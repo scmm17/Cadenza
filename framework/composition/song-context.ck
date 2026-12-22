@@ -1,15 +1,19 @@
 // SongContext
 // Purpose: Base context holding musical timing, device registry, mode flags, and virtual hooks for composition/control layers.
-// Imports: framework/devices/patch.ck
+// Imports: framework/core/musical-clock.ck, framework/devices/patch.ck
 // Imported by: framework/composition/part.ck, framework/composition/fragment.ck, framework/composition/note-collection.ck, framework/composition/melody.ck, framework/composition/chord-progression.ck, framework/composition/drum-machine.ck
 
+@import "../core/musical-clock.ck"
 @import "../devices/patch.ck"
 
 public class SongContext
 {
     string name;
     float BPM;
+    float authoredBaseBpm;
+    float userTempoScale;
     dur beat;
+    MusicalClock @ clock;
     string timeSignature;
     int rootNote;
 
@@ -65,6 +69,52 @@ public class SongContext
     fun dur dottedQuarter() { return quarter() + eighth(); }
     fun dur dottedHalf() { return half() + quarter(); }
     fun dur tripletEighth() { return quarter() / 3; }
+
+    fun int isBeatClockActive()
+    {
+        return clock != null && clock.useBeatScheduling();
+    }
+
+    fun float currentSongBeat()
+    {
+        return isBeatClockActive() ? clock.songBeat : 0.0;
+    }
+
+    fun float currentEffectiveBpm()
+    {
+        return isBeatClockActive() ? clock.bpm : BPM;
+    }
+
+    fun void setLiveBPM(float bpm)
+    {
+        setBPM(bpm);
+    }
+
+    fun void setTempoScale(float scale) {}
+
+    fun int hasDynamicTempo()
+    {
+        return 0;
+    }
+
+    fun void advanceBeats(float beats)
+    {
+        if (beats > 0.0) {
+            advance(beats * beat);
+        }
+    }
+
+    fun void waitUntilBeat(float targetBeat) {}
+
+    fun void syncPartBeat(float partStartBeat, float prevRelBeats, float nextRelBeats)
+    {
+        if (nextRelBeats <= prevRelBeats) return;
+        if (isBeatClockActive()) {
+            waitUntilBeat(partStartBeat + nextRelBeats);
+        } else {
+            advanceBeats(nextRelBeats - prevRelBeats);
+        }
+    }
 
     // ── Virtual hooks (overridden by Song) ───────────────────────────────────
     fun void advance(dur d) {}

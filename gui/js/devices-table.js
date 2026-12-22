@@ -584,15 +584,68 @@ function updateTempoDisplay(bpm) {
   if (disp && !disp.querySelector('input')) disp.textContent = bpm;
   const slider = document.getElementById('tempoSlider');
   if (slider) {
-    slider.value = bpm;
-    const pct = Math.round(((bpm - 40) / 200) * 100);
+    const sliderVal = Math.max(40, Math.min(240, bpm));
+    slider.value = sliderVal;
+    const pct = Math.max(0, Math.min(100, Math.round(((sliderVal - 40) / 200) * 100)));
     slider.style.setProperty('--pct', pct + '%');
   }
 }
 
-export function syncTempoSlider(bpm) {
+function updateLiveTempoBadges(effectiveBpm, tempoScale, hasTempoMap) {
+  const liveBadge = document.getElementById('liveBpmBadge');
+  const scaleBtn = document.getElementById('tempoScaleReset');
+  const showMap = Boolean(hasTempoMap);
+  if (liveBadge) {
+    if (showMap && effectiveBpm != null && Number.isFinite(Number(effectiveBpm))) {
+      liveBadge.textContent = `→ ${Math.round(Number(effectiveBpm))}`;
+      liveBadge.hidden = false;
+    } else {
+      liveBadge.hidden = true;
+    }
+  }
+  if (scaleBtn) {
+    const sc = Number(tempoScale);
+    if (showMap && Number.isFinite(sc) && Math.abs(sc - 1.0) >= 0.005) {
+      scaleBtn.textContent = `${Math.round(sc * 100)}%`;
+      scaleBtn.hidden = false;
+    } else {
+      scaleBtn.hidden = true;
+    }
+  }
+}
+
+export function syncTempoSlider(bpm, effectiveBpm = null, tempoScale = null, hasTempoMap = null) {
+  const s = state.chuckState;
+  const eff = effectiveBpm != null ? effectiveBpm : (s && s.effectiveBpm != null ? s.effectiveBpm : null);
+  const sc = tempoScale != null ? tempoScale : (s && s.tempoScale != null ? s.tempoScale : 1.0);
+  const mapFlag = hasTempoMap != null ? hasTempoMap : (s ? s.hasTempoMap : false);
+  updateLiveTempoBadges(eff, sc, mapFlag);
   if (state.isDragging || bpm == null) return;
   updateTempoDisplay(Math.round(bpm));
+}
+
+export function onTempoUpdate(effectiveBpm, baseBpm, tempoScale) {
+  const s = state.chuckState;
+  const mapFlag = s ? s.hasTempoMap : false;
+  const sc = tempoScale != null ? tempoScale : (s && s.tempoScale != null ? s.tempoScale : 1.0);
+  updateLiveTempoBadges(effectiveBpm, sc, mapFlag);
+  if (!state.isDragging && baseBpm != null && Number.isFinite(Number(baseBpm))) {
+    updateTempoDisplay(Math.round(Number(baseBpm)));
+  }
+}
+
+export function resetTempoScale() {
+  const s = state.chuckState;
+  if (!s) return;
+  const authored = Number(s.authoredBpm);
+  if (Number.isFinite(authored) && authored > 0) {
+    updateTempoDisplay(Math.round(authored));
+    s.bpm = authored;
+    s.tempoScale = 1.0;
+    updateLiveTempoBadges(s.effectiveBpm, 1.0, s.hasTempoMap);
+    syncPatchSetButton();
+  }
+  send('setTempoScale', 1.0);
 }
 
 function startInlineEdit(spanEl, min, max, currentVal, onCommit) {
@@ -653,11 +706,21 @@ function startInlineEdit(spanEl, min, max, currentVal, onCommit) {
 }
 
 export function editTempoInline(span) {
+  const disp = document.getElementById('bpmDisplay');
   const slider = document.getElementById('tempoSlider');
-  const currentBpm = (slider && parseInt(slider.value, 10)) || 120;
-  startInlineEdit(span, 40, 240, currentBpm, (newBpm) => {
+  const currentBpm = (disp && parseInt(disp.textContent, 10))
+    || (slider && parseInt(slider.value, 10))
+    || 120;
+  startInlineEdit(span, 20, 300, currentBpm, (newBpm) => {
     updateTempoDisplay(newBpm);
-    if (state.chuckState) state.chuckState.bpm = newBpm;
+    if (state.chuckState) {
+      state.chuckState.bpm = newBpm;
+      const authored = Number(state.chuckState.authoredBpm);
+      if (Number.isFinite(authored) && authored > 0) {
+        state.chuckState.tempoScale = newBpm / authored;
+        updateLiveTempoBadges(state.chuckState.effectiveBpm, state.chuckState.tempoScale, state.chuckState.hasTempoMap);
+      }
+    }
     syncPatchSetButton();
     send('setTempo', newBpm);
   });
@@ -679,12 +742,42 @@ function editParamInline(span, devIdx, param, min, max) {
 export function initDevicesEvents() {
   const tempoSlider = document.getElementById('tempoSlider');
   if (tempoSlider) {
+    let tempoDragTimer = null;
+    const clearTempoDrag = () => {
+      clearTimeout(tempoDragTimer);
+      tempoDragTimer = setTimeout(() => { if (!activeDrag && !activeInlineEdit) state.isDragging = false; }, 120);
+    };
+    tempoSlider.addEventListener('pointerdown', () => {
+      clearTimeout(tempoDragTimer);
+      state.isDragging = true;
+    });
+    tempoSlider.addEventListener('pointerup', clearTempoDrag);
     tempoSlider.addEventListener('input', (e) => {
+      clearTimeout(tempoDragTimer);
+      state.isDragging = true;
       const bpm = parseInt(e.target.value, 10);
       updateTempoDisplay(bpm);
-      if (state.chuckState) state.chuckState.bpm = bpm;
+      const s = state.chuckState;
+      if (s) {
+        s.bpm = bpm;
+        const authored = Number(s.authoredBpm);
+        if (Number.isFinite(authored) && authored > 0) {
+          s.tempoScale = bpm / authored;
+          updateLiveTempoBadges(s.effectiveBpm, s.tempoScale, s.hasTempoMap);
+        }
+      }
       syncPatchSetButton();
+      // Backwards-compatible: use lightweight float live message when ChucK exposes effectiveBpm
+      if (s && s.effectiveBpm != null) {
+        send('setTempoLive', bpm);
+      } else {
+        send('setTempo', bpm);
+      }
+    });
+    tempoSlider.addEventListener('change', (e) => {
+      const bpm = parseInt(e.target.value, 10);
       send('setTempo', bpm);
+      clearTempoDrag();
     });
   }
 

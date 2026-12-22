@@ -5,6 +5,8 @@
 
 // 1. Core utilities & constants
 @import "core/constants.ck"
+@import "core/tempo-map.ck"
+@import "core/musical-clock.ck"
 @import "core/gui-link.ck"
 @import "core/yaml.ck"
 @import "core/midi-file.ck"
@@ -26,6 +28,7 @@
 @import "devices/presets/generated/moog-banks.ck"
 @import "devices/presets/generated/synth-table.ck"
 @import "devices/patch.ck"
+@import "devices/midi-clock-out.ck"
 @import "devices/arturia-synth.ck"
 @import "devices/hydrasynth.ck"
 @import "devices/moog-messenger.ck"

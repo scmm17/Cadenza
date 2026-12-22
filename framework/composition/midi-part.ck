@@ -94,7 +94,9 @@ public class MidiPart extends Part
         }
         if (targetEndOffset <= 0) return;
 
-        0 => int curOffset;
+        song.currentSongBeat() => float partStartBeat;
+        0.0 => float curRelBeat;
+        targetEndOffset * 1.0 / ticksPerQuarter => float endBeats;
         for (0 => int i; i < events.cap(); i++) {
             if (song.restartRequested) return;
             events[i] @=> MidiNoteEvent @ ev;
@@ -104,17 +106,17 @@ public class MidiPart extends Part
             if (relStart < 0) continue;
             if (relStart >= targetEndOffset) break;
 
-            if (relStart > curOffset) {
-                ((relStart - curOffset) * 1.0 / ticksPerQuarter) * song.beat => dur stepDur;
-                song.advance(stepDur);
+            relStart * 1.0 / ticksPerQuarter => float relStartBeats;
+            if (relStartBeats > curRelBeat) {
+                song.syncPartBeat(partStartBeat, curRelBeat, relStartBeats);
                 if (song.restartRequested) return;
-                relStart => curOffset;
+                relStartBeats => curRelBeat;
             }
 
-            ((ev.durTicks * 1.0 / ticksPerQuarter) * song.beat) * gateScale => dur noteDur;
-            ((targetEndOffset - curOffset) * 1.0 / ticksPerQuarter) * song.beat => dur remainDur;
-            if (noteDur < 20::ms && remainDur >= 20::ms) {
-                20::ms => noteDur;
+            (ev.durTicks * 1.0 / ticksPerQuarter) * gateScale => float noteBeats;
+            endBeats - curRelBeat => float remainBeats;
+            if (song.beat > 0::samp && noteBeats * song.beat < 20::ms && remainBeats * song.beat >= 20::ms) {
+                (20::ms / song.beat) => noteBeats;
             }
 
             0 => int vel;
@@ -123,12 +125,11 @@ public class MidiPart extends Part
             } else {
                 Math.round(ev.velocity * velocityScale) $ int => vel;
             }
-            playNote(ev.midi + transpose, vel, noteDur, remainDur);
+            playNoteBeats(song, ev.midi + transpose, vel, noteBeats, remainBeats);
         }
 
-        if (targetEndOffset > curOffset && !song.restartRequested) {
-            ((targetEndOffset - curOffset) * 1.0 / ticksPerQuarter) * song.beat => dur tailDur;
-            song.advance(tailDur);
+        if (endBeats > curRelBeat && !song.restartRequested) {
+            song.syncPartBeat(partStartBeat, curRelBeat, endBeats);
         }
     }
 }

@@ -107,6 +107,24 @@ public class Part
         playNote(midi, vel, d, remain, 0);
     }
 
+    fun void playNoteBeats(SongContext song, int midi, int vel, float durBeats, float remainBeats, int velJitter)
+    {
+        if (patch == null) return;
+        if (remainBeats > 0.0 && durBeats > remainBeats) remainBeats => durBeats;
+        durBeats * song.beat => dur fallbackDur;
+        (song.isBeatClockActive() ? song.clock.currentBeatDur() : song.beat) * durBeats => dur effDur;
+        if (effDur < 15::ms) return;
+        if (velJitter > 0) {
+            vel + Math.random2(-velJitter, velJitter) => vel;
+        }
+        patch.noteOnBeats(clampMidi(midi), clampVel(vel), durBeats, fallbackDur);
+    }
+
+    fun void playNoteBeats(SongContext song, int midi, int vel, float durBeats, float remainBeats)
+    {
+        playNoteBeats(song, midi, vel, durBeats, remainBeats, 0);
+    }
+
     fun void playProbabilityRhythm(SongContext song)
     {
         notesPerMeasure * numberOfMeasures => int numNotes;
@@ -139,29 +157,34 @@ public class Part
         }
         mutateProbabilities();
 
+        song.currentSongBeat() => float partStartBeat;
+        0.0 => float curRelBeat;
+        4.0 / notesPerMeasure => float stepBeats;
         for (0 => int i; i < notesToPlay.cap(); i++) {
             if (song.restartRequested) return;
             notesToPlay[i] => int note;
             if (note > 0) {
                 getNextNotePosition(notesToPlay, i) => int pos;
-                (pos - i) * (song.whole() / notesPerMeasure) => dur duration;
+                (pos - i) * stepBeats => float durBeats;
                 if (legato) {
-                    0::ms => duration;
+                    0.0 => durBeats;
                 } else if (durations.cap() > 0) {
                     durations[i % durations.cap()] => float durationFactor;
                     if (durationFactor > 0.0) {
-                        durationFactor * song.whole() / notesPerMeasure => duration;
+                        durationFactor * stepBeats => durBeats;
                     }
                 }
-                (notesToPlay.cap() - i) * (song.whole() / notesPerMeasure) => dur remainInPart;
-                if (duration > remainInPart) {
-                    remainInPart => duration;
+                (notesToPlay.cap() - i) * stepBeats => float remainBeats;
+                if (durBeats > remainBeats) {
+                    remainBeats => durBeats;
                 }
                 if (patch != null) {
-                    patch.noteOn(note, velocitiesToPlay[i], duration);
+                    patch.noteOnBeats(note, velocitiesToPlay[i], durBeats, durBeats * song.beat);
                 }
             }
-            song.advance(song.whole() / notesPerMeasure);
+            (i + 1) * stepBeats => float nextRelBeat;
+            song.syncPartBeat(partStartBeat, curRelBeat, nextRelBeat);
+            nextRelBeat => curRelBeat;
         }
     }
 

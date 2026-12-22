@@ -731,6 +731,32 @@ button {
   box-sizing: border-box;
 }
 
+.tempo-live-badge {
+  font-size: 11px;
+  color: var(--accent-2, #a78bfa);
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(167,139,250,.12);
+  border: 1px solid rgba(167,139,250,.28);
+}
+
+.tempo-scale-pill {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-primary);
+  background: rgba(110,70,240,.22);
+  border: 1px solid rgba(167,139,250,.45);
+  border-radius: 999px;
+  padding: 3px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tempo-scale-pill:hover {
+  background: rgba(110,70,240,.38);
+}
+
 /* Action buttons */
 .btn-action {
   padding: 9px 18px; border-radius: var(--radius-btn); font-size: 13px;
@@ -1203,6 +1229,17 @@ body.graph-resizing { cursor: col-resize; -webkit-user-select: none; user-select
   letter-spacing: 0.9px;
   color: var(--text-dim);
   white-space: nowrap;
+}
+
+.graph-tooltip-tempo {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--accent-2, #a78bfa);
+  margin: -2px 0 7px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(167,139,250,.10);
+  border: 1px solid rgba(167,139,250,.22);
 }
 
 .graph-tooltip-list {

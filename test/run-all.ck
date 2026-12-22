@@ -21,6 +21,8 @@
 @import "test-midi-importer.ck"
 @import "test-ending-sustain.ck"
 @import "test-keyboard-controller.ck"
+@import "test-musical-clock.ck"
+@import "test-tempo-map.ck"
 
 // Explicitly call the runner functions from each module
 // since @import does not execute top-level statements.
@@ -42,6 +44,8 @@ ScorePartTests.run();
 MidiImporterTests.run();
 EndingSustainTests.run();
 KeyboardControllerTests.run();
+MusicalClockTests.run();
+TempoMapTests.run();
 
 // Print final summary
 <<< "===========================" >>>;

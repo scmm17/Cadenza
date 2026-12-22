@@ -89,10 +89,24 @@ function renderTooltipContent(tip, fragName) {
     bodyHtml = `<ul class="graph-tooltip-list">${items}</ul>`;
   }
 
+  let tempoHtml = '';
+  if (frag && frag.tempo) {
+    const scopeText = frag.tempoScope === 'final' ? ' (final pass)' : '';
+    let scaledText = '';
+    const sc = state.chuckState && Number(state.chuckState.tempoScale);
+    if (Number.isFinite(sc) && Math.abs(sc - 1.0) >= 0.005
+        && frag.tempoMin != null && frag.tempoMax != null) {
+      const sMin = Math.round(Number(frag.tempoMin) * sc);
+      const sMax = Math.round(Number(frag.tempoMax) * sc);
+      scaledText = sMin === sMax ? ` → ${sMin} BPM` : ` → ${sMin}–${sMax} BPM`;
+    }
+    tempoHtml = `<div class="graph-tooltip-tempo">♩ ${esc(frag.tempo)}${esc(scopeText)}${esc(scaledText)}</div>`;
+  }
+
   tip.innerHTML = `<div class="graph-tooltip-header">
     <span>${esc(fragName)}</span>
     ${countLabel ? `<span class="graph-tooltip-count">${esc(countLabel)}</span>` : ''}
-  </div>${bodyHtml}`;
+  </div>${tempoHtml}${bodyHtml}`;
 }
 
 function getGraphCanvasLayer() {
@@ -496,12 +510,18 @@ function initCy() {
 }
 
 function nodeLabel(f, isCurrent, s) {
+  const subParts = [];
   if (f.repeat > 1) {
-    return isCurrent && s && s.repeatIndex > 0
-      ? `${f.name}\n${s.repeatIndex}/${f.repeat}`
-      : `${f.name}\n×${f.repeat}`;
+    subParts.push(
+      isCurrent && s && s.repeatIndex > 0
+        ? `${s.repeatIndex}/${f.repeat}`
+        : `×${f.repeat}`
+    );
   }
-  return f.name;
+  if (f.tempo) {
+    subParts.push(f.tempo);
+  }
+  return subParts.length ? `${f.name}\n${subParts.join(' · ')}` : f.name;
 }
 
 export function applyTakenEdge() {

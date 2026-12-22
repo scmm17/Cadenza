@@ -1,9 +1,10 @@
 // MidiImporter
 // Purpose: High-level Standard MIDI File importer assigning one Cadenza Patch device per active MIDI channel and building Fragment chains.
-// Imports: framework/core/midi-file.ck, framework/devices/patch.ck, framework/devices/v3-grand-piano.ck, framework/composition/{part,rest-part,midi-part,fragment}.ck
+// Imports: framework/core/midi-file.ck, framework/core/tempo-map.ck, framework/devices/patch.ck, framework/devices/v3-grand-piano.ck, framework/composition/{part,rest-part,midi-part,fragment}.ck
 // Imported by: framework/cadenza.ck
 
 @import "../core/midi-file.ck"
+@import "../core/tempo-map.ck"
 @import "../devices/patch.ck"
 @import "../devices/v3-grand-piano.ck"
 @import "part.ck"
@@ -39,6 +40,7 @@ public class MidiImporter
     Fragment @ builtFragments[];
     int loopEnd;
     int defaultBarsPerFragment;
+    int applyMidiTempoMap;
 
     fun void initImporter(MidiFile @ loadedMidi, Patch customDevices[])
     {
@@ -57,6 +59,7 @@ public class MidiImporter
 
         0 => loopEnd;
         16 => defaultBarsPerFragment;
+        1 => applyMidiTempoMap;
 
         for (0 => int ch; ch < 16; ch++) {
             null @=> channelDevices[ch];
@@ -274,6 +277,12 @@ public class MidiImporter
         return this;
     }
 
+    fun MidiImporter setUseTempoMap(int on)
+    {
+        (on != 0) => applyMidiTempoMap;
+        return this;
+    }
+
     // ── Metadata Helpers ─────────────────────────────────────────────────────
 
     fun int isLoaded() { return midi != null && midi.loaded; }
@@ -455,6 +464,19 @@ public class MidiImporter
 
             makeUniqueName(frags, sec.name) => string uniqueName;
             new Fragment(uniqueName, 1, fragParts) @=> Fragment @ frag;
+            if (applyMidiTempoMap && midi.hasTempoChanges()) {
+                new TempoMap() @=> TempoMap @ tm;
+                tm.atBeat(0.0, midi.getBpmAtTick(sec.startTick));
+                midi.getTemposInRange(sec.startTick, sec.endTick) @=> MidiTempoEvent @ secTempos[];
+                for (0 => int ti; ti < secTempos.cap(); ti++) {
+                    secTempos[ti] @=> MidiTempoEvent @ tev;
+                    if (tev != null && tev.tick > sec.startTick) {
+                        (tev.tick - sec.startTick) * 1.0 / midi.ticksPerQuarter => float localBeat;
+                        tm.atBeat(localBeat, tev.bpm);
+                    }
+                }
+                frag.setTempoMap(tm);
+            }
             frags << frag;
         }
 

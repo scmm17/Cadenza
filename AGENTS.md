@@ -26,19 +26,23 @@ External Hardware Synths
   - `cadenza.ck`: Topologically ordered umbrella `@import` file for all framework layers.
   - `core/`:
     - `constants.ck`: `CadenzaConstants` static accessors for OSC ports, MIDI CC numbers, and LaunchControl XL note/color mappings.
-    - `gui-link.ck`: `GuiLink` shared OSC transmitter to `localhost:9450` (supports `GuiLink.setEnabled(false)` for headless tests).
+    - `tempo-map.ck`: `TempoCurve`, `TempoScope`, `TempoSegment`, `TempoMap` (piecewise beat-indexed tempo curves with `STEP`/`LINEAR`/`EXPONENTIAL`/`EASE_*` and `ritardando`/`accelerando`/`fermata` helpers).
+    - `musical-clock.ck`: `ClockTickListener`, `MusicalClock` (authoritative 1 ms monotonic beat clock with ~40 ms user-scale slew smoothing and synchronous note-off dispatch).
+    - `gui-link.ck`: `GuiLink`, `ClockTelemetryListener` (shared OSC transmitter to `localhost:9450`, bound to `MusicalClock.songBeat`, with throttled `/cadenza/tempoUpdate` telemetry; supports `GuiLink.setEnabled(false)` for headless tests).
+    - `midi-file.ck`: `MidiFile`, `MidiNoteEvent`, `MidiTempoEvent`, `MidiTimeSigEvent`, `MidiMarkerEvent` (SMF binary parser with `normalizeTempos()`).
     - `yaml.ck`: `YamlNode`, `YamlParser` (custom in-ChucK YAML parser/writer).
   - `devices/`:
-    - `patch.ck`: `Patch` base class, MIDI output/CC helpers, active-note tracking, and polymorphic preset hooks.
+    - `patch.ck`: `Patch extends ClockTickListener` base class, MIDI output/CC helpers, beat-scheduled note-offs (15 ms minimum wall-clock hold floor), active-note tracking, and polymorphic preset hooks.
+    - `midi-clock-out.ck`: `MidiClockOut extends ClockTickListener` (opt-in 24-PPQN MIDI System Realtime Clock `0xF8`/`0xFA`/`0xFB`/`0xFC` output).
     - `hydrasynth.ck` (`Hydrasynth`), `moog-messenger.ck` (`MoogMessenger`), `roland-s1.ck` (`RolandS1`), `roland-sh4d.ck` (`RolandSH4d`), `behringer-rd6.ck` (`BehringerRD6`), `v3-grand-piano.ck` (`V3GrandPiano`), `acid-v.ck` (`AcidV`), `augmented-mallets.ck` (`AugmentedMallets`).
     - `synth-registry.ck`: `SynthRegistry` central synth factory and MIDI channel auto-assignment rules.
     - `presets/`: `preset.ck` (`Preset`, `V3Preset`, `HydraPreset`, `SH4dPreset`, `AcidVPreset`, `AugmentedMalletsPreset`), `preset-collection.ck` (`PresetCollection`), and `generated/` (`hydrasynth-presets.ck`, `sh4d-presets.ck`, `v3-presets.ck`, `acid-v-presets.ck`, `augmented-mallets-presets.ck`, `moog-banks.ck`, `synth-table.ck`).
   - `composition/`:
-    - `song-context.ck`: `SongContext` (shared timing/tempo fields, static state flags, virtual hooks) breaking ChucK `@import` cycles.
-    - `part.ck`: `Part` base class (including `barMask`, MIDI/velocity clamping, and `playNote` helpers).
+    - `song-context.ck`: `SongContext` (shared timing/tempo fields, `MusicalClock` reference, beat-sync virtual hooks `syncPartBeat`/`waitUntilBeat`/`advanceBeats`, static state flags) breaking ChucK `@import` cycles.
+    - `part.ck`: `Part` base class (including `barMask`, MIDI/velocity clamping, `playNote` and `playNoteBeats` helpers).
     - `rest-part.ck`: `RestPart` (patchless N-measure silent part).
     - `grid-part.ck`: `GridPart` (live step-grid base class with `subdivision` ticks).
-    - `fragment.ck`: `Fragment` (`link()`, `linkTo()`), `FragmentTransition`, and `SongState extends SongContext`.
+    - `fragment.ck`: `Fragment` (`link()`, `linkTo()`, scoped `TempoMap` / `setTempo` / `ritardando` / `accelerando` / `fermata` helpers), `FragmentTransition`, and `SongState extends SongContext`.
     - `note-collection.ck` (`NoteCollection`), `lsystem-notes.ck` (`LSystemNotes`), `chords.ck` (`Chord`), `chord-chart.ck` (`ChordChart`), `scale-walker.ck` (`ScaleWalker`), `chord-progression.ck` (`ChordProgression`), `melody.ck` (`Melody`, `AleatoricMelody`, `SequentialMelody`), `drum-machine.ck` (`DrumMachine`).
   - `generators/`:
     - `drum-kit-part.ck`: `DrumKitPart`, `DrumLane`, `DrumBreak`, `DrumBarEvent` (polyphonic drums, fill bars, and randomized multi-bar breaks).
@@ -136,6 +140,10 @@ Be explicit about which coordinate system you are touching:
   - **`V3`**: Supports channels **1–16** (`0..15` internal). Auto-assignment picks the first unused channel in `0..15` among `V3` devices, or aborts (and pops up `#warningModal` in the UI) if all 16 are taken.
   - **Arturia synths (45 instruments via `ArturiaSynth`, core 7 + generated `ArturiaExtraRegistry`)**: All auto-assign to channel **1** (`0` internal) over their own dedicated CoreMIDI IAC buses (`"IAC Driver <Synth>"`) so MIDI CCs match Arturia's factory `Default` MIDI config (`channel="0"`). `ArturiaSynth.setVolume()` sends each synth's `volumeCc` (e.g., CC 17 for Augmented series, CC 85 for Acid V / CS-80 V4 / Jun-6 V / Jup-8 V4 / Prophet-5 V / etc., CC 11 for B-3 V2, CC 90 for Buchla Easel V & MiniFreak V, CC 7 for Synclavier V / Synthi V / DX7 V / etc.) on MIDI Channel 1 (`0xB0`, plus `midiChannel` if non-zero), and preset changes send CC 0 = 0 (Cadenza playlist) + CC 32 = bank + 2-byte MIDI 1.0 PC.
 
+### Beat-Clock Scheduling & `node-osc` Float Args
+- **Schedule new `Part` subclasses in beats, not cached `dur`**: Call `song.syncPartBeat(partStartBeat, curRelBeat, nextRelBeat)` and `playNoteBeats(song, ...)` (or recompute durations per tick as `GridPart` does) instead of caching `song.whole()` at `play()` entry or advancing via `song.advance(dur)`. Otherwise parts will drift out of phase during `TempoMap` ramps or live tempo-slider drags.
+- **`node-osc` encodes integer JS numbers with OSC type `'i'`**: When sending to `, f` ChucK routes (such as `/cadenza/tempoLive` and `/cadenza/tempoScale`), wrap the argument as `{ type: 'float', value: Number(val) }` in `gui/server/osc-bridge.js`.
+
 ---
 
 ## 3. Testing Guide & Known Testing Issues
@@ -164,7 +172,7 @@ chuck -s test/run-all.ck
 **Important testing issues to know:**
 1. **`-s` is mandatory for headless/automated runs**: Without `-s`, ChucK tries to initialize real-time audio hardware (DAC/ADC), which can fail with webcam/input sample-rate errors (why `./ck` uses `--dac:6 --in:0`), conflict with an active live session, or make tests hang.
 2. **Real-time clock blocking & OSC suppression**: Even in `-s` mode, `dur => now` advances ChucK's virtual sample clock (fast, not wall-clock, in `--silent` mode), whereas real `Song` constructors open MIDI devices, bind OSC UDP port `9449`, and start `LaunchControl` / `keyboardLoop` shreds. **Always use `MockSong` and `MockPatch` from `test/mock-patch.ck`** in unit tests instead of instantiating `Song` directly or opening hardware `Patch` constructors; both call `GuiLink.setEnabled(false)` to suppress OSC broadcasts to port `9450`.
-3. **OSC / MIDI side effects**: `MockPatch` clears `deviceName` (`""`) and overrides `noteOn`/`noteOff` so hardware MIDI ports are never opened.
+3. **OSC / MIDI side effects & `MockSong` clock**: `MockPatch` clears `deviceName` (`""`) and overrides `noteOn`/`noteOff` so hardware MIDI ports are never opened. `MockSong` instantiates a `MusicalClock` but does **not** start it (`isBeatClockActive() == 0` by default); unit tests exercising beat-scheduled note-offs, `TempoMap` evaluation, or `currentEffectiveBpm()` must explicitly set `1 => song.clock.beatSchedulingEnabled;` or call `song.clock.start()` (and `stop()` afterward).
 4. **Top-level code in `@import` files does not run**: Adding a new `test/test-foo.ck` file requires **both**:
    - `@import "test-foo.ck"` in `test/run-all.ck`
    - Calling `FooTests.run();` inside `test/run-all.ck`

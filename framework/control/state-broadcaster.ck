@@ -65,6 +65,10 @@ public class StateBroadcaster
         j + "\"nextFragmentName\":\""    + escJson(nextFragName)           + "\"," => j;
         j + "\"loopFragmentName\":\""    + escJson(loopFragName)           + "\"," => j;
         j + "\"bpm\":"                   + song.BPM                        + ","   => j;
+        j + "\"authoredBpm\":"           + (song.authoredBaseBpm > 0.0 ? song.authoredBaseBpm : song.BPM) + "," => j;
+        j + "\"effectiveBpm\":"          + song.currentEffectiveBpm()      + ","   => j;
+        j + "\"tempoScale\":"            + (song.userTempoScale > 0.0 ? song.userTempoScale : 1.0) + "," => j;
+        j + "\"hasTempoMap\":"           + song.hasDynamicTempo()          + ","   => j;
         j + "\"timeSignature\":\""       + escJson(timeSig)                + "\"," => j;
         j + "\"muteMode\":"              + song.muteMode                   + ","   => j;
         j + "\"soloMode\":"              + song.soloMode                   + ","   => j;
@@ -157,7 +161,19 @@ public class StateBroadcaster
                 g + "{\"to\":\"" + escJson(t.nextFragment.name) + "\",\"p\":" + t.probability + "}" => g;
             }
         }
-        g + "]}" => g;
+        g + "]" => g;
+        (song != null && song.authoredBaseBpm > 0.0) ? song.authoredBaseBpm : (song != null ? song.BPM : 120.0) => float songBase;
+        fr.tempoLabel(songBase) => string tempoLbl;
+        if (tempoLbl != "") {
+            g + ",\"tempo\":\"" + escJson(tempoLbl) + "\"" => g;
+            g + ",\"tempoMin\":" + (Math.round(fr.minTempoBpm(songBase)) $ int) => g;
+            g + ",\"tempoMax\":" + (Math.round(fr.maxTempoBpm(songBase)) $ int) => g;
+            fr.tempoScopeLabel() => string scopeLbl;
+            if (scopeLbl != "") {
+                g + ",\"tempoScope\":\"" + escJson(scopeLbl) + "\"" => g;
+            }
+        }
+        g + "}" => g;
         return g;
     }
 

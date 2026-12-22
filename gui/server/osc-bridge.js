@@ -30,6 +30,8 @@ const SIMPLE_OSC_COMMANDS = {
   muteDevice:    { addr: '/cadenza/muteDevice',    type: 'int' },
   soloDevice:    { addr: '/cadenza/soloDevice',    type: 'int' },
   setTempo:      { addr: '/cadenza/tempo',         type: 'int' },
+  setTempoLive:  { addr: '/cadenza/tempoLive',     type: 'float', quiet: true },
+  setTempoScale: { addr: '/cadenza/tempoScale',    type: 'float' },
 };
 
 const PRESET_STEP_COMMANDS = {
@@ -670,6 +672,16 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
       const totalBeat = msg.length >= 4 ? Number(msg[3]) : (bar * 4 + beatInBar);
       const bpm = msg.length >= 5 ? Number(msg[4]) : null;
       broadcast({ type: 'beat', bar, beatInBar, totalBeat, bpm });
+    } else if (address === '/cadenza/tempoUpdate') {
+      const effectiveBpm = Number(msg[1]);
+      const baseBpm = msg.length >= 3 ? Number(msg[2]) : null;
+      const tempoScale = msg.length >= 4 ? Number(msg[3]) : null;
+      if (shared.lastState && Number.isFinite(effectiveBpm)) {
+        shared.lastState.effectiveBpm = effectiveBpm;
+        if (Number.isFinite(baseBpm)) shared.lastState.bpm = baseBpm;
+        if (Number.isFinite(tempoScale)) shared.lastState.tempoScale = tempoScale;
+      }
+      broadcast({ type: 'tempoUpdate', effectiveBpm, baseBpm, tempoScale });
     } else if (address === '/cadenza/noteOn') {
       const rawBeat = msg.length >= 5 ? Number(msg[4]) : null;
       const beat = (rawBeat !== null && Number.isFinite(rawBeat) && rawBeat >= 0) ? rawBeat : null;
@@ -790,8 +802,12 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
       }
       let arg = simple.constVal;
       if (simple.type === 'int') arg = parseInt(cmd.value, 10);
+      else if (simple.type === 'float') arg = { type: 'float', value: Number(cmd.value) };
       else if (simple.type === 'str') arg = String(cmd.value || '');
-      console.log(`→ ChucK: ${simple.addr} ${arg}`);
+      if (!simple.quiet) {
+        const logVal = (arg && typeof arg === 'object') ? arg.value : arg;
+        console.log(`→ ChucK: ${simple.addr} ${logVal}`);
+      }
       chuckClient.send(simple.addr, arg);
       return;
     }

@@ -268,7 +268,7 @@ song.play();
 ```
 
 - **Device assignment**: When no custom `Patch[]` is passed, `MidiImporter` auto-creates one `V3GrandPiano` per active MIDI channel using GM program and register heuristics (e.g., church organ stops for Great, Positiv, and Pedal). Pass custom devices via `new MidiImporter(path, customDevices)` or `imp.setChannelDevice(ch0Based, patch)`.
-- **Sections & modifiers**: Slice into named bar ranges with `addSection(name, startBar, endBar)`, chunk automatically with `buildByBars(n)` (or MIDI marker meta events), or play straight through with `buildSingle(name)`. Adjust articulation/levels globally or per channel with `setGate()`, `setChannelTranspose()`, `setVelocityScale()`, and `setLoop(1)`.
+- **Sections & modifiers**: Slice into named bar ranges with `addSection(name, startBar, endBar)`, chunk automatically with `buildByBars(n)` (or MIDI marker meta events), or play straight through with `buildSingle(name)`. Adjust articulation/levels globally or per channel with `setGate()`, `setChannelTranspose()`, `setVelocityScale()`, and `setLoop(1)`. Mid-piece SMF `0x51` tempo changes are normalized and applied automatically as fragment `TempoMap`s; opt out with `imp.setUseTempoMap(0)`.
 
 See [`music/Bach/toccata-and-fugue.ck`](../music/Bach/toccata-and-fugue.ck) for a complete Bach organ demo driven by `music/midi/bwv565-toccata-and-fugue.mid`.
 
@@ -368,6 +368,20 @@ song.play();
 > **Golden Mode**: When Golden mode is active (press `g` in the terminal or click the button in the GUI), the Song always takes the first listed transition, making the arrangement deterministic and repeatable.
 
 > **Song Sequences**: From the Live Dashboard's **Sequence** button (default `"Random"`), you can also build and select named, ordered lists of fragments (stored in `music/<song>.sequences/*.yaml`). When a sequence is selected, the song plays those fragments in exact order—pausing and resetting to the beginning once the sequence completes—instead of following random transitions.
+
+### Tempo Changes & Curves
+
+Fragments support scoped tempo overrides and smooth beat-accurate tempo curves driven by `MusicalClock` (all parts and beat-scheduled note-offs follow ramps without drifting, and the live tempo slider scales the entire curve multiplicatively):
+
+```chuck
+chorus.setTempo(132.0);                              // Static scoped tempo override
+bridge.setTempoScale(0.85);                          // Relative multiplier of song baseline
+outro.ritardandoFinalPass(3, 2, 72.0);               // Ease-in rit. bars 3–4 on final repeat only
+coda.accelerando(1, 2, 150.0, TempoCurve.LINEAR());  // Linear accel. bars 1–2
+coda.fermata(8.0, 40.0, 2.0, 120.0);                 // Dip to 40 BPM at beat 8 for 2 beats, resume 120
+```
+
+For custom multi-segment curves, build a `TempoMap` (`atBeat`, `atBar`, `rampBeats`, `rampFromToBeats`, `ritardando`, `accelerando`, `fermata`, `setScope`) and attach it with `frag.setTempoMap(tm)`. To send 24-PPQN MIDI System Realtime Clock (`0xF8`/`0xFA`/`0xFB`/`0xFC`) to external hardware, call `song.addMidiClockOutput("Device Name")`.
 
 ---
 

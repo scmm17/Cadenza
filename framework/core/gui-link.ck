@@ -1,20 +1,32 @@
 // GuiLink
 // Purpose: Single shared OSC sender to the GUI bridge (localhost:9450).
-// Imports: framework/core/constants.ck
+// Imports: framework/core/constants.ck, framework/core/musical-clock.ck
 // Imported by: framework/devices/patch.ck, framework/composition/fragment.ck, framework/control/state-broadcaster.ck
 
 @import "constants.ck"
+@import "musical-clock.ck"
 
 public class GuiLink
 {
     static OscOut @ xmit;
     static int disabled;
+    static MusicalClock @ externalClock;
     static int clockActive;
     static int clockPaused;
     static float clockBaseBeat;
     static time clockBaseTime;
     static time clockPauseTime;
     static dur clockBeatDur;
+
+    fun static void bindClock(MusicalClock @ c)
+    {
+        c @=> GuiLink.externalClock;
+    }
+
+    fun static void unbindClock()
+    {
+        null @=> GuiLink.externalClock;
+    }
 
     fun static void resetClock()
     {
@@ -28,6 +40,9 @@ public class GuiLink
 
     fun static float currentBeat()
     {
+        if (GuiLink.externalClock != null && GuiLink.externalClock.isClockActive()) {
+            return GuiLink.externalClock.songBeat;
+        }
         if (!GuiLink.clockActive || GuiLink.clockBeatDur <= 0::samp) {
             return -1.0;
         }
@@ -178,5 +193,55 @@ public class GuiLink
         GuiLink.xmit.start("/cadenza/activateSynth");
         synthUiName => GuiLink.xmit.add;
         GuiLink.xmit.send();
+    }
+
+    fun static void sendTempoUpdate(float effectiveBpm, float baseBpm, float userScale)
+    {
+        if (GuiLink.disabled) return;
+        init();
+        GuiLink.xmit.start("/cadenza/tempoUpdate");
+        effectiveBpm => GuiLink.xmit.add;
+        baseBpm => GuiLink.xmit.add;
+        userScale => GuiLink.xmit.add;
+        GuiLink.xmit.send();
+    }
+}
+
+public class ClockTelemetryListener extends ClockTickListener
+{
+    MusicalClock @ clockRef;
+    time lastSentTime;
+    float lastEffectiveBpm;
+    float lastBaseBpm;
+    float lastScale;
+    int hasSent;
+
+    fun ClockTelemetryListener(MusicalClock @ c)
+    {
+        c @=> clockRef;
+        0 => hasSent;
+        -1.0 => lastEffectiveBpm;
+        -1.0 => lastBaseBpm;
+        -1.0 => lastScale;
+    }
+
+    fun void onClockTick(float curBeat, time curTime)
+    {
+        if (GuiLink.disabled || clockRef == null) return;
+        if (hasSent && (curTime - lastSentTime) < 50::ms) return;
+        clockRef.bpm => float eff;
+        clockRef.refBpm => float base;
+        clockRef.userTempoScale => float sc;
+        if (!hasSent
+            || Math.fabs(eff - lastEffectiveBpm) >= 0.1
+            || Math.fabs(base - lastBaseBpm) >= 0.1
+            || Math.fabs(sc - lastScale) >= 0.002) {
+            curTime => lastSentTime;
+            eff => lastEffectiveBpm;
+            base => lastBaseBpm;
+            sc => lastScale;
+            1 => hasSent;
+            GuiLink.sendTempoUpdate(eff, base, sc);
+        }
     }
 }

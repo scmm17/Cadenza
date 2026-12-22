@@ -26,10 +26,13 @@ All song scripts import a single entry point: `@import "../framework/cadenza.ck"
 |---|---|
 | `framework/cadenza.ck` | Umbrella import for the entire framework in topological order |
 | `framework/core/constants.ck` | `CadenzaConstants` (OSC ports, MIDI CCs, LaunchControl mappings) |
-| `framework/core/gui-link.ck` | `GuiLink` (shared `OscOut` to `localhost:9450`) |
+| `framework/core/tempo-map.ck` | `TempoCurve`, `TempoScope`, `TempoSegment`, `TempoMap` (piecewise beat-indexed tempo curves) |
+| `framework/core/musical-clock.ck` | `ClockTickListener`, `MusicalClock` (authoritative 1 ms monotonic beat clock with slew smoothing & note-off dispatch) |
+| `framework/core/gui-link.ck` | `GuiLink`, `ClockTelemetryListener` (shared `OscOut` to `localhost:9450` and throttled tempo updates) |
 | `framework/core/yaml.ck` | `YamlNode`, `YamlParser` (YAML parser and writer) |
 | `framework/core/midi-file.ck` | `MidiFile`, `MidiNoteEvent`, `MidiTempoEvent`, `MidiTimeSigEvent`, `MidiMarkerEvent` (SMF binary parser) |
-| `framework/devices/patch.ck` | `Patch` base class and polymorphic preset/state hooks |
+| `framework/devices/patch.ck` | `Patch` base class (extends `ClockTickListener`), beat-scheduled note-offs, and polymorphic preset/state hooks |
+| `framework/devices/midi-clock-out.ck` | `MidiClockOut` (opt-in 24-PPQN MIDI System Realtime Clock `0xF8`/`0xFA`/`0xFB`/`0xFC` output) |
 | `framework/devices/presets/` | `Preset`, `PresetCollection`, and `generated/*.ck` (from `presets/catalog.json` via `tools/gen-presets.js`) |
 | `framework/devices/{hydrasynth,moog-messenger,roland-s1,roland-sh4d,behringer-rd6,v3-grand-piano,acid-v,augmented-mallets}.ck` | Hardware & Arturia virtual synth subclasses of `Patch` |
 | `framework/devices/synth-registry.ck` | `SynthRegistry` factory and channel auto-assignment rules |
@@ -85,16 +88,18 @@ The base class for all MIDI devices. It owns the `MidiOut` connection, handles n
 
 **Key methods:**
 
-- `noteOn(int note, int velocity, dur duration)` — sends Note On, sporkes a delayed Note Off, and emits an OSC message to the GUI. Skips if `muted`.
+- `noteOn(int note, int velocity, dur duration)` — sends Note On, schedules a Note Off (beat-scheduled via `MusicalClock` when active, otherwise wall-clock timer) with a generation check, and emits `/cadenza/noteOn` to the GUI. Skips if `muted`.
+- `noteOnBeats(int note, int velocity, float durBeats[, dur fallbackDur])` — schedules a beat-accurate Note Off on `MusicalClock` (enforcing a 15 ms minimum wall-clock hold floor under rapid tempo increases). Falls back to `noteOn()` when no beat clock is active.
+- `attachClock(MusicalClock c)` / `detachClock()` — subscribes or unsubscribes the `Patch` (`extends ClockTickListener`) from `MusicalClock`'s synchronous note-off dispatch.
 - `noteOff(int note)` — sends Note Off and emits OSC.
 - `sendControllerChange(int cc, int value)` — sends a raw MIDI CC.
 - `setVolume(int val)` — sets `volume` and sends volume CC (overridden by Arturia synths whose default Master Volume CC differs from CC 7).
-- `sendAllNotesOff()` — sends CC 0x7B on the device's channel.
+- `sendAllNotesOff()` — clears pending beat/wall note-offs and sends CC 0x7B on the device's channel.
 - `updateControllers()` — called on init; sends volume, pan, filter, and calls `setPreset()`.
 - `setPreset()` — override in subclasses to send program change messages.
 - `saveConfig(YamlNode config)` / `loadConfig(YamlNode config)` — override in subclasses for YAML persistence.
 
-**OSC bridge**: All `noteOn` / `noteOff` messages are also sent via `OscOut` to `localhost:9450`. The path `/cadenza/noteOn` carries `devIndex, note, velocity`. This is how the GUI's piano roll is populated.
+**OSC bridge**: All `noteOn` / `noteOff` messages are also sent via `OscOut` to `localhost:9450`. The path `/cadenza/noteOn` carries `devIndex, note, velocity, beat` (where `beat` comes directly from `MusicalClock.songBeat` when active). This is how the GUI's piano roll and notation scroll are populated.
 
 #### Adding a New Device
 
@@ -198,8 +203,8 @@ fun int generateNote(SongContext song, int measure, int noteInMeasure)  // Retur
 **`playProbabilityRhythm(SongContext song)`** — the heart of the engine. Called by `play()` in most subclasses. For each note slot it:
 1. Rolls a random number against `rhythmProbabilities`.
 2. Calls `generateNote()` to get the MIDI pitch.
-3. Calls `patch.noteOn()` with the appropriate duration.
-4. Calls `song.advance()` to consume time.
+3. Calls `patch.noteOnBeats()` with the appropriate beat duration.
+4. Calls `song.syncPartBeat()` to advance on the authoritative beat clock (falling back to `song.advanceBeats()` when no beat clock is active).
 
 If `legato` is true, notes are extended to fill the full duration slot.
 
@@ -254,9 +259,9 @@ Deterministic scored/notated `Part` supporting multi-voice note strings, chords,
 
 Pure-ChucK Standard MIDI File (SMF Format 0, 1, and 2) importer that assigns a distinct `Patch` device to every active MIDI channel and builds linearly-linked `Fragment`s:
 
-- **`MidiFile`**: Binary parser (`MidiFile.load(path)` / `MidiFile.parseBytes(data[])`) handling big-endian chunks (`MThd` / `MTrk`), VLQ delta-times, running status, `0x90` velocity-0 Note Offs, FIFO overlapping note pairing, unclosed EOT notes, SysEx/unknown-chunk skipping, tempo (`0x51`), time signature (`0x58`), key signature (`0x59`), track/instrument names (`0x03`/`0x04`), markers (`0x06`), and program changes (`0xC0`). Notes are sorted with iterative bottom-up merge sort ($O(n \log n)$).
-- **`MidiPart`**: Extends `Part` to play a slice of `MidiNoteEvent[]` synced dynamically to `song.beat`, with fluent `setGate()`, `setVelocityScale()`, `setVelocity()`, and `setTranspose()`.
-- **`MidiImporter`**: Maps each active MIDI channel to a distinct `Patch` (caller-provided or auto-assigned `V3GrandPiano` slots with GM/organ preset selection), slices the file by `addSection()` (inclusive 1-based bars), `addSectionTicks()`, MIDI markers (auto-deduplicated), or `buildByBars()`, and returns the head of a linearly-linked `Fragment` chain (optionally looped with `setLoop(1)`).
+- **`MidiFile`**: Binary parser (`MidiFile.load(path)` / `MidiFile.parseBytes(data[])`) handling big-endian chunks (`MThd` / `MTrk`), VLQ delta-times, running status, `0x90` velocity-0 Note Offs, FIFO overlapping note pairing, unclosed EOT notes, SysEx/unknown-chunk skipping, tempo (`0x51`, sorted & deduplicated via `normalizeTempos()`), time signature (`0x58`), key signature (`0x59`), track/instrument names (`0x03`/`0x04`), markers (`0x06`), and program changes (`0xC0`). Notes are sorted with iterative bottom-up merge sort ($O(n \log n)$).
+- **`MidiPart`**: Extends `Part` to play a slice of `MidiNoteEvent[]` synced dynamically to `MusicalClock` beats (`playNoteBeats`), with fluent `setGate()`, `setVelocityScale()`, `setVelocity()`, and `setTranspose()`.
+- **`MidiImporter`**: Maps each active MIDI channel to a distinct `Patch` (caller-provided or auto-assigned `V3GrandPiano` slots with GM/organ preset selection), slices the file by `addSection()` (inclusive 1-based bars), `addSectionTicks()`, MIDI markers (auto-deduplicated), or `buildByBars()`, attaches per-fragment `TempoMap`s from normalized `0x51` events (opt out via `setUseTempoMap(0)`), and returns the head of a linearly-linked `Fragment` chain (optionally looped with `setLoop(1)`).
 
 ---
 
@@ -290,7 +295,7 @@ Pure-ChucK Standard MIDI File (SMF Format 0, 1, and 2) importer that assigns a d
 
 The runtime engine. Created once per performance. Key responsibilities:
 
-**Timing:** `song.whole()`, `song.half()`, `song.quarter()`, etc. return `dur` values derived from BPM (inherited from `SongContext`). `song.advance(dur d)` advances ChucK's clock while correctly handling pause/resume. `song.setTimeSignature(string ts)` stores a display time signature (`"4:4"` default, plus `"3:4"`, `"6:8"`, `"5:4"`) that is broadcast in `/cadenza/state` and used only by the GUI notation scroll without affecting playback timing.
+**Timing:** `song.whole()`, `song.half()`, `song.quarter()`, etc. return `dur` values derived from BPM (inherited from `SongContext`). Live playback is driven by a shared 1 ms `MusicalClock` (`framework/core/musical-clock.ck`) that integrates monotonic `songBeat` from `activeTempoMap × fragmentTempoScale × smoothedUserScale`, dispatching beat-scheduled `Patch` note-offs (with a 15 ms hardware hold floor) strictly before waking part shreds via `waitUntilBeat()` / `syncPartBeat()`. `song.setBPM()` adjusts the global `userTempoScale` (slewed over ~40 ms while playing) so tempo curves and per-fragment contrasts remain intact; `song.addMidiClockOutput(name)` optionally emits 24-PPQN MIDI Clock (`0xF8`/`0xFA`/`0xFB`/`0xFC`). `song.setTimeSignature(string ts)` stores a display time signature (`"4:4"` default, plus `"3:4"`, `"6:8"`, `"5:4"`) that is broadcast in `/cadenza/state` and used only by the GUI notation scroll without affecting playback timing.
 
 **Device management:** `Song` accepts `(songName, bpm, root, startFrag, allParts)` or `(songName, bpm, root, startFrag, deviceOrder[])` (which registers `Patch`es in exact slot order for `.patch-sets/*.yaml` compatibility and auto-collects all reachable `Part`s via `Song.collectReachableParts(startFrag)`). `initDevices()` sets each device's 1-based `devIndex` used by `Patch` / `GuiLink` to route OSC to the GUI.
 

@@ -60,25 +60,26 @@ song:
       pan: 42
       program: 74
       bank: 2
-    Modular V3-0:
-      deviceName: "IAC Driver Modular V3"
+    V3-0:
+      deviceName: "U2MIDI Pro"
       midiChannel: 0
-      patchName: "Bass Cell"
-      uiName: "Modular V3"
+      patchName: "Contrabass"
+      uiName: "V3"
       muted: 0
-      volume: 38
+      volume: 79
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 5
-      bank: 0
+      program: 25
+      bank: 4
+      programChange: 1
     Clavinet V-0:
       deviceName: "IAC Driver Clavinet V"
       midiChannel: 0
       patchName: "Elctrc Harpsichord I"
       uiName: "Clavinet V"
       muted: 0
-      volume: 62
+      volume: 70
       filterCutoff: -1
       filterResonance: -1
       pan: 56
@@ -90,7 +91,7 @@ song:
       patchName: "Domenico Scarlatti"
       uiName: "DX7 V"
       muted: 0
-      volume: 60
+      volume: 68
       filterCutoff: -1
       filterResonance: -1
       pan: 72

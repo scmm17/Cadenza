@@ -80,13 +80,20 @@ public class ChordProgression extends Part
         if (arpeggiated) {
             playArpeggio(song);
         } else {
+            song.currentSongBeat() => float partStartBeat;
+            0.0 => float curRelBeat;
+            4.0 / notesPerMeasure => float chordBeats;
             0 => int chordIndex;
             for (Chord chord : chords) {
+                if (song.restartRequested) return;
+                chordBeats * song.beat => noteDuration;
                 for (0 => int i; i < chord.numNotes(); i++) {
                     chord.getMidiNote(song, i, offsets[chordIndex] + chord.octave * 12) => int note;
-                    patch.noteOn(note, velocities[i % velocities.cap()], noteDuration);
+                    patch.noteOnBeats(note, velocities[i % velocities.cap()], chordBeats, noteDuration);
                 }
-                song.advance(noteDuration);
+                (chordIndex + 1) * chordBeats => float nextRelBeat;
+                song.syncPartBeat(partStartBeat, curRelBeat, nextRelBeat);
+                nextRelBeat => curRelBeat;
                 chordIndex++;
             }
         }

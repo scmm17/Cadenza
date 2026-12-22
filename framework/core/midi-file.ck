@@ -281,6 +281,50 @@ public class MidiFile
         }
     }
 
+    fun static void sortTempos(MidiTempoEvent @ arr[])
+    {
+        if (arr == null || arr.cap() <= 1) return;
+        for (1 => int i; i < arr.cap(); i++) {
+            arr[i] @=> MidiTempoEvent @ key;
+            if (key == null) continue;
+            i - 1 => int j;
+            while (j >= 0 && arr[j] != null && arr[j].tick > key.tick) {
+                arr[j] @=> arr[j + 1];
+                j--;
+            }
+            key @=> arr[j + 1];
+        }
+    }
+
+    // Sort stably by tick, keep only the last event at identical ticks,
+    // and collapse consecutive duplicate BPM values.
+    fun static MidiTempoEvent[] normalizeTempos(MidiTempoEvent @ arr[])
+    {
+        MidiTempoEvent @ out[0];
+        if (arr == null || arr.cap() == 0) return out;
+        sortTempos(arr);
+
+        MidiTempoEvent @ dedup[0];
+        for (0 => int i; i < arr.cap(); i++) {
+            arr[i] @=> MidiTempoEvent @ ev;
+            if (ev == null) continue;
+            if (dedup.cap() > 0 && dedup[dedup.cap() - 1].tick == ev.tick) {
+                ev @=> dedup[dedup.cap() - 1];
+            } else {
+                dedup << ev;
+            }
+        }
+
+        for (0 => int i; i < dedup.cap(); i++) {
+            dedup[i] @=> MidiTempoEvent @ ev;
+            if (out.cap() > 0 && Math.fabs(ev.bpm - out[out.cap() - 1].bpm) < 0.01) {
+                continue;
+            }
+            out << ev;
+        }
+        return out;
+    }
+
     // ── File Loading & Parsing ───────────────────────────────────────────────
 
     fun static MidiFile load(string path)
@@ -592,15 +636,10 @@ public class MidiFile
         }
         used @=> mf.usedChannels;
 
-        // Earliest tempo event sets initialBpm
+        // Sort & deduplicate tempo events; earliest sets initialBpm
+        normalizeTempos(mf.tempos) @=> mf.tempos;
         if (mf.tempos.cap() > 0) {
-            mf.tempos[0] @=> MidiTempoEvent @ best;
-            for (1 => int i; i < mf.tempos.cap(); i++) {
-                if (mf.tempos[i].tick < best.tick) {
-                    mf.tempos[i] @=> best;
-                }
-            }
-            best.bpm => mf.initialBpm;
+            mf.tempos[0].bpm => mf.initialBpm;
         }
 
         // Earliest time signature event sets timeSigNum / timeSigDen
@@ -659,6 +698,44 @@ public class MidiFile
         for (0 => int i; i < notes.cap(); i++) {
             if (notes[i] != null && notes[i].channel == channel) {
                 out << notes[i];
+            }
+        }
+        return out;
+    }
+
+    fun int hasTempoChanges()
+    {
+        return tempos != null && tempos.cap() > 1;
+    }
+
+    fun float getBpmAtTick(int tick)
+    {
+        initialBpm => float cur;
+        if (tempos == null || tempos.cap() == 0) {
+            return cur;
+        }
+        for (0 => int i; i < tempos.cap(); i++) {
+            tempos[i] @=> MidiTempoEvent @ ev;
+            if (ev == null) continue;
+            if (ev.tick <= tick) {
+                ev.bpm => cur;
+            } else {
+                break;
+            }
+        }
+        return cur;
+    }
+
+    fun MidiTempoEvent[] getTemposInRange(int startTick, int endTick)
+    {
+        MidiTempoEvent @ out[0];
+        if (tempos == null || tempos.cap() == 0) return out;
+        for (0 => int i; i < tempos.cap(); i++) {
+            tempos[i] @=> MidiTempoEvent @ ev;
+            if (ev == null) continue;
+            if (ev.tick >= endTick) break;
+            if (ev.tick >= startTick) {
+                out << ev;
             }
         }
         return out;

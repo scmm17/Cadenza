@@ -61,6 +61,8 @@
       <div class="tempo-ctrl-container">
         <span class="cell-mono editable-num" id="bpmDisplay" style="min-width:32px;text-align:right;font-size:14px;color:var(--text-primary)" title="Click to edit tempo" data-action="editTempoInline">—</span>
         <span style="font-size:11px;color:var(--text-dim)">BPM</span>
+        <span class="cell-mono tempo-live-badge" id="liveBpmBadge" hidden title="Live effective tempo from tempo map"></span>
+        <button type="button" class="tempo-scale-pill cell-mono" id="tempoScaleReset" data-action="resetTempoScale" hidden title="Click to reset tempo scale to 100% (authored tempo)">100%</button>
         <input type="range" class="vol-slider" id="tempoSlider" min="40" max="240" value="120"
                style="width:120px;--pct:42%">
       </div>

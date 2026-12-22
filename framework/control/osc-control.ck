@@ -109,8 +109,19 @@ public class OscControl
             }
         } else if (cmd == "tempo") {
             e.getInt() => int bpm;
-            if (bpm >= 40 && bpm <= 240) {
+            if (bpm >= 5 && bpm <= 400) {
                 song.setBPM(bpm * 1.0);
+                song.notifyStateChanged();
+            }
+        } else if (cmd == "tempoLive") {
+            e.getFloat() => float bpm;
+            if (bpm >= 5.0 && bpm <= 400.0) {
+                song.setLiveBPM(bpm);
+            }
+        } else if (cmd == "tempoScale") {
+            e.getFloat() => float scale;
+            if (scale >= 0.2 && scale <= 5.0) {
+                song.setTempoScale(scale);
                 song.notifyStateChanged();
             }
         } else if (cmd == "muteDevice") {
@@ -208,6 +219,8 @@ public class OscControl
         spork ~ listen(recv.event("/cadenza/resonance, ii"),      "resonance");
         spork ~ listen(recv.event("/cadenza/pan, ii"),            "pan");
         spork ~ listen(recv.event("/cadenza/tempo, i"),           "tempo");
+        spork ~ listen(recv.event("/cadenza/tempoLive, f"),       "tempoLive");
+        spork ~ listen(recv.event("/cadenza/tempoScale, f"),      "tempoScale");
         spork ~ listen(recv.event("/cadenza/muteDevice, i"),      "muteDevice");
         spork ~ listen(recv.event("/cadenza/soloDevice, i"),      "soloDevice");
         spork ~ listen(recv.event("/cadenza/prevPreset, i"),      "prevPreset");

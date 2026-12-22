@@ -64,6 +64,7 @@ const ui = {
   onNoteOff: () => {},
   onAllNotesOff: () => {},
   onBeat: () => {},
+  onTempoUpdate: () => {},
   flashTransition: () => {},
   renderSongList: () => {},
   renderPatchSetList: () => {},
@@ -399,7 +400,7 @@ export function syncModeButtons() {
     return;
   }
   if (btnGolden) btnGolden.classList.toggle('active', !!s.golden);
-  ui.syncTempoSlider(s.bpm);
+  ui.syncTempoSlider(s.bpm, s.effectiveBpm, s.tempoScale, s.hasTempoMap);
   syncSongInfo();
   syncPatchSetButton();
   syncSequenceButton();
@@ -676,6 +677,17 @@ export function connect() {
         if (!state.pendingSongLoad && performance.now() >= state.ignoreNotesUntil) {
           ui.onBeat(msg.bar, msg.beatInBar, msg.totalBeat, msg.bpm);
         }
+      } else if (msg.type === 'tempoUpdate') {
+        if (state.chuckState && Number.isFinite(msg.effectiveBpm)) {
+          state.chuckState.effectiveBpm = msg.effectiveBpm;
+          if (msg.tempoScale != null && Number.isFinite(msg.tempoScale)) {
+            state.chuckState.tempoScale = msg.tempoScale;
+          }
+          if (!state.isDragging && msg.baseBpm != null && Number.isFinite(msg.baseBpm)) {
+            state.chuckState.bpm = msg.baseBpm;
+          }
+        }
+        ui.onTempoUpdate(msg.effectiveBpm, msg.baseBpm, msg.tempoScale);
       } else if (msg.type === 'noteOn') {
         if (!state.pendingSongLoad && performance.now() >= state.ignoreNotesUntil) {
           ui.onNoteOn(msg.dev, msg.note, msg.vel, msg.beat);

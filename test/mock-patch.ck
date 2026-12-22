@@ -32,7 +32,13 @@ public class MockSong extends Song {
         // We override initialization fields without starting LaunchControl or timers
         60 => rootNote; // Middle C
         120 => BPM;
+        120.0 => authoredBaseBpm;
+        1.0 => userTempoScale;
         60::second / BPM => beat;
+        new MusicalClock() @=> clock;
+        clock.setImmediateBpm(BPM);
+        MidiClockOut @ emptyClockOuts[0];
+        emptyClockOuts @=> midiClockOuts;
         "4:4" => timeSignature;
         0 => muteMode;
         1 => soloMode;
