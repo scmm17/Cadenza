@@ -790,6 +790,108 @@ public class MidiImporterTests {
         Assert.equalInt("testWtc4_deviceCount", wtc4Imp.devices().cap(), 5);
         Assert.equalInt("testWtc4_reachableFrags", Fragment.collectReachable(wtc4Start).cap(), 3);
 
+        // 15. Integration tests for Christmas MIDI songs
+        [
+            "Choir Classic Aah 2",
+            "E-Bass US 1",
+            "E-Piano MK1 Classic - velocity splits 2",
+            "Full Strings Orchestra 2 6",
+            "Mute Guitar",
+            "Tubular Bell",
+            "BellPad 4",
+            "DXBell",
+            "Grand Piano Hamburg",
+            "Timpani",
+            "Brass Section Classic 4",
+            "Classic Horn Ensemble",
+            "Trumpet 2",
+            "Tuba",
+            "Bariton horn vibrato",
+            "Trombone 2",
+            "Tuba soft"
+        ] @=> string xmasPresets[];
+        for (0 => int i; i < xmasPresets.cap(); i++) {
+            Assert.isTrue("testXmasPresetExists_" + xmasPresets[i], v3Col.getPreset(xmasPresets[i]) != null);
+        }
+
+        MidiFile.load("music/midi/deck-the-halls.mid") @=> MidiFile @ dth;
+        Assert.equalInt("testDth_loaded", dth.loaded, 1);
+        Assert.equalInt("testDth_format", dth.format, 1);
+        Assert.equalInt("testDth_tpq", dth.ticksPerQuarter, 384);
+        Assert.equalFloat("testDth_bpm", dth.initialBpm, 126.000126, 0.01);
+        Assert.equalString("testDth_timeSig", dth.timeSignatureString(), "4:4");
+        Assert.equalInt("testDth_totalBars", dth.totalBars(), 91);
+        Assert.equalInt("testDth_totalNotes", dth.notes.cap(), 4316);
+        Assert.arraysEqualInt("testDth_usedChannels", dth.usedChannels, [0, 1, 2, 3, 5, 7, 9]);
+
+        MockPatch dthDevs[7];
+        Patch @ dthDevRefs[7];
+        for (0 => int i; i < 7; i++) { dthDevs[i] @=> dthDevRefs[i]; }
+        MidiImporter dthImp(dth, dthDevRefs);
+        dthImp.setGate(0.95);
+        dthImp.addSection("Intro & Verse I (D Major)",        2, 20);
+        dthImp.addSection("Verse II: Full Band (D Major)",   21, 38);
+        dthImp.addSection("Verse III: Full Band (D Major)",  39, 56);
+        dthImp.addSection("Verse IV: Key Change (Eb Major)", 57, 75);
+        dthImp.addSection("Finale & Coda (Eb Major)",        76, 87);
+        dthImp.build() @=> Fragment @ dthStart;
+        Assert.equalInt("testDth_deviceCount", dthImp.devices().cap(), 7);
+        Assert.equalInt("testDth_reachableFrags", Fragment.collectReachable(dthStart).cap(), 5);
+
+        MidiFile.load("music/midi/joy-to-the-world.mid") @=> MidiFile @ jttw;
+        Assert.equalInt("testJttw_loaded", jttw.loaded, 1);
+        Assert.equalInt("testJttw_format", jttw.format, 1);
+        Assert.equalInt("testJttw_tpq", jttw.ticksPerQuarter, 240);
+        Assert.equalFloat("testJttw_bpm", jttw.initialBpm, 160.0, 0.01);
+        Assert.equalString("testJttw_timeSig", jttw.timeSignatureString(), "4:4");
+        Assert.equalInt("testJttw_totalBars", jttw.totalBars(), 134);
+        Assert.equalInt("testJttw_totalNotes", jttw.notes.cap(), 10453);
+        Assert.arraysEqualInt("testJttw_usedChannels", jttw.usedChannels, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+        MockPatch jttwDevs[11];
+        Patch @ jttwDevRefs[11];
+        for (0 => int i; i < 11; i++) { jttwDevs[i] @=> jttwDevRefs[i]; }
+        MidiImporter jttwImp(jttw, jttwDevRefs);
+        jttwImp.setGate(0.95);
+        jttwImp.addSection("Intro: Harpsichord & Bells",                 1,   8);
+        jttwImp.addSection("Theme I: Brass Fanfare (F Major)",           9,  24);
+        jttwImp.addSection("Interlude I: Strings & Choir (Ab Major)",   25,  40);
+        jttwImp.addSection("Theme II: Full Baroque Ensemble",           41,  59);
+        jttwImp.addSection("Bridge: Synth Lead & Counterpoint",         60,  78);
+        jttwImp.addSection("Theme III: Brass Reprise (F Major)",        79,  94);
+        jttwImp.addSection("Interlude II: Strings & Choir (Ab Major)",  95, 110);
+        jttwImp.addSection("Grand Finale & Coda",                      111, 133);
+        jttwImp.build() @=> Fragment @ jttwStart;
+        Assert.equalInt("testJttw_deviceCount", jttwImp.devices().cap(), 11);
+        Assert.equalInt("testJttw_reachableFrags", Fragment.collectReachable(jttwStart).cap(), 8);
+
+        MidiFile.load("music/midi/jingle-bells.mid") @=> MidiFile @ jb;
+        Assert.equalInt("testJb_loaded", jb.loaded, 1);
+        Assert.equalInt("testJb_format", jb.format, 1);
+        Assert.equalInt("testJb_tpq", jb.ticksPerQuarter, 384);
+        Assert.equalFloat("testJb_bpm", jb.initialBpm, 110.000917, 0.01);
+        Assert.equalString("testJb_timeSig", jb.timeSignatureString(), "4:4");
+        Assert.equalInt("testJb_totalBars", jb.totalBars(), 61);
+        Assert.equalInt("testJb_totalNotes", jb.notes.cap(), 4348);
+        Assert.arraysEqualInt("testJb_usedChannels", jb.usedChannels, [0, 1, 2, 3, 4, 5, 6, 9]);
+
+        MockPatch jbDevs[8];
+        Patch @ jbDevRefs[8];
+        for (0 => int i; i < 8; i++) { jbDevs[i] @=> jbDevRefs[i]; }
+        MidiImporter jbImp(jb, jbDevRefs);
+        jbImp.setGate(0.95);
+        jbImp.addSection("Intro",                              1,  3);
+        jbImp.addSection("Chorus I: French Horns",             4, 11);
+        jbImp.addSection("Chorus II: Full Brass",             12, 19);
+        jbImp.addSection("Verse I: Dashing Through the Snow", 20, 27);
+        jbImp.addSection("Verse II: Full Band",               28, 35);
+        jbImp.addSection("Chorus III: Full Brass",            36, 43);
+        jbImp.addSection("Verse III & Modulating Turnaround", 44, 53);
+        jbImp.addSection("Final Chorus & Finale",             54, 61);
+        jbImp.build() @=> Fragment @ jbStart;
+        Assert.equalInt("testJb_deviceCount", jbImp.devices().cap(), 8);
+        Assert.equalInt("testJb_reachableFrags", Fragment.collectReachable(jbStart).cap(), 8);
+
         recPatch.stopNoteOffScheduler();
         greatRec.stopNoteOffScheduler();
         mDev0.stopNoteOffScheduler();
@@ -822,6 +924,15 @@ public class MidiImporterTests {
         }
         for (0 => int i; i < 4; i++) {
             bpDevs[i].stopNoteOffScheduler();
+        }
+        for (0 => int i; i < 7; i++) {
+            dthDevs[i].stopNoteOffScheduler();
+        }
+        for (0 => int i; i < 11; i++) {
+            jttwDevs[i].stopNoteOffScheduler();
+        }
+        for (0 => int i; i < 8; i++) {
+            jbDevs[i].stopNoteOffScheduler();
         }
     }
 }

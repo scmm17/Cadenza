@@ -1,0 +1,95 @@
+song:
+  devices:
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Choir Classic Aah 2"
+      uiName: "V3"
+      muted: 0
+      volume: 90
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 92
+      bank: 0
+      programChange: 1
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "E-Bass US 1"
+      uiName: "V3"
+      muted: 0
+      volume: 96
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 79
+      bank: 3
+      programChange: 1
+    V3-2:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 2
+      patchName: "E-Piano MK1 Classic - velocity splits 2"
+      uiName: "V3"
+      muted: 0
+      volume: 86
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 35
+      bank: 0
+      programChange: 1
+    V3-3:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 3
+      patchName: "Full Strings Orchestra 2 6"
+      uiName: "V3"
+      muted: 0
+      volume: 82
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 85
+      bank: 0
+      programChange: 1
+    V3-4:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 4
+      patchName: "Mute Guitar"
+      uiName: "V3"
+      muted: 0
+      volume: 80
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 46
+      bank: 3
+      programChange: 1
+    V3-5:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 5
+      patchName: "Tubular Bell"
+      uiName: "V3"
+      muted: 0
+      volume: 88
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 16
+      bank: 3
+      programChange: 1
+    SH-4d-9:
+      deviceName: "SH-4d"
+      midiChannel: 9
+      patchName: "Drums"
+      uiName: "SH-4d"
+      muted: 0
+      volume: 43
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 0
+      presetType: "channel"
+  bpm: 126.000126

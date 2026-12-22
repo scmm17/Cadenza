@@ -1,0 +1,89 @@
+song:
+  devices:
+    Augmented Voices-0:
+      deviceName: "IAC Driver Augmented Voices"
+      midiChannel: 0
+      patchName: "Ah Choir"
+      uiName: "Augmented Voices"
+      muted: 0
+      volume: 60
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 3
+      bank: 5
+    Mini V4-0:
+      deviceName: "IAC Driver Mini V4"
+      midiChannel: 0
+      patchName: "Land of Birds"
+      uiName: "Mini V4"
+      muted: 0
+      volume: 48
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 11
+      bank: 0
+    Stage-73 V2-0:
+      deviceName: "IAC Driver Stage-73 V2"
+      midiChannel: 0
+      patchName: "1973 Med. Amped Suitcase EP"
+      uiName: "Stage-73 V2"
+      muted: 0
+      volume: 96
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 50
+      program: 3
+      bank: 0
+    Solina V2-0:
+      deviceName: "IAC Driver Solina V2"
+      midiChannel: 0
+      patchName: "Ambi Strings 2"
+      uiName: "Solina V2"
+      muted: 0
+      volume: 47
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 78
+      program: 2
+      bank: 5
+    Clavinet V-0:
+      deviceName: "IAC Driver Clavinet V"
+      midiChannel: 0
+      patchName: "Clavi Man"
+      uiName: "Clavinet V"
+      muted: 0
+      volume: 63
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 42
+      program: 6
+      bank: 0
+    Augmented Mallets-0:
+      deviceName: "IAC Driver Augmented Mallets"
+      midiChannel: 0
+      patchName: "Celestial Bells"
+      uiName: "Augmented Mallets"
+      muted: 0
+      volume: 52
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 84
+      program: 0
+      bank: 1
+    SH-4d-9:
+      deviceName: "SH-4d"
+      midiChannel: 9
+      patchName: "Drums"
+      uiName: "SH-4d"
+      muted: 0
+      volume: 37
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 0
+      presetType: "channel"
+  bpm: 126.000126

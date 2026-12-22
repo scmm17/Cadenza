@@ -1,0 +1,137 @@
+song:
+  devices:
+    CS-80 V4-0:
+      deviceName: "IAC Driver CS-80 V4"
+      midiChannel: 0
+      patchName: "GX1 Fanfare Common"
+      uiName: "CS-80 V4"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 4
+      bank: 1
+    Synclavier V-0:
+      deviceName: "IAC Driver Synclavier V"
+      midiChannel: 0
+      patchName: "Crystal Bells"
+      uiName: "Synclavier V"
+      muted: 0
+      volume: 66
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 82
+      program: 8
+      bank: 5
+    Clavinet V-0:
+      deviceName: "IAC Driver Clavinet V"
+      midiChannel: 0
+      patchName: "Elctrc Harpsichord I"
+      uiName: "Clavinet V"
+      muted: 0
+      volume: 60
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 46
+      program: 12
+      bank: 0
+    Piano V3-0:
+      deviceName: "IAC Driver Piano V3"
+      midiChannel: 0
+      patchName: "Tastefully Bright Piano"
+      uiName: "Piano V3"
+      muted: 0
+      volume: 62
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 76
+      program: 66
+      bank: 1
+    Augmented Strings-0:
+      deviceName: "IAC Driver Augmented Strings"
+      midiChannel: 0
+      patchName: "Dynamic Ensemble"
+      uiName: "Augmented Strings"
+      muted: 0
+      volume: 52
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 38
+      program: 32
+      bank: 2
+    Augmented Voices-0:
+      deviceName: "IAC Driver Augmented Voices"
+      midiChannel: 0
+      patchName: "Ah Choir"
+      uiName: "Augmented Voices"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 86
+      program: 3
+      bank: 5
+    Moog-0:
+      deviceName: "Moog Messenger"
+      midiChannel: 0
+      patchName: "Orchestral: 2"
+      uiName: "Moog"
+      muted: 0
+      volume: 66
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 1
+      bank: 7
+    Augmented Mallets-0:
+      deviceName: "IAC Driver Augmented Mallets"
+      midiChannel: 0
+      patchName: "Celestial Bells"
+      uiName: "Augmented Mallets"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 52
+      program: 0
+      bank: 1
+    Modular V3-0:
+      deviceName: "IAC Driver Modular V3"
+      midiChannel: 0
+      patchName: "Bass Clear Sub"
+      uiName: "Modular V3"
+      muted: 0
+      volume: 44
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 7
+      bank: 0
+    SH-4d-9:
+      deviceName: "SH-4d"
+      midiChannel: 9
+      patchName: "Drums"
+      uiName: "SH-4d"
+      muted: 0
+      volume: 29
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 0
+      presetType: "channel"
+    Prophet-5 V-0:
+      deviceName: "IAC Driver Prophet-5 V"
+      midiChannel: 0
+      patchName: "11 Brass"
+      uiName: "Prophet-5 V"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 60
+      program: 0
+      bank: 1
+  bpm: 160.000000

@@ -1,0 +1,101 @@
+song:
+  devices:
+    OP-Xa V-0:
+      deviceName: "IAC Driver OP-Xa V"
+      midiChannel: 0
+      patchName: "B-1 French Horn"
+      uiName: "OP-Xa V"
+      muted: 0
+      volume: 56
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 48
+      program: 10
+      bank: 1
+    CS-80 V4-0:
+      deviceName: "IAC Driver CS-80 V4"
+      midiChannel: 0
+      patchName: "Gentle Syn Brass"
+      uiName: "CS-80 V4"
+      muted: 0
+      volume: 60
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 76
+      program: 5
+      bank: 1
+    Modular V3-0:
+      deviceName: "IAC Driver Modular V3"
+      midiChannel: 0
+      patchName: "Bass Clear Sub"
+      uiName: "Modular V3"
+      muted: 0
+      volume: 31
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 7
+      bank: 0
+    Jun-6 V-0:
+      deviceName: "IAC Driver Jun-6 V"
+      midiChannel: 0
+      patchName: "48 English Horn"
+      uiName: "Jun-6 V"
+      muted: 0
+      volume: 50
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 40
+      program: 8
+      bank: 1
+    Jup-8 V4-0:
+      deviceName: "IAC Driver Jup-8 V4"
+      midiChannel: 0
+      patchName: "Classic Brass"
+      uiName: "Jup-8 V4"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 82
+      program: 2
+      bank: 1
+    Augmented Woodwinds-0:
+      deviceName: "IAC Driver Augmented Woodwinds"
+      midiChannel: 0
+      patchName: "Clarinet Imperium"
+      uiName: "Augmented Woodwinds"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 54
+      program: 9
+      bank: 8
+    Mini V4-0:
+      deviceName: "IAC Driver Mini V4"
+      midiChannel: 0
+      patchName: "Bass You Are Looking For"
+      uiName: "Mini V4"
+      muted: 0
+      volume: 34
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 1
+      bank: 0
+    SH-4d-9:
+      deviceName: "SH-4d"
+      midiChannel: 9
+      patchName: "Drums"
+      uiName: "SH-4d"
+      muted: 0
+      volume: 88
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 0
+      presetType: "channel"
+  bpm: 110.000917

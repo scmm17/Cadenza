@@ -1,0 +1,108 @@
+song:
+  devices:
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Classic Horn Ensemble"
+      uiName: "V3"
+      muted: 0
+      volume: 90
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 49
+      bank: 5
+      programChange: 1
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Trumpet 2"
+      uiName: "V3"
+      muted: 0
+      volume: 120
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 94
+      bank: 0
+      programChange: 1
+    V3-2:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 2
+      patchName: "Tuba"
+      uiName: "V3"
+      muted: 0
+      volume: 90
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 20
+      bank: 5
+      programChange: 1
+    V3-3:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 3
+      patchName: "Bariton horn vibrato"
+      uiName: "V3"
+      muted: 0
+      volume: 86
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 18
+      bank: 5
+      programChange: 1
+    V3-4:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 4
+      patchName: "Trombone 2"
+      uiName: "V3"
+      muted: 0
+      volume: 107
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 97
+      bank: 0
+      programChange: 1
+    V3-5:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 5
+      patchName: "Clarinet 2"
+      uiName: "V3"
+      muted: 0
+      volume: 88
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 108
+      bank: 0
+      programChange: 1
+    V3-6:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 6
+      patchName: "Tuba soft"
+      uiName: "V3"
+      muted: 0
+      volume: 84
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 21
+      bank: 5
+      programChange: 1
+    SH-4d-9:
+      deviceName: "SH-4d"
+      midiChannel: 9
+      patchName: "Drums"
+      uiName: "SH-4d"
+      muted: 0
+      volume: 50
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 0
+      presetType: "channel"
+  bpm: 110.000917
