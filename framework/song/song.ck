@@ -7,6 +7,7 @@
 @import "../core/gui-link.ck"
 @import "../core/yaml.ck"
 @import "../devices/synth-registry.ck"
+@import "../devices/midi-clock-out.ck"
 @import "../composition/song-context.ck"
 @import "../composition/part.ck"
 @import "../composition/fragment.ck"
@@ -39,6 +40,8 @@ public class Song extends SongState
     StateBroadcaster stateBroadcaster;
     KeyboardControl keyboardControl;
     OscControl @ oscControl;
+    ClockTelemetryListener @ tempoTelemetry;
+    MidiClockOut @ midiClockOuts[];
     int liveUiEnabled;
     int musicalBar;
     int inPlaybackLoop;
@@ -94,6 +97,17 @@ public class Song extends SongState
         emptySeq @=> sequenceFragments;
         0 => sequenceIndex;
         0 => inPlaybackLoop;
+        MusicalClock.clampBpm(bpm) => authoredBaseBpm;
+        1.0 => userTempoScale;
+        new MusicalClock() @=> clock;
+        clock.setSlewMs(40.0);
+        clock.setImmediateBpm(authoredBaseBpm);
+        clock.pause();
+        new ClockTelemetryListener(clock) @=> tempoTelemetry;
+        clock.addNoteOffListener(tempoTelemetry);
+        MidiClockOut @ emptyClockOuts[0];
+        emptyClockOuts @=> midiClockOuts;
+        GuiLink.bindClock(clock);
         setBPM(bpm);
         "4:4" => timeSignature;
         root => rootNote;
@@ -120,6 +134,7 @@ public class Song extends SongState
         emptyOldShreds @=> oldShreds;
 
         initDevices(deviceOrder);
+        clock.start();
         if (startFrag != null) {
             startFrag.parts @=> currentParts;
         }
@@ -137,6 +152,7 @@ public class Song extends SongState
         if (initFrag != null) {
             initFrag @=> currentFragment;
             initFrag.parts @=> currentParts;
+            applyFragmentTempo(initFrag, initFrag.repeatCount <= 1);
         }
 
         spork ~ launchControl.startEventLoop();
@@ -197,6 +213,9 @@ public class Song extends SongState
             if (devices[i] != null) {
                 (i + 1) => devices[i].devIndex;
                 devices[i].syncPresetCursor();
+                if (clock != null) {
+                    devices[i].attachClock(clock);
+                }
                 devices[i].startNoteOffScheduler();
             }
         }
@@ -366,10 +385,14 @@ public class Song extends SongState
         }
         devices[idx] @=> Patch @ oldPatch;
         if (oldPatch != null && oldPatch != newPatch) {
+            oldPatch.detachClock();
             oldPatch.stopNoteOffScheduler();
         }
         (idx + 1) => newPatch.devIndex;
         newPatch @=> devices[idx];
+        if (clock != null) {
+            newPatch.attachClock(clock);
+        }
         newPatch.startNoteOffScheduler();
 
         if (currentDevice == oldPatch) {
@@ -459,14 +482,96 @@ public class Song extends SongState
     // ── Transport & fragment scheduling ──────────────────────────────────────
     fun void setBPM(float bpm)
     {
-        bpm => BPM;
-        60::second / bpm => beat;
+        MusicalClock.clampBpm(bpm) => float clamped;
+        clamped => BPM;
+        60::second / clamped => beat;
+        (authoredBaseBpm > 0.0 ? MusicalClock.clampScale(clamped / authoredBaseBpm) : 1.0) => userTempoScale;
+        if (clock != null) {
+            clock.setUserTempoScale(userTempoScale, clamped);
+        }
         GuiLink.onBpmChanged(beat);
+    }
+
+    fun void setLiveBPM(float bpm)
+    {
+        setBPM(bpm);
+        GuiLink.sendTempoUpdate(currentEffectiveBpm(), BPM, userTempoScale);
+    }
+
+    fun void setTempoScale(float scale)
+    {
+        MusicalClock.clampScale(scale) => float sc;
+        (authoredBaseBpm > 0.0 ? authoredBaseBpm : 120.0) * sc => float targetBase;
+        setBPM(targetBase);
+    }
+
+    fun void applyFragmentTempo(Fragment @ frag, int isFinalRepeat)
+    {
+        if (clock == null) return;
+        (authoredBaseBpm > 0.0 ? authoredBaseBpm : BPM) => float songBase;
+        currentSongBeat() => float fragBaseBeat;
+        null @=> TempoMap @ activeMap;
+        songBase => float staticBpm;
+        1.0 => float fScale;
+        if (frag != null) {
+            if (frag.tempoScale > 0.0) {
+                frag.tempoScale => fScale;
+            }
+            if (frag.tempoMap != null && !frag.tempoMap.isEmpty()) {
+                if (frag.tempoMap.scope == TempoScope.FINAL_PASS_ONLY() && !isFinalRepeat) {
+                    frag.tempoMap.bpmAt(0.0, songBase) => staticBpm;
+                } else {
+                    frag.tempoMap @=> activeMap;
+                }
+            }
+        }
+        clock.setFragmentTempo(activeMap, fragBaseBeat, staticBpm, fScale);
+    }
+
+    fun int hasDynamicTempo()
+    {
+        if (startFragment == null) return 0;
+        Fragment.collectReachable(startFragment) @=> Fragment @ reachable[];
+        for (0 => int i; i < reachable.cap(); i++) {
+            if (reachable[i] != null && reachable[i].hasTempoOverride()) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    fun MidiClockOut addMidiClockOutput(string midiDeviceName)
+    {
+        new MidiClockOut() @=> MidiClockOut @ mc;
+        mc.open(midiDeviceName);
+        attachMidiClockOutput(mc);
+        return mc;
+    }
+
+    fun void attachMidiClockOutput(MidiClockOut @ mc)
+    {
+        if (mc == null) return;
+        if (midiClockOuts == null) {
+            MidiClockOut @ emptyClockOuts[0];
+            emptyClockOuts @=> midiClockOuts;
+        }
+        midiClockOuts << mc;
+        if (clock != null) {
+            clock.addNoteOffListener(mc);
+        }
     }
 
     fun void pause()
     {
         1 => SongContext.isPaused;
+        if (clock != null) {
+            clock.pause();
+        }
+        if (midiClockOuts != null) {
+            for (0 => int i; i < midiClockOuts.cap(); i++) {
+                if (midiClockOuts[i] != null) midiClockOuts[i].onStop();
+            }
+        }
         GuiLink.pauseClock();
         for (0 => int i; i < devices.cap(); i++) {
             if (devices[i] != null) {
@@ -480,9 +585,43 @@ public class Song extends SongState
     fun void resume()
     {
         0 => SongContext.isPaused;
+        if (clock != null) {
+            clock.resume();
+        }
+        if (midiClockOuts != null) {
+            for (0 => int i; i < midiClockOuts.cap(); i++) {
+                if (midiClockOuts[i] != null) midiClockOuts[i].onPlay(currentSongBeat());
+            }
+        }
         GuiLink.resumeClock();
         resumeEvent.broadcast();
         notifyStateChanged();
+    }
+
+    fun void advanceBeats(float beats)
+    {
+        if (beats <= 0.0) return;
+        if (isBeatClockActive()) {
+            waitUntilBeat(clock.songBeat + beats);
+        } else {
+            advance(beats * beat);
+        }
+    }
+
+    fun void waitUntilBeat(float targetBeat)
+    {
+        if (!isBeatClockActive()) {
+            return;
+        }
+        while (clock.songBeat < targetBeat - 1e-6) {
+            if (restartRequested || !clock.running) break;
+            if (SongContext.isPaused) {
+                resumeEvent => now;
+                if (restartRequested || !clock.running) break;
+                continue;
+            }
+            clock.tickEvent => now;
+        }
     }
 
     fun void advance(dur d)
@@ -523,6 +662,15 @@ public class Song extends SongState
         }
         pause();
         0 => musicalBar;
+        if (clock != null) {
+            clock.resetBeat();
+        }
+        if (midiClockOuts != null) {
+            for (0 => int i; i < midiClockOuts.cap(); i++) {
+                if (midiClockOuts[i] != null) midiClockOuts[i].onReset();
+            }
+        }
+        applyFragmentTempo(initFrag, initFrag != null && initFrag.repeatCount <= 1);
         GuiLink.resetClock();
         if (shreds != null) {
             for (0 => int i; i < shreds.cap(); i++) {
@@ -602,8 +750,24 @@ public class Song extends SongState
         if (keyboardController != null) {
             keyboardController.shutdown();
         }
+        GuiLink.unbindClock();
+        if (midiClockOuts != null) {
+            for (0 => int i; i < midiClockOuts.cap(); i++) {
+                if (midiClockOuts[i] != null) {
+                    midiClockOuts[i].onStop();
+                    if (clock != null) clock.removeNoteOffListener(midiClockOuts[i]);
+                }
+            }
+        }
+        if (clock != null) {
+            if (tempoTelemetry != null) {
+                clock.removeNoteOffListener(tempoTelemetry);
+            }
+            clock.stop();
+        }
         for (Patch device : devices) {
             if (device != null) {
+                device.detachClock();
                 device.sendAllNotesOff();
                 device.stopNoteOffScheduler();
             }
@@ -841,6 +1005,9 @@ public class Song extends SongState
             }
             0 => restartRequested;
             0 => musicalBar;
+            if (clock != null) {
+                clock.resetBeat();
+            }
             GuiLink.resetClock();
             if (startFragment != null) {
                 1 => inPlaybackLoop;
@@ -877,6 +1044,10 @@ public class Song extends SongState
                         1 => initFrag.currentRepeat;
                     }
                     0 => musicalBar;
+                    if (clock != null) {
+                        clock.resetBeat();
+                    }
+                    applyFragmentTempo(initFrag, initFrag != null && initFrag.repeatCount <= 1);
                     GuiLink.resetClock();
                     pause();
                     continue;
@@ -959,8 +1130,18 @@ public class Song extends SongState
                 part.totalDuration(this) => total;
             }
         }
+        currentSongBeat() => float fragStartBeat;
+        0.0 => float curBeat;
+        if (clock != null) {
+            fragStartBeat => clock.fragmentStartBeat;
+        }
         if (maxBars > 0 || forever) {
-            GuiLink.sendBeat(musicalBar, 0, quarter(), BPM);
+            GuiLink.sendBeat(
+                musicalBar,
+                0,
+                isBeatClockActive() ? clock.currentBeatDur() : quarter(),
+                isBeatClockActive() ? clock.bpm : BPM
+            );
         }
         Patch @ syncedPatches[0];
         for (Part part : parts) {
@@ -987,14 +1168,20 @@ public class Song extends SongState
         if (forever) {
             0 => int beatInBar;
             while (!restartRequested) {
-                advance(quarter());
+                syncPartBeat(fragStartBeat, curBeat, curBeat + 1.0);
+                curBeat + 1.0 => curBeat;
                 if (restartRequested) break;
                 beatInBar++;
                 if (beatInBar >= 4) {
                     0 => beatInBar;
                     musicalBar++;
                 }
-                GuiLink.sendBeat(musicalBar, beatInBar, quarter(), BPM);
+                GuiLink.sendBeat(
+                    musicalBar,
+                    beatInBar,
+                    isBeatClockActive() ? clock.currentBeatDur() : quarter(),
+                    isBeatClockActive() ? clock.bpm : BPM
+                );
             }
         } else {
             if (maxBars > 0) {
@@ -1004,16 +1191,33 @@ public class Song extends SongState
                     }
                     for (0 => int b; b < 4; b++) {
                         if (!(bar == 0 && b == 0)) {
-                            GuiLink.sendBeat(musicalBar, b, quarter(), BPM);
+                            GuiLink.sendBeat(
+                                musicalBar,
+                                b,
+                                isBeatClockActive() ? clock.currentBeatDur() : quarter(),
+                                isBeatClockActive() ? clock.bpm : BPM
+                            );
                         }
-                        if (bar == maxBars - 2 && b == 3 && quarter() > 1::samp) {
-                            advance(quarter() - 1::samp);
-                            if (restartRequested) break;
-                            armEndingSustainForFinalBar();
-                            advance(1::samp);
+                        (bar * 4 + b + 1) * 1.0 => float nextBeat;
+                        if (bar == maxBars - 2 && b == 3) {
+                            if (isBeatClockActive()) {
+                                nextBeat - 0.005 => float preBeat;
+                                syncPartBeat(fragStartBeat, curBeat, preBeat);
+                                if (restartRequested) break;
+                                armEndingSustainForFinalBar();
+                                syncPartBeat(fragStartBeat, preBeat, nextBeat);
+                            } else if (quarter() > 1::samp) {
+                                advance(quarter() - 1::samp);
+                                if (restartRequested) break;
+                                armEndingSustainForFinalBar();
+                                advance(1::samp);
+                            } else {
+                                syncPartBeat(fragStartBeat, curBeat, nextBeat);
+                            }
                         } else {
-                            advance(quarter());
+                            syncPartBeat(fragStartBeat, curBeat, nextBeat);
                         }
+                        nextBeat => curBeat;
                         if (restartRequested) break;
                     }
                     if (restartRequested) break;

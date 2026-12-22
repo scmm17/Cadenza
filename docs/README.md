@@ -13,3 +13,5 @@ Welcome to the Cadenza contributor documentation.
 - **[OSC & WebSocket Protocol](osc-protocol.md)** — Wire-protocol reference for all `/cadenza/*` OSC messages (ports `9449` and `9450`) and WebSocket commands between ChucK, the Node.js bridge, and the browser dashboard.
 
 - **[Frank Zappa MIDI Files Catalog](zappa-midi-files.md)** — Verified catalog of downloadable Frank Zappa Standard MIDI Files with channel counts, instruments, tempo, meter, and source links for use with `MidiImporter`.
+
+- **[Tempo Changes Analysis](tempo-changes-analysis.md)** — Two-part architectural analysis covering per-fragment tempo changes (and multi-tempo MIDI files) and general continuous tempo changes (accelerando, ritardando, responsive tempo slider, and musical-beat note-off scheduling).

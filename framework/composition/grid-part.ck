@@ -35,9 +35,10 @@ public class GridPart extends Part
         if (notesPerMeasure <= 0 || numberOfMeasures <= 0) return;
         (subdivision < 1 ? 1 : subdivision) => int sub;
         notesPerMeasure * sub => int ticksPerBar;
-        song.whole() / ticksPerBar => dur tickDur;
-        song.whole() / notesPerMeasure => dur mainStepDur;
         numberOfMeasures * ticksPerBar => int totalTicks;
+        4.0 / ticksPerBar => float tickBeats;
+        song.currentSongBeat() => float partStartBeat;
+        0.0 => float curRelBeat;
 
         onPlayStart(song);
 
@@ -50,6 +51,8 @@ public class GridPart extends Part
 
             for (0 => int tick; tick < ticksPerBar; tick++) {
                 if (song.restartRequested) return;
+                song.whole() / ticksPerBar => dur tickDur;
+                song.whole() / notesPerMeasure => dur mainStepDur;
                 if (enabled) {
                     (totalTicks - (bar * ticksPerBar + tick)) * tickDur => dur remain;
                     if (sub == 1 || tick % sub == 0) {
@@ -58,7 +61,9 @@ public class GridPart extends Part
                         onSubStep(song, bar, tick, tickDur, remain);
                     }
                 }
-                song.advance(tickDur);
+                (bar * ticksPerBar + tick + 1) * tickBeats => float nextRelBeat;
+                song.syncPartBeat(partStartBeat, curRelBeat, nextRelBeat);
+                nextRelBeat => curRelBeat;
             }
         }
     }

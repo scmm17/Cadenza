@@ -6,7 +6,7 @@ song:
       patchName: "Violin"
       uiName: "V3"
       muted: 0
-      volume: 86
+      volume: 109
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -32,7 +32,7 @@ song:
       patchName: "Flute 2"
       uiName: "V3"
       muted: 0
-      volume: 88
+      volume: 114
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -71,7 +71,7 @@ song:
       patchName: "Contrabass"
       uiName: "V3"
       muted: 0
-      volume: 88
+      volume: 105
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -84,7 +84,7 @@ song:
       patchName: "Harpsichord - 2"
       uiName: "V3"
       muted: 0
-      volume: 86
+      volume: 99
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -97,7 +97,7 @@ song:
       patchName: "Harpsichord - 2"
       uiName: "V3"
       muted: 0
-      volume: 90
+      volume: 108
       filterCutoff: -1
       filterResonance: -1
       pan: 64

@@ -13,6 +13,7 @@ import {
   onNoteOff,
   onAllNotesOff,
   onBeat,
+  onTempoUpdate as onRollTempoUpdate,
   initScrollCanvas,
   toggleScrollMode,
   toggleNotationTheme,
@@ -28,6 +29,8 @@ import {
 import {
   render,
   syncTempoSlider,
+  onTempoUpdate as onTableTempoUpdate,
+  resetTempoScale,
   editTempoInline,
   registerDeviceModalCallbacks,
   initDevicesEvents,
@@ -128,6 +131,10 @@ registerUiCallbacks({
     onDeviceAllNotesOff(dev);
   },
   onBeat,
+  onTempoUpdate: (effectiveBpm, baseBpm, tempoScale) => {
+    onTableTempoUpdate(effectiveBpm, baseBpm, tempoScale);
+    onRollTempoUpdate(effectiveBpm);
+  },
   flashTransition,
   renderSongList,
   renderPatchSetList,
@@ -166,6 +173,7 @@ const ACTIONS = {
   doRestart: () => doRestart(),
   togglePlayPause: () => togglePlayPause(),
   editTempoInline: (el) => editTempoInline(el),
+  resetTempoScale: () => resetTempoScale(),
   openPatchSetModal: () => openPatchSetModal(),
   closePatchSetModal: () => closePatchSetModal(),
   createNewPatchSet: () => createNewPatchSet(),

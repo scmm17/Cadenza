@@ -25,9 +25,13 @@ public class RestPart extends Part
     fun void play(SongContext song)
     {
         numberOfMeasures * 4 => int totalBeats;
+        song.currentSongBeat() => float partStartBeat;
+        0.0 => float curRelBeat;
         for (0 => int b; b < totalBeats; b++) {
             if (song.restartRequested) return;
-            song.advance(song.quarter());
+            (b + 1) * 1.0 => float nextRelBeat;
+            song.syncPartBeat(partStartBeat, curRelBeat, nextRelBeat);
+            nextRelBeat => curRelBeat;
         }
     }
 }

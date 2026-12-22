@@ -13,6 +13,7 @@ Cadenza's ChucK runtime is organized into acyclic layers imported through a sing
 - **51 Hardware & Virtual Synthesizers**:
   - **Hardware**: ASM Hydrasynth Explorer, Moog Messenger (with 16 named bank categories), Roland S-1, Roland SH-4d, Behringer RD-6, and V3 Grand Piano.
   - **Virtual Instruments (macOS)**: 45 Arturia V Collection and Augmented standalone instruments via dedicated CoreMIDI IAC buses (`ArturiaSynth`), with automatic background app lifecycle management, per-synth MIDI CC volume mapping, and preset playlist syncing.
+- **Musical Clock & Dynamic Tempo (`MusicalClock`, `TempoMap`)**: A single 1 ms monotonic beat clock drives all parts and beat-scheduled note-offs (with a 15 ms hardware hold floor), supporting scoped per-fragment tempos, smooth curves (`ritardando`, `accelerando`, `ritardandoFinalPass`, `fermata`), automatic SMF `0x51` MIDI tempo-map playback, slew-smoothed live tempo scaling, and opt-in 24-PPQN MIDI Clock output (`MidiClockOut`).
 - **Controller & MIDI Integration**: Novation LaunchControl XL mapping (`LaunchControl`), MIDI Thru routing (`MidiMapper`), and terminal/markdown status output (`TerminalDisplay` → `dashboard.md`).
 - **Per-Song Patch Sets & Sequences**: Save and switch named YAML patch sets (`music/<song>.patch-sets/*.yaml` + `.default`) and ordered fragment sequences (`music/<song>.sequences/*.yaml` + `.default`) using Cadenza's built-in ChucK YAML parser/writer (`YamlParser`).
 
@@ -21,11 +22,11 @@ Cadenza's ChucK runtime is organized into acyclic layers imported through a sing
 The Live Dashboard (`http://localhost:3000`) connects to ChucK through a Node.js OSC↔WebSocket bridge (`:9449` GUI → ChucK, `:9450` ChucK → GUI) with zero frontend build step:
 
 - **Devices Table**: Live synth and MIDI channel switching (with automatic channel assignment), a searchable category-based **Preset Picker**, volume sliders, rotary cutoff/resonance/pan knobs, inline numeric editing, per-device mute/solo toggles, and real-time note-activity indicators.
-- **Interactive Fragment Graph**: Docked, resizable Cytoscape.js view of the song's transition graph highlighting the active, queued, and looping fragments plus the last transition taken. Single-click a node to queue it next (or pick it into a sequence while editing in picking mode), double-click to loop it, or **hover over a node for 0.5 seconds** to inspect the devices (device number, synth, and patch) used in that fragment — clicking a device in the popover solos that device and loops the fragment for quick patch auditioning.
+- **Interactive Fragment Graph**: Docked, resizable Cytoscape.js view of the song's transition graph highlighting the active, queued, and looping fragments, tempo badges (for fragments with tempo overrides/maps), and the last transition taken. Single-click a node to queue it next (or pick it into a sequence while editing in picking mode), double-click to loop it, or **hover over a node** to inspect its tempo (including scaled live range) and the devices (device number, synth, and patch) used in that fragment — clicking a device in the popover solos that device and loops the fragment for quick patch auditioning.
 - **Song Scroll**: Real-time scrolling piano roll displaying active notes color-coded by device, with automatic drum-lane labeling.
 - **Patch Sets & Unsaved Changes Diff**: Create, switch, rename, delete, and set default patch sets per song, with an unsaved-changes indicator and a **Diff** modal showing modified tempo and device parameters against the saved YAML.
 - **Song Sequencer**: Switch between `"Random"` (default transition-based playback) and saved ordered fragment sequences from the **Sequence** toolbar button. Create sequences by clicking fragments directly in the **Fragment Graph** (clicking **Done Picking** when finished), or open existing sequences via double-click or the pencil (`✎`) icon to reorder entries (drag-and-drop or keyboard), insert a single fragment after any entry (`+`), remove entries (`✕`), rename, set a default sequence, or delete sequences.
-- **Transport & Shortcuts**: Global tempo (BPM), Play/Pause, Reset, Golden mode (`g`), All-devices mode (`a`), Fragment Graph toggle (`f`), Save (`w`), Open Song picker (`o`), and Edit Song (`e`).
+- **Transport & Shortcuts**: Global tempo slider with slew smoothing, live effective-BPM badge and scale-reset pill (for tempo-mapped songs), Play/Pause, Reset, Golden mode (`g`), All-devices mode (`a`), Fragment Graph toggle (`f`), Save (`w`), Open Song picker (`o`), and Edit Song (`e`).
 
 ## Installation & Setup
 
@@ -63,8 +64,8 @@ The Live Dashboard (`http://localhost:3000`) connects to ChucK through a Node.js
 ## Project Structure
 
 - `framework/`: Modular ChucK libraries imported via `framework/cadenza.ck`:
-  - `core/`: Constants, shared OSC `GuiLink`, and in-ChucK `YamlParser`.
-  - `devices/`: `Patch` base class, hardware/Arturia synth implementations, `SynthRegistry`, and generated preset tables.
+  - `core/`: Constants, `TempoMap`, `MusicalClock`, shared OSC `GuiLink` / `ClockTelemetryListener`, `MidiFile`, and in-ChucK `YamlParser`.
+  - `devices/`: `Patch` base class (beat-scheduled note-offs), `MidiClockOut`, hardware/Arturia synth implementations, `SynthRegistry`, and generated preset tables.
   - `composition/`: `SongContext`, `Part`, `Fragment`, `NoteCollection`, `LSystemNotes`, `Chord`, `ChordProgression`, `Melody`, `DrumMachine`.
   - `control/`: `OscControl`, `StateBroadcaster`, `LaunchControl`, `KeyboardControl`, `MidiMapper`, `TerminalDisplay`.
   - `song/`: `Song`, `Mixer`, `PatchSetStore`, and `SequenceStore`.

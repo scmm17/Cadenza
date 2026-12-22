@@ -1,9 +1,10 @@
 // Patch
 // Purpose: Base MIDI instrument patch abstraction with controller helpers, note/MIDI output, and polymorphic preset hooks.
-// Imports: framework/core/constants.ck, framework/core/gui-link.ck, framework/core/yaml.ck, framework/devices/presets/preset.ck, framework/devices/presets/preset-collection.ck
+// Imports: framework/core/constants.ck, framework/core/musical-clock.ck, framework/core/gui-link.ck, framework/core/yaml.ck, framework/devices/presets/preset.ck, framework/devices/presets/preset-collection.ck
 // Imported by: framework/devices/*.ck, framework/devices/synth-registry.ck, framework/composition/part.ck
 
 @import "../core/constants.ck"
+@import "../core/musical-clock.ck"
 @import "../core/gui-link.ck"
 @import "../core/yaml.ck"
 @import "presets/preset.ck"
@@ -54,7 +55,7 @@ public class SustainBusState
     }
 }
 
-public class Patch
+public class Patch extends ClockTickListener
 {
     string deviceName;
     int midiChannel;      // 0-based (0..15)
@@ -78,6 +79,11 @@ public class Patch
     int pendingOffGens[0];
     Event noteOffScheduleEvent;
     int noteOffSchedulerRunning;
+    MusicalClock @ clock;
+    int beatOffNotes[0];
+    float beatOffBeats[0];
+    time beatOffMinTimes[0];
+    int beatOffGens[0];
 
     MidiOut gma;
     string openedDeviceName;
@@ -381,6 +387,54 @@ public class Patch
         }
     }
 
+    fun void attachClock(MusicalClock @ c)
+    {
+        detachClock();
+        c @=> clock;
+        if (clock != null) {
+            clock.addNoteOffListener(this);
+        }
+    }
+
+    fun void detachClock()
+    {
+        if (clock != null) {
+            clock.removeNoteOffListener(this);
+        }
+        null @=> clock;
+        beatOffNotes.clear();
+        beatOffBeats.clear();
+        beatOffMinTimes.clear();
+        beatOffGens.clear();
+    }
+
+    fun void onClockTick(float curBeat, time curTime)
+    {
+        processBeatNoteOffs(curBeat, curTime);
+    }
+
+    fun void processBeatNoteOffs(float curBeat, time curTime)
+    {
+        for (beatOffNotes.cap() - 1 => int i; i >= 0; i--) {
+            beatOffNotes[i] => int n;
+            beatOffGens[i] => int g;
+            if (n < 0 || n >= 128 || noteGen[n] != g) {
+                beatOffNotes.erase(i);
+                beatOffBeats.erase(i);
+                beatOffMinTimes.erase(i);
+                beatOffGens.erase(i);
+                continue;
+            }
+            if (curBeat >= beatOffBeats[i] - 1e-6 && curTime >= beatOffMinTimes[i]) {
+                beatOffNotes.erase(i);
+                beatOffBeats.erase(i);
+                beatOffMinTimes.erase(i);
+                beatOffGens.erase(i);
+                noteOff(n);
+            }
+        }
+    }
+
     fun void sendAllNotesOff()
     {
         cancelPendingControllers();
@@ -389,6 +443,10 @@ public class Patch
         pendingOffNotes.clear();
         pendingOffDurs.clear();
         pendingOffGens.clear();
+        beatOffNotes.clear();
+        beatOffBeats.clear();
+        beatOffMinTimes.clear();
+        beatOffGens.clear();
         for (0 => int n; n < 128; n++) {
             noteGen[n]++;
             while (activeNotes[n] > 0) {
@@ -410,15 +468,11 @@ public class Patch
     {
     }
 
-    fun void noteOn(int note, int velocity, dur duration)
+    fun int triggerNoteOn(int note, int velocity)
     {
         if (muted) {
-            return;
+            return 0;
         }
-        if (note < 0) 0 => note;
-        if (note > 127) 127 => note;
-        if (velocity < 1) 1 => velocity;
-        if (velocity > 127) 127 => velocity;
         beforeNoteOn();
         0 => int gen;
         if (activeNotes[note] > 0) {
@@ -453,20 +507,85 @@ public class Patch
         if (engageEndingSustain) {
             setSustain(1);
         }
+        return gen;
+    }
+
+    fun void scheduleWallNoteOff(int note, dur duration, int gen)
+    {
+        duration - 1::ms => dur offDur;
+        if (offDur < 0::ms) {
+            0::ms => offDur;
+        }
+        if (noteOffSchedulerRunning) {
+            pendingOffNotes << note;
+            pendingOffDurs << offDur;
+            pendingOffGens << gen;
+            noteOffScheduleEvent.broadcast();
+        } else {
+            spork ~ noteOffFun(note, offDur, gen);
+        }
+    }
+
+    fun void scheduleBeatNoteOff(int note, float durBeats, dur minFloorDur, int gen)
+    {
+        clock.songBeat + durBeats => float offBeat;
+        15::ms => dur floorDur;
+        if (minFloorDur >= 0::samp && minFloorDur < floorDur) {
+            minFloorDur => floorDur;
+        }
+        now + floorDur => time minOffTime;
+        beatOffNotes << note;
+        beatOffBeats << offBeat;
+        beatOffMinTimes << minOffTime;
+        beatOffGens << gen;
+    }
+
+    fun void noteOn(int note, int velocity, dur duration)
+    {
+        if (note < 0) 0 => note;
+        if (note > 127) 127 => note;
+        if (velocity < 1) 1 => velocity;
+        if (velocity > 127) 127 => velocity;
+        triggerNoteOn(note, velocity) => int gen;
+        if (gen == 0) return;
         if (duration > 0::ms) {
-            duration - 1::ms => dur offDur;
-            if (offDur < 0::ms) {
-                0::ms => offDur;
-            }
-            if (noteOffSchedulerRunning) {
-                pendingOffNotes << note;
-                pendingOffDurs << offDur;
-                pendingOffGens << gen;
-                noteOffScheduleEvent.broadcast();
+            if (clock != null && clock.useBeatScheduling()) {
+                clock.refBeatDur() => dur refBeat;
+                if (refBeat > 0::samp) {
+                    scheduleBeatNoteOff(note, duration / refBeat, duration, gen);
+                } else {
+                    scheduleWallNoteOff(note, duration, gen);
+                }
             } else {
-                spork ~ noteOffFun(note, offDur, gen);
+                scheduleWallNoteOff(note, duration, gen);
             }
         }
+    }
+
+    fun void noteOnBeats(int note, int velocity, float durBeats, dur fallbackDur)
+    {
+        if (clock != null && clock.useBeatScheduling()) {
+            if (note < 0) 0 => note;
+            if (note > 127) 127 => note;
+            if (velocity < 1) 1 => velocity;
+            if (velocity > 127) 127 => velocity;
+            triggerNoteOn(note, velocity) => int gen;
+            if (gen == 0) return;
+            if (durBeats > 0.0) {
+                scheduleBeatNoteOff(note, durBeats, 15::ms, gen);
+            }
+        } else {
+            noteOn(note, velocity, fallbackDur);
+        }
+    }
+
+    fun void noteOnBeats(int note, int velocity, float durBeats)
+    {
+        0::ms => dur fallbackDur;
+        if (durBeats > 0.0) {
+            (clock != null ? clock.targetBeatDur() : 500::ms) * durBeats => fallbackDur;
+        }
+        noteOnBeats(note, velocity, durBeats, fallbackDur);
     }
 
     fun void noteOff(int note)

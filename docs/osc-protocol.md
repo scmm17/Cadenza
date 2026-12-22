@@ -23,7 +23,9 @@ Handled by `framework/control/osc-control.ck` (`OscControl`).
 | `/cadenza/play` | `i` | Resume playback (`1`). |
 | `/cadenza/pause` | `i` | Pause playback and send All-Notes-Off (`1`). |
 | `/cadenza/restart` | `i` | Reset fragment cursor to `startFragment`, clear queued/looped fragments, pause, and stop active shreds (`1`). |
-| `/cadenza/tempo` | `i` | Set tempo in BPM (`40`–`240`). |
+| `/cadenza/tempo` | `i` | Set reference tempo in BPM (`5`–`400`) and broadcast full state (`notifyStateChanged`). |
+| `/cadenza/tempoLive` | `f` | Smooth live tempo update in BPM (`5.0`–`400.0`) without triggering disk/terminal state redraws. |
+| `/cadenza/tempoScale` | `f` | Set global multiplicative tempo scale (`0.2`–`5.0`) relative to the song's authored baseline BPM. |
 | `/cadenza/golden` | `i` | Toggle deterministic ("golden") fragment transitions (`1`). |
 | `/cadenza/allMode` | `i` | Toggle all-parts-active mode (`1`). |
 | `/cadenza/save` | `i` | Persist current patch set YAML to disk (`1`). |
@@ -82,6 +84,7 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
 | `/cadenza/noteOn` | `iiif` | Note-on event for piano roll: `(devIndex, midiNote, velocity, beat)`. `beat` is ChucK's continuous 4/4 quarter-note beat (`-1.0` if clock inactive). |
 | `/cadenza/noteOff` | `iif` | Note-off event for piano roll: `(devIndex, midiNote, beat)`. `beat` is ChucK's continuous 4/4 quarter-note beat (`-1.0` if clock inactive). |
 | `/cadenza/beat` | `iiff` | Quarter-note clock tick from `Song.playParts()`: `(bar, beatInBar, totalBeat, bpm)`. `beatInBar == 0` marks each 4/4 downbeat. |
+| `/cadenza/tempoUpdate` | `fff` | Throttled (~20 Hz) lightweight tempo update: `(effectiveBpm, baseBpm, tempoScale)`. |
 | `/cadenza/allNotesOff` | `i` | All-notes-off for device: `(devIndex)`. |
 | `/cadenza/activateSynth` | `s` | Request Node.js bridge to ensure the macOS standalone app for `uiName` is running (`"Acid V"`, `"Augmented Mallets"`, etc.). |
 
@@ -100,6 +103,10 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
   "nextFragmentName": "",
   "loopFragmentName": "",
   "bpm": 120.0,
+  "authoredBpm": 120.0,
+  "effectiveBpm": 120.0,
+  "tempoScale": 1.0,
+  "hasTempoMap": 0,
   "timeSignature": "4:4",
   "muteMode": 0,
   "soloMode": 1,
@@ -143,9 +150,15 @@ Valid `timeSignature` values are `"4:4"` (default), `"3:4"`, `"6:8"`, and `"5:4"
   "edges": [
     { "to": "Chorus 1", "p": 0.7 },
     { "to": "Bridge", "p": 0.3 }
-  ]
+  ],
+  "tempo": "120→70 BPM",
+  "tempoMin": 70,
+  "tempoMax": 120,
+  "tempoScope": "final"
 }
 ```
+
+`tempo`, `tempoMin`, `tempoMax`, and `tempoScope` (`"final"` for `TempoScope.FINAL_PASS_ONLY()`) are optional and omitted when a fragment has no tempo override.
 
 ---
 
@@ -166,10 +179,11 @@ Valid `timeSignature` values are `"4:4"` (default), `"3:4"`, `"6:8"`, and `"5:4"
 | `noteOn` | `dev, note, vel` | Piano-roll note-on. |
 | `noteOff` | `dev, note` | Piano-roll note-off. |
 | `allNotesOff` | `dev` | Piano-roll all-notes-off. |
+| `tempoUpdate` | `effectiveBpm, baseBpm, tempoScale` | Lightweight live effective tempo readout (~20 Hz throttled). |
 | `midiKeyboards` | `data: { id, label, midiName }[]` | Available hardware MIDI keyboard controllers discovered via `chuck --probe`. |
 
 ### Browser → Server (`{ type, value }`)
 
-- **Simple OSC pass-throughs:** `device`, `golden`, `allMode`, `save`, `shutdown`, `play`, `pause`, `restart`, `nextFragment`, `loopFragment`, `muteDevice`, `soloDevice`, `prevPresetCat`, `prevPreset`, `nextPreset`, `nextPresetCat`, `setTempo`.
+- **Simple OSC pass-throughs:** `device`, `golden`, `allMode`, `save`, `shutdown`, `play`, `pause`, `restart`, `nextFragment`, `loopFragment`, `muteDevice`, `soloDevice`, `prevPresetCat`, `prevPreset`, `nextPreset`, `nextPresetCat`, `setTempo`, `setTempoLive`, `setTempoScale`.
 - **Parameterized OSC commands:** `setParam` (`{ devIdx, param, value }`), `setPreset` (`{ devIdx, presetName }`), `setSynth` (`{ devIdx, synthName }`), `setChannel` (`{ devIdx, channel }`), `setKeyboard` (`{ devIdx, keyboardName }`), `setSynthAndPreset` (`{ devIdx, synthName, channel, presetName }`).
 - **Disk / Process commands:** `getSongs`, `loadSong` (`value: relPath`), `editSong`, `openSynthApp` (`{ uiName }`), `getPresets`, `getMidiKeyboards`, `getPatchSets`, `selectPatchSet`, `createPatchSet`, `renamePatchSet`, `setDefaultPatchSet`, `deletePatchSet`, `getSequences`, `selectSequence`, `saveSequence`, `renameSequence`, `setDefaultSequence`, `deleteSequence`.

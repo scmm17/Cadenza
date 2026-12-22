@@ -16,14 +16,14 @@ song:
     V3-1:
       deviceName: "U2MIDI Pro"
       midiChannel: 1
-      patchName: "Classic Organ Tutti 1"
+      patchName: "Classic Organ Pipe Combi Funds 8"
       uiName: "V3"
       muted: 0
-      volume: 54
+      volume: 70
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 41
+      program: 44
       bank: 1
       programChange: 1
     V3-2:

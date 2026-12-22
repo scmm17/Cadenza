@@ -1,9 +1,10 @@
 // FragmentTransition, Fragment, and SongState
 // Purpose: Song sections, weighted fragment transitions, and the fragment-aware SongState base class.
-// Imports: framework/core/gui-link.ck, framework/composition/song-context.ck, framework/composition/part.ck
+// Imports: framework/core/gui-link.ck, framework/core/tempo-map.ck, framework/composition/song-context.ck, framework/composition/part.ck
 // Imported by: framework/song/*.ck, framework/control/*.ck
 
 @import "../core/gui-link.ck"
+@import "../core/tempo-map.ck"
 @import "song-context.ck"
 @import "part.ck"
 
@@ -26,12 +27,140 @@ public class Fragment
     FragmentTransition nextFragments[];
     Part @ parts[];
     string name;
+    TempoMap @ tempoMap;
+    float tempoScale;
 
     fun Fragment(string n, int r, Part p[])
     {
         n => name;
         r => repeatCount;
         p @=> parts;
+        null @=> tempoMap;
+        1.0 => tempoScale;
+    }
+
+    fun Fragment setTempo(float bpm)
+    {
+        new TempoMap() @=> TempoMap @ tm;
+        tm.atBeat(0.0, bpm);
+        tm @=> tempoMap;
+        return this;
+    }
+
+    fun Fragment setTempoScale(float s)
+    {
+        (s > 0.0 ? s : 1.0) => tempoScale;
+        return this;
+    }
+
+    fun Fragment setTempoMap(TempoMap @ tm)
+    {
+        tm @=> tempoMap;
+        return this;
+    }
+
+    fun TempoMap ensureTempoMap()
+    {
+        if (tempoMap == null) {
+            new TempoMap() @=> tempoMap;
+        }
+        return tempoMap;
+    }
+
+    fun Fragment setTempoScope(int s)
+    {
+        ensureTempoMap().setScope(s);
+        return this;
+    }
+
+    fun Fragment ritardando(int startBar1Based, int numBars, float targetBpm)
+    {
+        ensureTempoMap().ritardando(startBar1Based, numBars, targetBpm);
+        return this;
+    }
+
+    fun Fragment ritardando(int startBar1Based, int numBars, float targetBpm, int curveType)
+    {
+        ensureTempoMap().ritardando(startBar1Based, numBars, targetBpm, curveType);
+        return this;
+    }
+
+    fun Fragment ritardandoFinalPass(int startBar1Based, int numBars, float targetBpm)
+    {
+        ritardando(startBar1Based, numBars, targetBpm);
+        setTempoScope(TempoScope.FINAL_PASS_ONLY());
+        return this;
+    }
+
+    fun Fragment accelerando(int startBar1Based, int numBars, float targetBpm)
+    {
+        ensureTempoMap().accelerando(startBar1Based, numBars, targetBpm);
+        return this;
+    }
+
+    fun Fragment accelerando(int startBar1Based, int numBars, float targetBpm, int curveType)
+    {
+        ensureTempoMap().accelerando(startBar1Based, numBars, targetBpm, curveType);
+        return this;
+    }
+
+    fun Fragment fermata(float beat, float holdBpm, float durBeats, float resumeBpm)
+    {
+        ensureTempoMap().fermata(beat, holdBpm, durBeats, resumeBpm);
+        return this;
+    }
+
+    fun int hasTempoOverride()
+    {
+        return (tempoMap != null && !tempoMap.isEmpty()) || Math.fabs(tempoScale - 1.0) > 1e-4;
+    }
+
+    fun float initialTempoBpm(float fallbackBpm)
+    {
+        (tempoMap != null && !tempoMap.isEmpty() ? tempoMap.bpmAt(0.0, fallbackBpm) : fallbackBpm) => float base;
+        return base * (tempoScale > 0.0 ? tempoScale : 1.0);
+    }
+
+    fun float minTempoBpm(float fallbackBpm)
+    {
+        (tempoMap != null && !tempoMap.isEmpty() ? tempoMap.minBpm(fallbackBpm) : fallbackBpm) => float base;
+        return base * (tempoScale > 0.0 ? tempoScale : 1.0);
+    }
+
+    fun float maxTempoBpm(float fallbackBpm)
+    {
+        (tempoMap != null && !tempoMap.isEmpty() ? tempoMap.maxBpm(fallbackBpm) : fallbackBpm) => float base;
+        return base * (tempoScale > 0.0 ? tempoScale : 1.0);
+    }
+
+    fun float endTempoBpm(float fallbackBpm)
+    {
+        (tempoMap != null && !tempoMap.isEmpty() ? tempoMap.endBpm(fallbackBpm) : fallbackBpm) => float base;
+        return base * (tempoScale > 0.0 ? tempoScale : 1.0);
+    }
+
+    fun string tempoScopeLabel()
+    {
+        if (tempoMap != null && tempoMap.scope == TempoScope.FINAL_PASS_ONLY()) {
+            return "final";
+        }
+        return "";
+    }
+
+    fun string tempoLabel(float fallbackBpm)
+    {
+        if (!hasTempoOverride()) return "";
+        Math.round(minTempoBpm(fallbackBpm)) $ int => int lo;
+        Math.round(maxTempoBpm(fallbackBpm)) $ int => int hi;
+        Math.round(initialTempoBpm(fallbackBpm)) $ int => int st;
+        Math.round(endTempoBpm(fallbackBpm)) $ int => int en;
+        if (lo == hi) {
+            return Std.itoa(lo) + " BPM";
+        }
+        if ((st == hi && en == lo) || (st == lo && en == hi)) {
+            return Std.itoa(st) + "→" + Std.itoa(en) + " BPM";
+        }
+        return Std.itoa(lo) + "–" + Std.itoa(hi) + " BPM";
     }
 
     fun void link(Fragment tos[], float weights[])
@@ -129,6 +258,7 @@ public class Fragment
         for (0 => int i; i < repeatCount; i++) {
             i + 1 => currentRepeat;
             parts @=> song.currentParts;
+            song.applyFragmentTempo(this, (i + 1) == repeatCount);
             song.notifyStateChanged();
             song.playPartOnce();
             if (song.restartRequested) return null;
@@ -179,4 +309,5 @@ public class SongState extends SongContext
 
     fun Fragment getInitialFragment() { return startFragment; }
     fun Fragment advanceSequenceFragment() { return null; }
+    fun void applyFragmentTempo(Fragment @ frag, int isFinalRepeat) {}
 }

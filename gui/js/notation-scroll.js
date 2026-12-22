@@ -994,9 +994,18 @@ function syncActiveTimeSignature(ts) {
 }
 
 function getEffectiveBpm() {
+  const liveEff = state.chuckState && state.chuckState.effectiveBpm != null ? Number(state.chuckState.effectiveBpm) : null;
   const stateBpm = state.chuckState && state.chuckState.bpm != null ? Number(state.chuckState.bpm) : null;
-  const raw = (stateBpm !== null && Number.isFinite(stateBpm)) ? stateBpm : (clockBpm !== null ? clockBpm : 120);
-  return Math.max(20, Math.min(300, Number.isFinite(raw) ? raw : 120));
+  const raw = (clockBpm !== null && Number.isFinite(clockBpm))
+    ? clockBpm
+    : ((liveEff !== null && Number.isFinite(liveEff)) ? liveEff : ((stateBpm !== null && Number.isFinite(stateBpm)) ? stateBpm : 120));
+  return Math.max(5, Math.min(400, Number.isFinite(raw) ? raw : 120));
+}
+
+export function notationOnTempoUpdate(effectiveBpm) {
+  if (effectiveBpm != null && Number.isFinite(effectiveBpm) && effectiveBpm >= 5 && effectiveBpm <= 400) {
+    clockBpm = effectiveBpm;
+  }
 }
 
 function isPlaybackPaused() {
@@ -1049,7 +1058,7 @@ export function notationOnBeat(bar, beatInBar, totalBeat, bpm = null, nowMs = pe
     : (Number.isFinite(bar) && Number.isFinite(beatInBar) ? bar * 4 + beatInBar : null);
   if (authBeat === null || authBeat < 0) return;
 
-  if (bpm != null && Number.isFinite(bpm) && bpm >= 20 && bpm <= 300) {
+  if (bpm != null && Number.isFinite(bpm) && bpm >= 5 && bpm <= 400) {
     clockBpm = bpm;
   }
 
