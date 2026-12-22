@@ -122,13 +122,6 @@ export function mergePresetCatalog(incoming) {
   state.presetCatalogVersion += 1;
 }
 
-export function setConnected(ok) {
-  const dot = document.getElementById('statusDot');
-  const text = document.getElementById('statusText');
-  if (dot) dot.className = 'status-dot ' + (ok ? 'connected' : 'disconnected');
-  if (text) text.textContent = ok ? 'Connected' : 'Disconnected — retrying…';
-}
-
 export function send(type, value) {
   if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
   state.ws.send(JSON.stringify({ type, value }));
@@ -385,10 +378,8 @@ export function isPlayBlocked() {
 
 export function syncModeButtons() {
   const s = state.chuckState;
-  const btnGolden = document.getElementById('btnGolden');
   const btn = document.getElementById('btnPlayPause');
   if (!s) {
-    if (btnGolden) btnGolden.classList.remove('active');
     if (btn) {
       btn.disabled = true;
       btn.innerHTML = '▶';
@@ -399,7 +390,6 @@ export function syncModeButtons() {
     syncSequenceButton();
     return;
   }
-  if (btnGolden) btnGolden.classList.toggle('active', !!s.golden);
   ui.syncTempoSlider(s.bpm, s.effectiveBpm, s.tempoScale, s.hasTempoMap);
   syncSongInfo();
   syncPatchSetButton();
@@ -519,7 +509,6 @@ export function connect() {
   state.ws = new WebSocket('ws://localhost:3000');
 
   state.ws.addEventListener('open', () => {
-    setConnected(true);
     clearTimeout(state.reconnect);
   });
 
@@ -724,7 +713,6 @@ export function connect() {
   });
 
   state.ws.addEventListener('close', () => {
-    setConnected(false);
     ui.onAllNotesOff(0);
     state.reconnect = setTimeout(connect, 2000);
   });

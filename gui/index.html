@@ -38,7 +38,6 @@
       <div class="btn-row">
         <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="openSongModal" data-tooltip="Open song (o)">📂</button>
         <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="send" data-cmd="editSong" data-tooltip="Edit current song (e)">✏️</button>
-        <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnGolden" data-action="send" data-cmd="golden" data-tooltip="Toggle golden (deterministic) mode (g)">✨</button>
         <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnGraph" data-action="toggleGraphWindow" data-tooltip="Fragment graph (f)">🕸️</button>
         <button type="button" class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnAudioOutput" data-action="openAudioOutputModal" data-tooltip="Arturia audio output device">🔊</button>
         <button id="btnSave" class="btn-action" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="doSave" data-tooltip="Write config YAML to disk (w)">💾</button>
@@ -84,11 +83,12 @@
     </div>
   </div>
 
-  <div class="header-right" style="gap: 12px; align-items: center;">
-    <button class="btn-action btn-danger" data-action="openShutdown" title="Shutdown ChucK process">⏹ Shutdown</button>
-    <div class="conn-badge" id="connBadge">
-      <div class="status-dot" id="statusDot"></div>
-      <span id="statusText">Connecting…</span>
+  <div class="header-right">
+    <div class="ctrl-group">
+      <div class="ctrl-label" aria-hidden="true">&nbsp;</div>
+      <div class="btn-row">
+        <button type="button" id="btnShutdown" class="btn-action btn-danger btn-shutdown" data-action="openShutdown" aria-label="Shutdown ChucK process" title="Shutdown ChucK process (q)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="currentColor"/></svg></button>
+      </div>
     </div>
   </div>
 </header>
