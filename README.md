@@ -2,7 +2,7 @@
 
 Cadenza is a modular framework for real-time algorithmic music generation and MIDI control written in **ChucK**, paired with a web-based **Live Dashboard** (`gui/`) bridged over OSC and WebSockets, and backed by a single-source synth preset catalog (`presets/catalog.json`). It is designed for composers, performers, and researchers working with generative music, live coding, hardware synthesizers, and virtual instruments.
 
-<img width="3840" height="2160" alt="Cadenza Live Dashboard" src="docs/images/dashboard.png" />
+<img width="2000" height="1125" alt="Cadenza Live Dashboard" src="docs/images/dashboard.png" />
 
 ## Core Framework
 

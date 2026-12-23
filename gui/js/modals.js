@@ -53,6 +53,28 @@ export function confirmShutdown() {
   clearUiForShutdown();
 }
 
+// ─── Waiting for Synths Dialog ──────────────────────────────────────────────
+export function updateWaitingSynthsModal(detail = '') {
+  const detailEl = document.getElementById('waitingSynthsDetail');
+  if (!detailEl) return;
+  const text = String(detail || '').trim().replace(/^Settling synths(?=[….\s]|$)/i, 'Settling');
+  detailEl.textContent = text;
+  detailEl.hidden = !text;
+}
+export function openWaitingSynthsModal(detail = '') {
+  updateWaitingSynthsModal(detail);
+  const dialog = document.getElementById('waitingSynthsModal');
+  if (dialog && !dialog.open) {
+    dialog.showModal();
+  }
+}
+export function closeWaitingSynthsModal() {
+  const dialog = document.getElementById('waitingSynthsModal');
+  if (dialog && dialog.open) {
+    dialog.close();
+  }
+}
+
 // ─── Warning / Info Modal ─────────────────────────────────────────────────────
 export function openWarningModal(message, { title = '⚠️ Warning', color = 'var(--amber)' } = {}) {
   const titleEl = document.getElementById('warningModalTitle');
@@ -1089,6 +1111,28 @@ export function initModals() {
       });
       audioOutputModal.addEventListener('pointerup', (e) => {
         if (pressedOutside && isOutsideDialog(e)) audioOutputModal.close();
+        pressedOutside = false;
+      });
+    }
+  }
+
+  const waitingSynthsModal = document.getElementById('waitingSynthsModal');
+  if (waitingSynthsModal) {
+    waitingSynthsModal.addEventListener('close', () => {
+      waitingSynthsModal.returnValue = '';
+      state.pendingPlayWhenReady = false;
+    });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const isOutsideDialog = (e) => {
+        const r = waitingSynthsModal.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      waitingSynthsModal.addEventListener('pointerdown', (e) => {
+        pressedOutside = isOutsideDialog(e);
+      });
+      waitingSynthsModal.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutsideDialog(e)) waitingSynthsModal.close();
         pressedOutside = false;
       });
     }

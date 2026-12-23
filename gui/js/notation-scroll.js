@@ -25,8 +25,8 @@ export const TIME_SIGNATURES = {
     num: 3,
     den: 4,
     ticksPerBar: 72,
-    ticksPerFrameworkBeat: 18,
-    frameworkBeatsPerBar: 4,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 3,
     pulseTicks: 24,
     compound: false,
     barW: 176,
@@ -34,6 +34,51 @@ export const TIME_SIGNATURES = {
     beamGroupTicksEighth: 24,
     beamGroupTicksFine: 24,
     halfRestStarts: [0],
+  },
+  '2:4': {
+    id: '2:4',
+    num: 2,
+    den: 4,
+    ticksPerBar: 48,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 2,
+    pulseTicks: 24,
+    compound: false,
+    barW: 132,
+    midBarSplitTick: 24,
+    beamGroupTicksEighth: 48,
+    beamGroupTicksFine: 24,
+    halfRestStarts: [],
+  },
+  '2:2': {
+    id: '2:2',
+    num: 2,
+    den: 2,
+    ticksPerBar: 96,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 4,
+    pulseTicks: 24,
+    compound: false,
+    barW: 216,
+    midBarSplitTick: 48,
+    beamGroupTicksEighth: 48,
+    beamGroupTicksFine: 24,
+    halfRestStarts: [0, 48],
+  },
+  '3:8': {
+    id: '3:8',
+    num: 3,
+    den: 8,
+    ticksPerBar: 36,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 1.5,
+    pulseTicks: 36,
+    compound: true,
+    barW: 112,
+    midBarSplitTick: null,
+    beamGroupTicksEighth: 36,
+    beamGroupTicksFine: 36,
+    halfRestStarts: [],
   },
   '6:8': {
     id: '6:8',
@@ -50,13 +95,58 @@ export const TIME_SIGNATURES = {
     beamGroupTicksFine: 36,
     halfRestStarts: [],
   },
+  '9:8': {
+    id: '9:8',
+    num: 9,
+    den: 8,
+    ticksPerBar: 108,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 4.5,
+    pulseTicks: 36,
+    compound: true,
+    barW: 252,
+    midBarSplitTick: null,
+    beamGroupTicksEighth: 36,
+    beamGroupTicksFine: 36,
+    halfRestStarts: [],
+  },
+  '12:8': {
+    id: '12:8',
+    num: 12,
+    den: 8,
+    ticksPerBar: 144,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 6,
+    pulseTicks: 36,
+    compound: true,
+    barW: 320,
+    midBarSplitTick: 72,
+    beamGroupTicksEighth: 36,
+    beamGroupTicksFine: 36,
+    halfRestStarts: [],
+  },
+  '9:16': {
+    id: '9:16',
+    num: 9,
+    den: 16,
+    ticksPerBar: 54,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 2.25,
+    pulseTicks: 18,
+    compound: true,
+    barW: 192,
+    midBarSplitTick: null,
+    beamGroupTicksEighth: 18,
+    beamGroupTicksFine: 18,
+    halfRestStarts: [],
+  },
   '5:4': {
     id: '5:4',
     num: 5,
     den: 4,
     ticksPerBar: 120,
-    ticksPerFrameworkBeat: 30,
-    frameworkBeatsPerBar: 4,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 5,
     pulseTicks: 24,
     compound: false,
     barW: 264,
@@ -187,7 +277,7 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = null, timeSigna
   if (rawTicks <= 0) return [];
 
   if (ts.compound) {
-    // Full 6/8 bar = dotted half note
+    // Full 6/8 bar = dotted half note; full 3/8 bar = dotted quarter note
     if (barStart === 0 && barEnd === ticksPerBar && ticksPerBar === 72) {
       return [{
         bar,
@@ -196,11 +286,29 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = null, timeSigna
         quant: { ...DURATION_TABLE[1] },
       }];
     }
-    // Always split across the compound beat boundary (tick 36)
-    if (barStart < 36 && barEnd > 36) {
+    if (barStart === 0 && barEnd === ticksPerBar && ticksPerBar === 36) {
+      return [{
+        bar,
+        startTick: barBase,
+        rawTicks: 36,
+        quant: { ...DURATION_TABLE[3] },
+      }];
+    }
+    // Clean 2-beat dotted-half (72 ticks) on compound half-bar boundaries (e.g. 12:8)
+    if (ts.pulseTicks === 36 && rawTicks === 72 && (barStart === 0 || barStart === 72)) {
+      return [{
+        bar,
+        startTick: barBase + barStart,
+        rawTicks: 72,
+        quant: { ...DURATION_TABLE[1] },
+      }];
+    }
+    // Split across compound beat boundaries (ts.pulseTicks: 36 for x:8, 18 for 9:16)
+    const splitTick = (Math.floor(barStart / ts.pulseTicks) + 1) * ts.pulseTicks;
+    if (barStart < splitTick && barEnd > splitTick) {
       return [
-        ...decomposeBarSegment(bar, barStart, 36, 36, ts),
-        ...decomposeBarSegment(bar, 36, barEnd, effHardCap, ts),
+        ...decomposeBarSegment(bar, barStart, splitTick, splitTick, ts),
+        ...decomposeBarSegment(bar, splitTick, barEnd, effHardCap, ts),
       ];
     }
     const cap = Math.max(3, effHardCap - barStart);
@@ -504,7 +612,7 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
       let effEnd;
       if (live) {
         const liveMin = ts.compound
-          ? ((sixteenthBars.has(startBar) || thirtySecondBars.has(startBar)) ? 6 : 12)
+          ? ((ts.pulseTicks <= 18 || sixteenthBars.has(startBar) || thirtySecondBars.has(startBar)) ? 6 : 12)
           : (tripletBars.has(startBar) ? 8 : 12);
         effEnd = Math.max(startTick + liveMin, currentTick);
         if (nextStartTick < Infinity && effEnd > nextStartTick) {
@@ -550,7 +658,7 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
           if (ts.compound) {
             if (thirtySecondBars.has(endBar)) {
               rawEnd = Math.max(startTick + 3, snapToValidTick(rawEnd, ts));
-            } else if (sixteenthBars.has(endBar)) {
+            } else if (ts.pulseTicks <= 18 || sixteenthBars.has(endBar)) {
               rawEnd = Math.max(startTick + 6, Math.round(rawEnd / 6) * 6);
             } else {
               rawEnd = Math.max(startTick + 12, Math.round(rawEnd / 12) * 12);
@@ -586,7 +694,7 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
         }
 
         const minFinal = ts.compound
-          ? (sixteenthBars.has(startBar) ? 6 : (thirtySecondBars.has(startBar) ? 3 : 12))
+          ? ((ts.pulseTicks <= 18 || sixteenthBars.has(startBar)) ? 6 : (thirtySecondBars.has(startBar) ? 3 : 12))
           : ((tripletBars.has(startBar) && !sextupletBeats.has(startBeatIdx)) ? 8 : 3);
         effEnd = Math.max(startTick + minFinal, rawEnd);
         if (nextStartTick < Infinity && effEnd > nextStartTick) {
@@ -708,6 +816,17 @@ export function groupChordsAndBeams(segments, timeSignature = '4:4') {
     }
   }
 
+  const fineBeatKey = (ev) => {
+    const barTick = ((ev.startTick % ts.ticksPerBar) + ts.ticksPerBar) % ts.ticksPerBar;
+    return `${ev.bar}:${Math.floor(barTick / ts.beamGroupTicksFine)}`;
+  };
+  const mixedFineBeats = new Set();
+  for (const ev of events) {
+    if (ev.quant.beams >= 1 && (ev.quant.ticks !== 12 || ev.quant.tuplet !== 0)) {
+      mixedFineBeats.add(fineBeatKey(ev));
+    }
+  }
+
   const beamGroups = [];
   let i = 0;
   while (i < events.length) {
@@ -717,13 +836,28 @@ export function groupChordsAndBeams(segments, timeSignature = '4:4') {
       continue;
     }
     const group = [i];
+    let groupHasNonEighth = first.quant.ticks !== 12 || first.quant.tuplet !== 0;
+    const firstFineKey = fineBeatKey(first);
     let j = i + 1;
     while (j < events.length) {
       const prev = events[group[group.length - 1]];
       const next = events[j];
       if (next.bar !== prev.bar) break;
-      if (next.quant.beams < 1 || next.quant.ticks !== prev.quant.ticks) break;
-      if (getBeatGroupIndex(next.startTick, next.quant.ticks, ts) !== getBeatGroupIndex(prev.startTick, prev.quant.ticks, ts)) {
+      if (next.quant.beams < 1 || next.quant.tuplet !== prev.quant.tuplet) break;
+      const nextFineKey = fineBeatKey(next);
+      const prevFineKey = fineBeatKey(prev);
+      const canGroupAcrossEighths =
+        first.quant.ticks === 12 &&
+        first.quant.tuplet === 0 &&
+        !groupHasNonEighth &&
+        next.quant.ticks === 12 &&
+        !mixedFineBeats.has(firstFineKey) &&
+        !mixedFineBeats.has(nextFineKey);
+      if (canGroupAcrossEighths) {
+        if (getBeatGroupIndex(next.startTick, 12, ts) !== getBeatGroupIndex(prev.startTick, 12, ts)) {
+          break;
+        }
+      } else if (nextFineKey !== prevFineKey) {
         break;
       }
       const tol = prev.quant.ticks <= 4 ? 1 : 2;
@@ -731,6 +865,9 @@ export function groupChordsAndBeams(segments, timeSignature = '4:4') {
         break;
       }
       group.push(j);
+      if (next.quant.ticks !== 12 || next.quant.tuplet !== 0) {
+        groupHasNonEighth = true;
+      }
       j++;
     }
     if (group.length >= 2) {
@@ -847,33 +984,60 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = null, timeS
     const e = snapToMetricGrid(gEnd, maxT, ts);
     if (ts.compound) {
       if (e - s < 6) continue;
+      const pulse = ts.pulseTicks;
       let cur = s;
       while (cur < e) {
-        if ((cur === 0 || cur === 36) && e - cur >= 36) {
-          pushRest(cur, 36, 'quarter', 0, 1);
-          cur += 36;
-          continue;
-        }
-        const beatStart = Math.floor(cur / 36) * 36;
-        const beatEnd = Math.min(e, beatStart + 36);
-        const subStart = cur - beatStart;
-        const subEnd = beatEnd - beatStart;
-        let p = subStart;
-        while (p < subEnd) {
-          if (p === 0 && subEnd - p >= 24) {
-            pushRest(beatStart + p, 24, 'quarter', 0, 0);
-            p += 24;
-          } else if (p % 12 === 0 && subEnd - p >= 12) {
-            pushRest(beatStart + p, 12, 'eighth', 0, 0);
-            p += 12;
-          } else if (subEnd - p >= 6) {
-            pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
-            p += 6;
-          } else {
-            break;
+        if (pulse === 36) {
+          if (cur % 36 === 0 && e - cur >= 36) {
+            pushRest(cur, 36, 'quarter', 0, 1);
+            cur += 36;
+            continue;
           }
+          const beatStart = Math.floor(cur / 36) * 36;
+          const beatEnd = Math.min(e, beatStart + 36);
+          const subStart = cur - beatStart;
+          const subEnd = beatEnd - beatStart;
+          let p = subStart;
+          while (p < subEnd) {
+            if (p === 0 && subEnd - p >= 24) {
+              pushRest(beatStart + p, 24, 'quarter', 0, 0);
+              p += 24;
+            } else if (p % 12 === 0 && subEnd - p >= 12) {
+              pushRest(beatStart + p, 12, 'eighth', 0, 0);
+              p += 12;
+            } else if (subEnd - p >= 6) {
+              pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
+              p += 6;
+            } else {
+              break;
+            }
+          }
+          cur = beatEnd;
+        } else {
+          // 9:16 compound pulse = 18 ticks (dotted eighth)
+          if (cur % 18 === 0 && e - cur >= 18) {
+            pushRest(cur, 18, 'eighth', 0, 1);
+            cur += 18;
+            continue;
+          }
+          const beatStart = Math.floor(cur / 18) * 18;
+          const beatEnd = Math.min(e, beatStart + 18);
+          const subStart = cur - beatStart;
+          const subEnd = beatEnd - beatStart;
+          let p = subStart;
+          while (p < subEnd) {
+            if (p === 0 && subEnd - p >= 12) {
+              pushRest(beatStart + p, 12, 'eighth', 0, 0);
+              p += 12;
+            } else if (p % 6 === 0 && subEnd - p >= 6) {
+              pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
+              p += 6;
+            } else {
+              break;
+            }
+          }
+          cur = beatEnd;
         }
-        cur = beatEnd;
       }
       continue;
     }
@@ -1259,6 +1423,28 @@ function truncateTextToWidth(ctx, text, maxW) {
   return s + '…';
 }
 
+function wrapTextTwoLines(ctx, text, maxW) {
+  if (!text) return [];
+  if (ctx.measureText(text).width <= maxW) return [text];
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return [truncateTextToWidth(ctx, text, maxW)];
+  let bestIdx = 1;
+  let bestMax = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' ');
+    const b = words.slice(i).join(' ');
+    const m = Math.max(ctx.measureText(a).width, ctx.measureText(b).width);
+    if (m < bestMax) {
+      bestMax = m;
+      bestIdx = i;
+    }
+  }
+  return [
+    truncateTextToWidth(ctx, words.slice(0, bestIdx).join(' '), maxW),
+    truncateTextToWidth(ctx, words.slice(bestIdx).join(' '), maxW),
+  ];
+}
+
 function drawTrebleClef(ctx, cx, centerY, s, color) {
   ctx.save();
   ctx.strokeStyle = color;
@@ -1343,7 +1529,10 @@ function drawTimeSignature(ctx, cx, centerY, s, color, ts = TIME_SIGNATURES['4:4
   ctx.save();
   ctx.fillStyle = color;
   ctx.globalAlpha = 0.85;
-  const fontSize = Math.max(9, Math.round(s * 2.15));
+  const twoDigit = ts.num >= 10 || ts.den >= 10;
+  const fontSize = twoDigit
+    ? Math.max(8, Math.round(s * 1.78))
+    : Math.max(9, Math.round(s * 2.15));
   ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1560,8 +1749,7 @@ function renderStaffGroup(ctx, params) {
     s,
     color,
     deviceColor,
-    isPaper,
-    bandBg = isPaper ? '#ffffff' : '#080512',
+    bandBg = '#ffffff',
     getBandBgAtY = null,
     rawSegments,
     barToX,
@@ -1649,17 +1837,22 @@ function renderStaffGroup(ctx, params) {
     };
   });
 
-  // Align stem direction across each beam group
-  for (const grp of beamGroups) {
+  // Align stem direction across each beam group and track max beam depth per group
+  const beamGroupMaxBeams = beamGroups.map((grp) => {
+    let maxB = 1;
     let sumOffset = 0;
     for (const idx of grp) {
       sumOffset += evGeom[idx].midStep - centerStep;
+      if (evGeom[idx].ev.quant.beams > maxB) {
+        maxB = evGeom[idx].ev.quant.beams;
+      }
     }
     const groupStemDir = sumOffset >= 0 ? -1 : 1;
     for (const idx of grp) {
       evGeom[idx].stemDir = groupStemDir;
     }
-  }
+    return maxB;
+  });
 
   // Finalize stemX and initial tipY
   for (const g of evGeom) {
@@ -1676,7 +1869,7 @@ function renderStaffGroup(ctx, params) {
       } else if (g.ev.quant.beams === 1) {
         effStemLen = Math.max(s * 3.45, 20);
       }
-    } else if (g.ev.quant.beams >= 3) {
+    } else if (beamGroupMaxBeams[g.ev.beamGroupId] >= 3) {
       effStemLen = Math.max(s * 3.7, 22);
     }
     g.tipY = outerY - g.stemDir * effStemLen;
@@ -1684,7 +1877,9 @@ function renderStaffGroup(ctx, params) {
 
   // Compute beam line geometry for each beam group and adjust stems to meet it
   const beamGeoms = [];
-  for (const grp of beamGroups) {
+  for (let gi = 0; gi < beamGroups.length; gi++) {
+    const grp = beamGroups[gi];
+    const maxBeams = beamGroupMaxBeams[gi];
     const firstG = evGeom[grp[0]];
     const lastG = evGeom[grp[grp.length - 1]];
     const stemDir = firstG.stemDir;
@@ -1701,7 +1896,7 @@ function renderStaffGroup(ctx, params) {
 
     // Ensure every stem in the group clears its noteheads by at least stemLen * 0.82
     let shift = 0;
-    const minClear = firstG.ev.quant.beams >= 3
+    const minClear = maxBeams >= 3
       ? Math.max(s * 3.1, stemLen * 0.94)
       : Math.max(s * 2.5, stemLen * 0.82);
     for (const idx of grp) {
@@ -1734,8 +1929,13 @@ function renderStaffGroup(ctx, params) {
       x1: lastG.stemX,
       y1,
       stemDir,
-      beams: firstG.ev.quant.beams,
+      beams: maxBeams,
       tuplet: firstG.ev.quant.tuplet,
+      notes: grp.map((idx) => ({
+        x: evGeom[idx].stemX,
+        beams: evGeom[idx].ev.quant.beams,
+        startTick: evGeom[idx].ev.startTick,
+      })),
     });
   }
 
@@ -1853,7 +2053,7 @@ function renderStaffGroup(ctx, params) {
     const flashAlpha = (age >= 0 && age < 280) ? (1 - age / 280) : 0;
 
     // Ledger lines for chord outer notes
-    const ledgerStroke = isPaper ? 'rgba(17, 17, 24, 0.72)' : 'rgba(200, 190, 245, 0.55)';
+    const ledgerStroke = 'rgba(17, 17, 24, 0.72)';
     if (staffRole !== 'percussion') {
       const topStaffStep = centerStep + 4;
       const botStaffStep = centerStep - 4;
@@ -1943,13 +2143,8 @@ function renderStaffGroup(ctx, params) {
 
       ctx.save();
       if (flashAlpha > 0) {
-        if (isPaper) {
-          ctx.shadowColor = deviceColor || '#7c3aed';
-          ctx.shadowBlur = 6 * flashAlpha;
-        } else {
-          ctx.shadowColor = '#ffffff';
-          ctx.shadowBlur = 8 * flashAlpha;
-        }
+        ctx.shadowColor = deviceColor || '#7c3aed';
+        ctx.shadowBlur = 6 * flashAlpha;
       }
 
       if (staffRole === 'percussion') {
@@ -1982,10 +2177,6 @@ function renderStaffGroup(ctx, params) {
         } else {
           ctx.fillStyle = color;
           ctx.fill();
-          if (flashAlpha > 0 && !isPaper) {
-            ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha * 0.45})`;
-            ctx.fill();
-          }
         }
       }
       ctx.restore();
@@ -2005,49 +2196,73 @@ function renderStaffGroup(ctx, params) {
     }
   }
 
-  // Draw beams (primary, secondary, tertiary) and triplet markers
+  // Draw beams (primary, secondary, tertiary, and partial beamlets) and triplet markers
   for (const bg of beamGeoms) {
     if (bg.x1 < gutterW - 30 || bg.x0 > playheadX + 24) continue;
     const beamThickness = bg.beams >= 3 ? Math.max(2.0, s * 0.34) : Math.max(2.6, s * 0.44);
     const beamGap = bg.beams >= 3 ? Math.max(1.6, s * 0.44) : Math.max(2, s * 0.56);
     const dirSign = bg.stemDir > 0 ? 1 : -1;
+    const spanDx = Math.max(1, bg.x1 - bg.x0);
+    const yAtX = (x) => bg.y0 + (bg.y1 - bg.y0) * ((x - bg.x0) / spanDx);
+
+    const drawBeamSegment = (xA, xB, yOff, thick) => {
+      const yA = yAtX(xA) + yOff;
+      const yB = yAtX(xB) + yOff;
+      ctx.beginPath();
+      ctx.moveTo(xA, yA);
+      ctx.lineTo(xB, yB);
+      ctx.lineTo(xB, yB + dirSign * thick);
+      ctx.lineTo(xA, yA + dirSign * thick);
+      ctx.closePath();
+      ctx.fill();
+    };
 
     ctx.save();
     ctx.fillStyle = color;
     // Primary beam
-    ctx.beginPath();
-    ctx.moveTo(bg.x0, bg.y0);
-    ctx.lineTo(bg.x1, bg.y1);
-    ctx.lineTo(bg.x1, bg.y1 + dirSign * beamThickness);
-    ctx.lineTo(bg.x0, bg.y0 + dirSign * beamThickness);
-    ctx.closePath();
-    ctx.fill();
+    drawBeamSegment(bg.x0, bg.x1, 0, beamThickness);
 
-    // Secondary beam (16ths / triplet 16ths / 32nds)
-    if (bg.beams >= 2) {
-      const off = dirSign * (beamThickness + beamGap * 0.55);
-      const secThick = beamThickness * (bg.beams >= 3 ? 0.92 : 0.85);
-      ctx.beginPath();
-      ctx.moveTo(bg.x0, bg.y0 + off);
-      ctx.lineTo(bg.x1, bg.y1 + off);
-      ctx.lineTo(bg.x1, bg.y1 + off + dirSign * secThick);
-      ctx.lineTo(bg.x0, bg.y0 + off + dirSign * secThick);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Tertiary beam (32nd notes)
-    if (bg.beams >= 3) {
-      const stepOff = beamThickness + beamGap * 0.55;
-      const off3 = dirSign * (stepOff * 2);
-      const terThick = beamThickness * 0.92;
-      ctx.beginPath();
-      ctx.moveTo(bg.x0, bg.y0 + off3);
-      ctx.lineTo(bg.x1, bg.y1 + off3);
-      ctx.lineTo(bg.x1, bg.y1 + off3 + dirSign * terThick);
-      ctx.lineTo(bg.x0, bg.y0 + off3 + dirSign * terThick);
-      ctx.closePath();
-      ctx.fill();
+    // Secondary (level 2: 16ths / triplet 16ths / 32nds) and tertiary (level 3: 32nds) sub-beams / beamlets
+    const stepOff = beamThickness + beamGap * 0.55;
+    const notes = bg.notes || [];
+    for (let level = 2; level <= bg.beams; level++) {
+      const yOff = dirSign * stepOff * (level - 1);
+      const subThick = beamThickness * (bg.beams >= 3 ? 0.92 : 0.85);
+      let idx = 0;
+      while (idx < notes.length) {
+        if (notes[idx].beams < level) {
+          idx++;
+          continue;
+        }
+        const a = idx;
+        while (idx + 1 < notes.length && notes[idx + 1].beams >= level) {
+          idx++;
+        }
+        const b = idx;
+        if (b > a) {
+          drawBeamSegment(notes[a].x, notes[b].x, yOff, subThick);
+        } else {
+          let hookDir;
+          if (a === 0) {
+            hookDir = 1;
+          } else if (a === notes.length - 1) {
+            hookDir = -1;
+          } else {
+            const leftB = notes[a - 1].beams;
+            const rightB = notes[a + 1].beams;
+            if (rightB > leftB) hookDir = 1;
+            else if (leftB > rightB) hookDir = -1;
+            else hookDir = (notes[a].startTick % 12 === 0) ? 1 : -1;
+          }
+          const neighborX = hookDir > 0 ? notes[a + 1].x : notes[a - 1].x;
+          const adjDist = Math.abs(neighborX - notes[a].x);
+          const hookLen = Math.max(3, Math.min(s * 1.15, adjDist * 0.48));
+          const xStart = notes[a].x;
+          const xEnd = xStart + hookDir * hookLen;
+          drawBeamSegment(Math.min(xStart, xEnd), Math.max(xStart, xEnd), yOff, subThick);
+        }
+        idx++;
+      }
     }
 
     // Tuplet '3' numeral on pure beamed triplet groups
@@ -2109,7 +2324,7 @@ function renderStaffGroup(ctx, params) {
   for (const item of barRests) {
     if (item.rxPos < gutterW - 16 || item.rxPos > playheadX - 4) continue;
     const beatIdx = Math.floor(item.rest.startTick / ts.pulseTicks);
-    drawRest(ctx, item.rest, item.rxPos, centerY, s, color, isPaper ? 0.9 : 0.76, !bracketedBeats.has(beatIdx));
+    drawRest(ctx, item.rest, item.rxPos, centerY, s, color, 0.9, !bracketedBeats.has(beatIdx));
   }
 
   // Draw one clean per-beat tuplet bracket above mixed/un-beamed triplet beats
@@ -2169,14 +2384,13 @@ export function sortDeviceLayouts(layouts) {
   });
 }
 
-export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme = 'dark') {
+export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   const ts = getCurrentTimeSignatureSpec();
   syncActiveTimeSignature(ts);
-  const isPaper = theme === 'paper';
-  ctx.fillStyle = isPaper ? '#ffffff' : '#080512';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
 
-  const gutterW = Math.max(124, Math.min(168, Math.round(w * 0.16)));
+  const gutterW = Math.max(162, Math.min(220, Math.round(w * 0.19)));
   const rightPad = 24;
   const playheadX = Math.max(gutterW + 60, w - rightPad);
   const barW = ts.barW;
@@ -2246,7 +2460,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
     const midY = h / 2;
     const s = Math.max(6, Math.min(10, h / 18));
     ctx.save();
-    ctx.strokeStyle = isPaper ? 'rgba(20, 20, 28, 0.25)' : 'rgba(167, 139, 250, 0.18)';
+    ctx.strokeStyle = 'rgba(20, 20, 28, 0.25)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let l = -2; l <= 2; l++) {
@@ -2255,7 +2469,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
       ctx.lineTo(playheadX, y);
     }
     ctx.stroke();
-    ctx.fillStyle = isPaper ? 'rgba(40, 40, 55, 0.70)' : 'rgba(149, 133, 200, 0.65)';
+    ctx.fillStyle = 'rgba(40, 40, 55, 0.70)';
     ctx.font = '500 12.5px "Inter", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -2322,7 +2536,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
 
   // Bar numbers along top header
   ctx.save();
-  ctx.fillStyle = isPaper ? 'rgba(45, 45, 60, 0.75)' : 'rgba(149, 133, 200, 0.72)';
+  ctx.fillStyle = 'rgba(45, 45, 60, 0.75)';
   ctx.font = '600 10.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -2335,11 +2549,10 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
   ctx.restore();
 
   // Draw staff lines & barlines per active device
-  const baseBg = isPaper ? '#ffffff' : '#080512';
-  const altBandBg = isPaper ? '#f3f3f3' : '#141122';
-  const staffLineStroke = isPaper ? 'rgba(20, 20, 28, 0.38)' : 'rgba(195, 185, 240, 0.30)';
-  const barlineStroke = isPaper ? 'rgba(17, 17, 24, 0.68)' : 'rgba(195, 185, 240, 0.45)';
-  const inkForDevice = (devColor) => (isPaper ? '#111111' : devColor);
+  const baseBg = '#ffffff';
+  const altBandBg = '#f3f3f3';
+  const staffLineStroke = 'rgba(20, 20, 28, 0.38)';
+  const barlineStroke = 'rgba(17, 17, 24, 0.68)';
   const getBandBgAtY = (y) => {
     for (let i = 0; i < deviceLayouts.length; i++) {
       const b = deviceLayouts[i];
@@ -2363,7 +2576,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
       ctx.fillRect(gutterW, item.bandTop, playheadX - gutterW, item.bandH);
     }
     if (idx > 0) {
-      ctx.strokeStyle = isPaper ? 'rgba(0, 0, 0, 0.08)' : 'rgba(167, 139, 250, 0.10)';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(gutterW, item.bandTop);
@@ -2445,7 +2658,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
       }
     }
 
-    const inkColor = inkForDevice(item.color);
+    const inkColor = '#111111';
     if (item.clefMode === 'grand') {
       renderStaffGroup(ctx, {
         devIdx: item.devIdx,
@@ -2454,7 +2667,6 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         s,
         color: inkColor,
         deviceColor: item.color,
-        isPaper,
         bandBg,
         getBandBgAtY,
         rawSegments: staffBuckets.treble,
@@ -2476,7 +2688,6 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         s,
         color: inkColor,
         deviceColor: item.color,
-        isPaper,
         bandBg,
         getBandBgAtY,
         rawSegments: staffBuckets.bass,
@@ -2500,7 +2711,6 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
         s,
         color: inkColor,
         deviceColor: item.color,
-        isPaper,
         bandBg,
         getBandBgAtY,
         rawSegments: staffBuckets[role],
@@ -2520,7 +2730,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
 
   // Playhead line at right edge
   ctx.save();
-  ctx.strokeStyle = isPaper ? 'rgba(124, 58, 237, 0.65)' : 'rgba(167, 139, 250, 0.72)';
+  ctx.strokeStyle = 'rgba(124, 58, 237, 0.65)';
   ctx.lineWidth = 2;
   ctx.shadowColor = '#7c3aed';
   ctx.shadowBlur = 10;
@@ -2533,51 +2743,42 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
   ctx.restore(); // end clip
 
   // ── Left Fixed Gutter (Device labels + Clefs + Time Signatures) ───────────
-  const clefZoneW = Math.max(40, s * 5.2);
+  const bracePad = 14;
+  const twoDigitTs = ts.num >= 10 || ts.den >= 10;
+  const clefInnerW = twoDigitTs ? Math.max(46, s * 5.8) : Math.max(40, s * 5.2);
+  const clefZoneW = clefInnerW + bracePad;
   const clefStart = gutterW - clefZoneW;
+  const staffLeft = clefStart + bracePad;
   const labelZoneW = Math.max(36, gutterW - clefZoneW - 12);
 
-  if (isPaper) {
-    // Keep Active Parts column dark/colored while clef margin is white paper
-    ctx.fillStyle = '#0a0718';
-    ctx.fillRect(0, 0, clefStart, h);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(clefStart, 0, clefZoneW, h);
-    ctx.strokeStyle = 'rgba(110, 70, 240, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(clefStart, 0);
-    ctx.lineTo(clefStart, h);
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = '#0a0718';
-    ctx.fillRect(0, 0, gutterW, h);
-    ctx.strokeStyle = 'rgba(110, 70, 240, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(gutterW, 0);
-    ctx.lineTo(gutterW, h);
-    ctx.stroke();
-  }
+  // Keep Active Parts column dark/colored while clef margin is white paper
+  ctx.fillStyle = '#0a0718';
+  ctx.fillRect(0, 0, clefStart, h);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(clefStart, 0, clefZoneW, h);
+  ctx.strokeStyle = 'rgba(110, 70, 240, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(clefStart, 0);
+  ctx.lineTo(clefStart, h);
+  ctx.stroke();
 
   // Header label in gutter
-  ctx.fillStyle = 'rgba(149, 133, 200, 0.55)';
+  ctx.fillStyle = 'rgba(149, 133, 200, 0.78)';
   ctx.font = '700 9.5px "Inter", sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('ACTIVE PARTS', 12, topHeaderH / 2);
 
-  const gutterClefColor = isPaper ? '#111111' : '#ddd6fe';
-  const gutterTimeColor = isPaper ? '#111111' : '#c4b5fd';
-  const gutterSysBarStroke = isPaper ? 'rgba(17, 17, 24, 0.72)' : 'rgba(195, 185, 240, 0.65)';
+  const gutterClefColor = '#111111';
+  const gutterTimeColor = '#111111';
+  const gutterSysBarStroke = 'rgba(17, 17, 24, 0.72)';
 
-  if (isPaper) {
-    for (let idx = 0; idx < deviceLayouts.length; idx++) {
-      if (idx % 2 === 1) {
-        const { bandTop, bandH } = deviceLayouts[idx];
-        ctx.fillStyle = altBandBg;
-        ctx.fillRect(clefStart, bandTop, clefZoneW, bandH);
-      }
+  for (let idx = 0; idx < deviceLayouts.length; idx++) {
+    if (idx % 2 === 1) {
+      const { bandTop, bandH } = deviceLayouts[idx];
+      ctx.fillStyle = altBandBg;
+      ctx.fillRect(clefStart, bandTop, clefZoneW, bandH);
     }
   }
 
@@ -2590,15 +2791,13 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(6, bandTop);
-      ctx.lineTo((isPaper ? clefStart : gutterW) - 6, bandTop);
+      ctx.lineTo(clefStart - 6, bandTop);
       ctx.stroke();
-      if (isPaper) {
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
-        ctx.beginPath();
-        ctx.moveTo(clefStart, bandTop);
-        ctx.lineTo(gutterW, bandTop);
-        ctx.stroke();
-      }
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(clefStart, bandTop);
+      ctx.lineTo(gutterW, bandTop);
+      ctx.stroke();
     }
 
     // Color stripe on far left
@@ -2638,9 +2837,34 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ede9ff';
     ctx.font = '600 11px "Inter", sans-serif';
-    if (secondary && bandH >= 42) {
+    const primaryFitsOneLine = ctx.measureText(primary).width <= maxTextW;
+    if (!primaryFitsOneLine && bandH >= 48) {
+      ctx.font = '600 10.5px "Inter", sans-serif';
+      const lines = wrapTextTwoLines(ctx, primary, maxTextW);
+      if (lines.length === 2) {
+        if (secondary && bandH >= 62) {
+          ctx.fillText(lines[0], textX, midBandY - 11);
+          ctx.fillText(lines[1], textX, midBandY);
+          ctx.fillStyle = 'rgba(149, 133, 200, 0.82)';
+          ctx.font = '500 9.5px "JetBrains Mono", monospace';
+          ctx.fillText(truncateTextToWidth(ctx, secondary, maxTextW), textX, midBandY + 12);
+        } else {
+          ctx.fillText(lines[0], textX, midBandY - 5.5);
+          ctx.fillText(lines[1], textX, midBandY + 5.5);
+        }
+      } else {
+        if (secondary && bandH >= 42) {
+          ctx.fillText(lines[0], textX, midBandY - 6);
+          ctx.fillStyle = 'rgba(149, 133, 200, 0.82)';
+          ctx.font = '500 9.5px "JetBrains Mono", monospace';
+          ctx.fillText(truncateTextToWidth(ctx, secondary, maxTextW), textX, midBandY + 7);
+        } else {
+          ctx.fillText(lines[0], textX, midBandY);
+        }
+      }
+    } else if (secondary && bandH >= 42) {
       ctx.fillText(truncateTextToWidth(ctx, primary, maxTextW), textX, midBandY - 6);
-      ctx.fillStyle = 'rgba(149, 133, 200, 0.78)';
+      ctx.fillStyle = 'rgba(149, 133, 200, 0.82)';
       ctx.font = '500 9.5px "JetBrains Mono", monospace';
       ctx.fillText(truncateTextToWidth(ctx, secondary, maxTextW), textX, midBandY + 7);
     } else {
@@ -2649,8 +2873,8 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
     ctx.restore();
 
     // Staff extension inside right edge of gutter + clef + 4/4
-    const clefX = clefStart + clefZoneW * 0.42;
-    const timeX = gutterW - Math.max(10, s * 1.15);
+    const clefX = staffLeft + clefInnerW * 0.40;
+    const timeX = gutterW - (twoDigitTs ? Math.max(12, s * 1.35) : Math.max(10, s * 1.15));
     const centers = clefMode === 'grand'
       ? [item.trebleCenterY, item.bassCenterY]
       : [item.singleCenterY];
@@ -2662,7 +2886,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
     for (const cy of centers) {
       for (let l = -2; l <= 2; l++) {
         const y = cy + l * s;
-        ctx.moveTo(clefStart + 2, y);
+        ctx.moveTo(staffLeft, y);
         ctx.lineTo(gutterW, y);
       }
     }
@@ -2674,11 +2898,11 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now(), theme 
       ctx.strokeStyle = gutterSysBarStroke;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(clefStart + 2, sysTopY);
-      ctx.lineTo(clefStart + 2, sysBotY);
+      ctx.moveTo(staffLeft, sysTopY);
+      ctx.lineTo(staffLeft, sysBotY);
       ctx.stroke();
 
-      drawGrandBrace(ctx, clefStart + 1, sysTopY, sysBotY, isPaper ? '#111111' : color);
+      drawGrandBrace(ctx, staffLeft - 2, sysTopY, sysBotY, '#111111');
       drawTrebleClef(ctx, clefX, item.trebleCenterY, s, gutterClefColor);
       drawBassClef(ctx, clefX, item.bassCenterY, s, gutterClefColor);
       drawTimeSignature(ctx, timeX, item.trebleCenterY, s, gutterTimeColor, ts);

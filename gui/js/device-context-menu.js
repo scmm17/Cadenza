@@ -11,6 +11,8 @@ const CAN_HOVER = typeof window !== 'undefined' && typeof window.matchMedia === 
 let activeDevIdx = null;
 let lastFocusEl = null;
 let initialized = false;
+let logoInitialized = false;
+let logoLastFocusEl = null;
 let windowBlurred = false;
 let hoverPreviewTimer = null;
 let closeAfterCheckTimer = null;
@@ -20,6 +22,9 @@ function rootMenuEl() { return document.getElementById('deviceContextMenu'); }
 function triggerEl() { return document.getElementById('ctxKeyboardTrigger'); }
 function submenuEl() { return document.getElementById('ctxKeyboardSubmenu'); }
 function submenuListEl() { return document.getElementById('ctxKeyboardSubmenuList'); }
+function logoEl() { return document.getElementById('cadenzaLogo'); }
+function logoAnchorEl() { return document.getElementById('logoContextMenuAnchor'); }
+function logoMenuEl() { return document.getElementById('logoContextMenu'); }
 
 function isPopoverOpen(el) {
   if (!el) return false;
@@ -280,6 +285,8 @@ export function openDeviceContextMenu(devIdx, clientX, clientY) {
   const anchor = anchorEl();
   if (!root || !anchor) return;
 
+  closeLogoContextMenu({ restoreFocus: false });
+
   clearTimeout(closeAfterCheckTimer);
   clearTimeout(hoverPreviewTimer);
 
@@ -510,5 +517,109 @@ export function initDeviceContextMenu() {
   window.addEventListener('focus', () => { setTimeout(() => { windowBlurred = false; }, 0); });
   window.addEventListener('resize', () => {
     if (isPopoverOpen(root)) closeDeviceContextMenu();
+  });
+}
+
+export function isLogoContextMenuOpen() {
+  return isPopoverOpen(logoMenuEl());
+}
+
+export function closeLogoContextMenu({ restoreFocus = true } = {}) {
+  const menu = logoMenuEl();
+  const hadFocusInside = menu && menu.contains(document.activeElement);
+  hidePopoverSafe(menu);
+  if (restoreFocus && hadFocusInside && logoLastFocusEl && typeof logoLastFocusEl.focus === 'function' && logoLastFocusEl.isConnected) {
+    logoLastFocusEl.focus({ preventScroll: true });
+  }
+  logoLastFocusEl = null;
+}
+
+export function openLogoContextMenu(clientX, clientY) {
+  const menu = logoMenuEl();
+  const anchor = logoAnchorEl();
+  if (!menu || !anchor) return;
+
+  closeDeviceContextMenu();
+  logoLastFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+  if (SUPPORTS_ANCHOR) {
+    anchor.style.left = `${clientX}px`;
+    anchor.style.top = `${clientY}px`;
+  } else {
+    menu.style.removeProperty('right');
+    menu.style.left = `${clientX}px`;
+    menu.style.top = `${clientY}px`;
+  }
+
+  showPopoverSafe(menu, anchor);
+
+  if (!SUPPORTS_ANCHOR) {
+    positionFallbackAtPoint(menu, clientX, clientY);
+  }
+
+  focusFirstEnabled(menu.querySelector('[focusgroup~="menu"]'));
+}
+
+export function initLogoContextMenu() {
+  if (logoInitialized) return;
+  logoInitialized = true;
+
+  const logo = logoEl();
+  const menu = logoMenuEl();
+  if (!logo || !menu) return;
+
+  const group = menu.querySelector('[focusgroup~="menu"]');
+  setupFocusgroupFallback(group);
+
+  logo.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    let x = e.clientX;
+    let y = e.clientY;
+    if (x === 0 && y === 0) {
+      const rect = logo.getBoundingClientRect();
+      x = rect.left;
+      y = rect.bottom;
+    }
+    openLogoContextMenu(x, y);
+  });
+
+  menu.addEventListener('click', (e) => {
+    const btn = e.target.closest('button.ctx-menu-item');
+    if (!btn || btn.disabled) return;
+    closeLogoContextMenu({ restoreFocus: false });
+  });
+
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeLogoContextMenu({ restoreFocus: true });
+    } else if (e.key === 'Tab') {
+      closeLogoContextMenu({ restoreFocus: false });
+    }
+  });
+
+  menu.addEventListener('toggle', () => {
+    if (!isPopoverOpen(menu)) {
+      logoLastFocusEl = null;
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!isPopoverOpen(menu)) return;
+    if (!menu.contains(e.target) && !SUPPORTS_POPOVER) {
+      closeLogoContextMenu({ restoreFocus: false });
+    }
+  }, true);
+
+  document.addEventListener('focusin', (e) => {
+    if (!isPopoverOpen(menu)) return;
+    if (!menu.contains(e.target)) {
+      closeLogoContextMenu({ restoreFocus: false });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (isPopoverOpen(menu)) closeLogoContextMenu({ restoreFocus: false });
   });
 }

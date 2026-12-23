@@ -14,81 +14,67 @@
 
 <!-- ── Header ──────────────────────────────────────────────────────────────── -->
 <header>
-  <div class="header-left">
-    <div class="logo">
-      <div class="logo-icon">🎵</div>
-      <div>
-        <h1>Cadenza</h1>
-        <div class="subtitle">Live Dashboard</div>
-      </div>
-    </div>
-
-    <div class="ctrl-group">
-      <div class="ctrl-label">Song</div>
-      <div class="song-info-display" id="songNameDisplay">—</div>
-    </div>
-
-    <div class="ctrl-group">
-      <div class="ctrl-label">Fragment</div>
-      <div class="song-info-display" id="fragmentNameDisplay">—</div>
-    </div>
-
-    <div class="ctrl-group" style="margin-left: 16px;">
-      <div class="ctrl-label">Commands</div>
-      <div class="btn-row">
-        <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="openSongModal" data-tooltip="Open song (o)">📂</button>
-        <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="send" data-cmd="editSong" data-tooltip="Edit current song (e)">✏️</button>
-        <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnGolden" data-action="send" data-cmd="golden" data-tooltip="Toggle golden (deterministic) mode (g)">✨</button>
-        <button class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnGraph" data-action="toggleGraphWindow" data-tooltip="Fragment graph (f)">🕸️</button>
-        <button type="button" class="btn-toggle" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnAudioOutput" data-action="openAudioOutputModal" data-tooltip="Arturia audio output device">🔊</button>
-        <button id="btnSave" class="btn-action" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" data-action="doSave" data-tooltip="Write config YAML to disk (w)">💾</button>
-      </div>
+  <div id="cadenzaLogo" class="logo">
+    <div class="logo-icon">🎵</div>
+    <div>
+      <h1>Cadenza</h1>
+      <div class="subtitle">Live Dashboard</div>
     </div>
   </div>
 
-  <div class="controls">
+  <div class="ctrl-group">
+    <div class="ctrl-label">Song</div>
+    <div class="song-info-display" id="songNameDisplay">—</div>
+  </div>
 
-    <div class="ctrl-group">
-      <div class="ctrl-label">Playback</div>
-      <div class="btn-row">
-        <button class="btn-action" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnReset" data-action="doRestart" data-tooltip="Reset song (r)">⏮</button>
-        <button class="btn-action" style="width: 32px; text-align: center; padding-left: 0; padding-right: 0;" id="btnPlayPause" data-action="togglePlayPause" data-tooltip="Play" disabled>▶</button>
-      </div>
-    </div>
+  <div class="ctrl-group">
+    <div class="ctrl-label">Fragment</div>
+    <div class="song-info-display" id="fragmentNameDisplay">—</div>
+  </div>
 
-    <div class="ctrl-group">
-      <div class="ctrl-label">Tempo</div>
-      <div class="tempo-ctrl-container">
-        <span class="cell-mono editable-num" id="bpmDisplay" style="min-width:32px;text-align:right;font-size:14px;color:var(--text-primary)" title="Click to edit tempo" data-action="editTempoInline">—</span>
-        <span style="font-size:11px;color:var(--text-dim)">BPM</span>
-        <span class="cell-mono tempo-live-badge" id="liveBpmBadge" hidden title="Live effective tempo from tempo map"></span>
-        <button type="button" class="tempo-scale-pill cell-mono" id="tempoScaleReset" data-action="resetTempoScale" hidden title="Click to reset tempo scale to 100% (authored tempo)">100%</button>
-        <input type="range" class="vol-slider" id="tempoSlider" min="40" max="240" value="120"
-               style="width:120px;--pct:42%">
-      </div>
-    </div>
-
-    <div class="ctrl-group">
-      <div class="ctrl-label">Patch Set</div>
-      <div class="btn-row">
-        <button class="btn-action" id="btnPatchSet" data-action="openPatchSetModal" style="min-width: 96px; padding: 0 14px; height: 36px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" data-tooltip="Manage &amp; switch patch sets">Default</button>
-        <button class="btn-action" id="btnDiff" data-action="openDiffModal" style="padding: 0 12px; height: 36px; font-size: 12.5px;" data-tooltip="View unsaved changes" disabled>Diff</button>
-      </div>
-    </div>
-
-    <div class="ctrl-group">
-      <div class="ctrl-label">Sequence</div>
-      <div class="btn-row">
-        <button type="button" class="btn-action" id="btnSequence" data-action="openSequenceModal" style="min-width: 96px; padding: 0 14px; height: 36px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" data-tooltip="Manage &amp; switch song sequences">Random</button>
-      </div>
+  <div class="ctrl-group header-playback">
+    <div class="ctrl-label">Playback</div>
+    <div class="btn-row">
+      <button type="button" class="btn-action btn-icon-sq" id="btnReset" data-action="doRestart" data-tooltip="Reset song (r)" aria-label="Reset song"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="2.5" y="3" width="1.8" height="10" rx="0.6"/><path d="M13 3.2L5.5 8l7.5 4.8V3.2z"/></svg></button>
+      <button type="button" class="btn-action btn-icon-sq" id="btnPlayPause" data-action="togglePlayPause" data-tooltip="Play" aria-label="Play" disabled><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8L13 8l-8.5 5.2V2.8z"/></svg></button>
     </div>
   </div>
 
-  <div class="header-right" style="gap: 12px; align-items: center;">
-    <button class="btn-action btn-danger" data-action="openShutdown" title="Shutdown ChucK process">⏹ Shutdown</button>
-    <div class="conn-badge" id="connBadge">
-      <div class="status-dot" id="statusDot"></div>
-      <span id="statusText">Connecting…</span>
+  <div class="ctrl-group">
+    <div class="ctrl-label">Tempo</div>
+    <div class="tempo-ctrl-container">
+      <span class="cell-mono editable-num" id="bpmDisplay" style="min-width:32px;text-align:right;font-size:14px;color:var(--text-primary)" title="Click to edit tempo" data-action="editTempoInline">—</span>
+      <span style="font-size:11px;color:var(--text-dim)">BPM</span>
+      <span class="cell-mono tempo-live-badge" id="liveBpmBadge" hidden title="Live effective tempo from tempo map"></span>
+      <button type="button" class="tempo-scale-pill cell-mono" id="tempoScaleReset" data-action="resetTempoScale" hidden title="Click to reset tempo scale to 100% (authored tempo)">100%</button>
+      <input type="range" class="vol-slider" id="tempoSlider" min="40" max="240" value="120"
+             style="width:120px;--pct:42%">
+    </div>
+  </div>
+
+  <div class="ctrl-group">
+    <div class="ctrl-label">Patch Set</div>
+    <div class="btn-row">
+      <button class="btn-action" id="btnPatchSet" data-action="openPatchSetModal" style="min-width: 96px; padding: 0 14px; height: 36px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" data-tooltip="Manage &amp; switch patch sets">Default</button>
+      <button class="btn-action" id="btnDiff" data-action="openDiffModal" style="padding: 0 12px; height: 36px; font-size: 12.5px;" data-tooltip="View unsaved changes" disabled>Diff</button>
+    </div>
+  </div>
+
+  <div class="ctrl-group">
+    <div class="ctrl-label">Sequence</div>
+    <div class="btn-row">
+      <button type="button" class="btn-action" id="btnSequence" data-action="openSequenceModal" style="min-width: 96px; padding: 0 14px; height: 36px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" data-tooltip="Manage &amp; switch song sequences">Random</button>
+    </div>
+  </div>
+
+  <div class="ctrl-group header-commands">
+    <div class="ctrl-label">Commands</div>
+    <div class="btn-row">
+      <button type="button" class="btn-toggle btn-icon-sq" data-action="openSongModal" data-tooltip="Open song (o)" aria-label="Open song"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.8H13a1 1 0 0 1 1 1v5.7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4.5z"/></svg></button>
+      <button type="button" class="btn-toggle btn-icon-sq" data-action="send" data-cmd="editSong" data-tooltip="Edit current song (e)" aria-label="Edit current song"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.7 12.3 2.8 13.2l.9-2.9 7.6-7.6z"/><path d="M9.8 4.2l2 2"/></svg></button>
+      <button type="button" class="btn-toggle btn-icon-sq" id="btnGraph" data-action="toggleGraphWindow" data-tooltip="Fragment graph (f)" aria-label="Toggle fragment graph"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="3.5" cy="4" r="1.6"/><circle cx="12.5" cy="4.5" r="1.6"/><circle cx="8" cy="12" r="1.6"/><path d="M5.1 4.2l5.8.2M4.4 5.4l2.8 5.2M11.6 5.9l-2.8 4.7"/></svg></button>
+      <button type="button" class="btn-toggle btn-icon-sq" id="btnAudioOutput" data-action="openAudioOutputModal" data-tooltip="Arturia audio output device" aria-label="Arturia audio output device"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2H5l3.2-2.7v9L5 9.8H2.5V6.2z"/><path d="M10.7 5.7a3.2 3.2 0 0 1 0 4.6M12.6 3.8a5.8 5.8 0 0 1 0 8.4"/></svg></button>
+      <button type="button" id="btnSave" class="btn-action btn-icon-sq" data-action="doSave" data-tooltip="Write config YAML to disk (w)" aria-label="Save configuration"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h8l2.5 2.5v8.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/><path d="M5.5 2.5v3.5h4.5V2.5M5 13.5v-4h6v4"/></svg></button>
     </div>
   </div>
 </header>
@@ -114,9 +100,8 @@
           <span>Song Scroll</span>
         </div>
         <div class="scroll-controls">
-          <button type="button" class="btn-scroll-ctrl" id="btnScrollMode" data-action="toggleScrollMode" aria-pressed="false" title="Toggle between Piano Roll and Standard Musical Notation">🎼 Notation</button>
-          <button type="button" class="btn-scroll-ctrl" id="btnNotationTheme" data-action="toggleNotationTheme" aria-pressed="false" title="Toggle between dark colored notation and black-on-white sheet music" hidden>📄 Paper</button>
-          <button type="button" class="btn-scroll-ctrl" id="btnScrollFullscreen" data-action="toggleScrollFullscreen" aria-pressed="false" title="Expand Song Scroll to full screen below toolbar">⛶ Full Screen</button>
+          <button type="button" class="btn-scroll-ctrl" id="btnScrollMode" data-action="toggleScrollMode" aria-pressed="false" title="Toggle between Piano Roll and Standard Musical Notation"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 11.8V3.5l6.5-1.5v8.3"/><circle cx="4.8" cy="11.8" r="1.7" fill="currentColor" stroke="none"/><circle cx="11.3" cy="10.3" r="1.7" fill="currentColor" stroke="none"/></svg><span>Notation</span></button>
+          <button type="button" class="btn-scroll-ctrl" id="btnScrollFullscreen" data-action="toggleScrollFullscreen" aria-pressed="false" title="Expand Song Scroll to full screen below toolbar"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg><span>Full Screen</span></button>
         </div>
       </div>
       <div id="scrollContainer">
@@ -159,6 +144,7 @@
 <aside id="graphWindow" aria-label="Fragment graph">
   <div id="graphTitlebar">
     <span id="graphTitleText">Fragment Graph</span>
+    <button type="button" class="btn-graph-ctrl" id="btnGraphFit" data-action="fitGraph" title="Fit graph to view" aria-label="Fit graph to view"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V3.5a1 1 0 0 1 1-1H6M10 2.5h2.5a1 1 0 0 1 1 1V6M13.5 10v2.5a1 1 0 0 1-1 1H10M6 13.5H3.5a1 1 0 0 1-1-1V10"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/></svg></button>
   </div>
   <div id="graphBody">
     <div id="graphCanvas"></div>
@@ -364,6 +350,19 @@
   </div>
 </dialog>
 
+<dialog id="waitingSynthsModal" class="cadenza-dialog waiting-synths-dialog" closedby="any" aria-labelledby="waitingSynthsTitle">
+  <div class="waiting-synths-body" role="status" aria-live="polite">
+    <span class="waiting-synths-spinner" aria-hidden="true"></span>
+    <div class="waiting-synths-text">
+      <h2 id="waitingSynthsTitle" class="cadenza-dialog-title">Waiting for synths…</h2>
+      <p id="waitingSynthsDetail" class="waiting-synths-detail" hidden></p>
+    </div>
+  </div>
+  <div class="modal-btns">
+    <button type="button" class="btn-cancel" id="btnWaitingSynthsCancel" data-action="cancelWaitingSynths" autofocus>Cancel</button>
+  </div>
+</dialog>
+
 <span id="deviceContextMenuAnchor" class="menu-anchor" aria-hidden="true"></span>
 <div id="deviceContextMenu" class="cadenza-context-menu" popover="auto">
   <div focusgroup="menu nomemory" aria-label="Device actions">
@@ -376,6 +375,17 @@
     <div id="ctxKeyboardSubmenu" class="cadenza-context-menu cadenza-context-submenu" popover="auto">
       <div id="ctxKeyboardSubmenuList" focusgroup="menu nomemory" aria-labelledby="ctxKeyboardTrigger"></div>
     </div>
+  </div>
+</div>
+
+<span id="logoContextMenuAnchor" class="menu-anchor" aria-hidden="true"></span>
+<div id="logoContextMenu" class="cadenza-context-menu" popover="auto">
+  <div focusgroup="menu nomemory" aria-label="Cadenza menu">
+    <button id="ctxShutdownItem" type="button" class="ctx-menu-item ctx-menu-item-danger has-icon" data-action="openShutdown">
+      <span class="ctx-menu-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12"><rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="currentColor"/></svg></span>
+      <span class="ctx-menu-label">Shutdown</span>
+      <span class="hint" aria-hidden="true">q</span>
+    </button>
   </div>
 </div>
 

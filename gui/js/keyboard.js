@@ -39,7 +39,7 @@ import {
 } from './sequencer-modal.js';
 import { selectDeviceForSynthUi } from './synth-ui.js';
 import { isScrollFullscreen, setScrollFullscreen } from './piano-roll.js';
-import { isDeviceContextMenuOpen } from './device-context-menu.js';
+import { isDeviceContextMenuOpen, isLogoContextMenuOpen } from './device-context-menu.js';
 
 const NON_TEXT_INPUT_TYPES = new Set([
   'range',
@@ -95,8 +95,14 @@ export function initKeyboard() {
     const deleteSequenceModal = document.getElementById('deleteSequenceModal');
     const isDeleteSequenceModalOpen = Boolean(deleteSequenceModal && deleteSequenceModal.open);
     const isSequenceEditorModalOpen = isSequenceEditorOpen();
+    const waitingSynthsModal = document.getElementById('waitingSynthsModal');
+    const isWaitingSynthsModalOpen = Boolean(waitingSynthsModal && waitingSynthsModal.open);
 
-    if (isDeviceContextMenuOpen()) {
+    if (isDeviceContextMenuOpen() || isLogoContextMenuOpen()) {
+      return;
+    }
+
+    if (isWaitingSynthsModalOpen) {
       return;
     }
 

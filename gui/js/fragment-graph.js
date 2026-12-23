@@ -15,6 +15,7 @@ let relayoutTimer = null;
 let hoverTimer = null;
 let hideTimer = null;
 let hoveredNodeId = null;
+let focusHoverNodeId = null;
 let shownNodeId = null;
 let isPointerOverTooltip = false;
 
@@ -238,11 +239,21 @@ export function setGraphVisible(on) {
   const btn = document.getElementById('btnGraph');
   if (btn) btn.classList.toggle('active', on);
   if (on) updateGraph(true);
-  else hideNodeTooltip();
+  else {
+    focusHoverNodeId = null;
+    hideNodeTooltip();
+  }
 }
 
 export function toggleGraphWindow() {
   setGraphVisible(!graphVisible());
+}
+
+export function fitGraph() {
+  if (cy && cy.nodes().length) {
+    cy.resize();
+    cy.fit(14);
+  }
 }
 
 export function setGraphPickingMode(active, promptText = '') {
@@ -260,6 +271,7 @@ export function setGraphPickingMode(active, promptText = '') {
       ? (promptText || 'Fragment Graph — Click to Pick')
       : 'Fragment Graph';
   }
+  applyGraphFocus();
 }
 
 function runGraphLayout(randomize) {
@@ -350,6 +362,11 @@ function handleHoveredNode(node) {
   const nodeId = node && !node.empty() ? node.id() : null;
   if (el) el.style.cursor = nodeId ? 'pointer' : '';
 
+  if (focusHoverNodeId !== nodeId) {
+    focusHoverNodeId = nodeId;
+    applyGraphFocus();
+  }
+
   if (nodeId) {
     clearTimeout(hideTimer);
     hideTimer = null;
@@ -394,20 +411,26 @@ function initCy() {
           'background-color': '#1a1535', 'border-width': 1.5, 'border-color': '#4a4070',
           'shape': 'round-rectangle', 'width': 'label', 'height': 'label', 'padding': 'data(pad)',
           'z-index': 20 } },
+      { selector: 'node.dimmed', style: {
+          'opacity': 0.42 } },
+      { selector: 'node.neighbor', style: {
+          'opacity': 1, 'border-color': '#7c6ab8' } },
+      { selector: 'node.hovered', style: {
+          'opacity': 1, 'border-color': '#c4b5fd', 'border-width': 2, 'z-index': 950 } },
       { selector: 'node.current', style: {
-          'background-color': '#7c3aed', 'border-color': '#c4b5fd', 'border-width': 2.5, 'color': '#fff',
+          'opacity': 1, 'background-color': '#7c3aed', 'border-color': '#c4b5fd', 'border-width': 2.5, 'color': '#fff',
           'underlay-color': '#a78bfa', 'underlay-opacity': 0.45, 'underlay-padding': 6, 'z-index': 999 } },
       { selector: 'node.queued', style: {
-          'background-color': '#0e3a47', 'border-color': '#22d3ee', 'border-width': 2.5, 'color': '#ecfeff',
+          'opacity': 1, 'background-color': '#0e3a47', 'border-color': '#22d3ee', 'border-width': 2.5, 'color': '#ecfeff',
           'underlay-color': '#06b6d4', 'underlay-opacity': 0.38, 'underlay-padding': 5, 'z-index': 998 } },
       { selector: 'node.looping', style: {
-          'background-color': '#451a03', 'border-color': '#fbbf24', 'border-width': 3, 'color': '#fef3c7',
+          'opacity': 1, 'background-color': '#451a03', 'border-color': '#fbbf24', 'border-width': 3, 'color': '#fef3c7',
           'underlay-color': '#f59e0b', 'underlay-opacity': 0.5, 'underlay-padding': 7, 'z-index': 1000 } },
       { selector: 'node.current.looping', style: {
-          'background-color': '#7c3aed', 'border-color': '#fbbf24', 'border-width': 3.5, 'color': '#fff',
+          'opacity': 1, 'background-color': '#7c3aed', 'border-color': '#fbbf24', 'border-width': 3.5, 'color': '#fff',
           'underlay-color': '#f59e0b', 'underlay-opacity': 0.55, 'underlay-padding': 8, 'z-index': 1001 } },
       { selector: 'node.picked-flash', style: {
-          'background-color': '#0891b2', 'border-color': '#67e8f9', 'border-width': 3.5, 'color': '#ffffff',
+          'opacity': 1, 'background-color': '#0891b2', 'border-color': '#67e8f9', 'border-width': 3.5, 'color': '#ffffff',
           'underlay-color': '#22d3ee', 'underlay-opacity': 0.7, 'underlay-padding': 9, 'z-index': 1002 } },
       { selector: 'edge', style: {
           'curve-style': 'bezier', 'control-point-step-size': 50, 'loop-direction': '-45deg', 'loop-sweep': '40deg',
@@ -416,8 +439,14 @@ function initCy() {
           'font-family': 'JetBrains Mono, monospace', 'text-background-color': '#090614',
           'text-background-opacity': 0.9, 'text-background-padding': 2,
           'events': 'no', 'text-events': 'no', 'z-index': 1 } },
+      { selector: 'edge.dimmed', style: {
+          'opacity': 0.13, 'label': '', 'z-index': 1 } },
+      { selector: 'edge.focused-in', style: {
+          'opacity': 0.78, 'line-color': '#38bdf8', 'target-arrow-color': '#38bdf8', 'label': 'data(label)', 'color': '#bae6fd', 'z-index': 7 } },
+      { selector: 'edge.focused-out', style: {
+          'opacity': 0.94, 'line-color': '#a78bfa', 'target-arrow-color': '#a78bfa', 'label': 'data(label)', 'color': '#ede9ff', 'z-index': 8 } },
       { selector: 'edge.taken', style: {
-          'line-color': '#22d3ee', 'target-arrow-color': '#22d3ee', 'width': 6, 'color': '#22d3ee', 'z-index': 10 } },
+          'opacity': 1, 'line-color': '#22d3ee', 'target-arrow-color': '#22d3ee', 'width': 6, 'label': 'data(label)', 'color': '#22d3ee', 'z-index': 12 } },
     ],
   });
 
@@ -539,6 +568,71 @@ export function applyTakenEdge() {
   });
 }
 
+function applyGraphFocus() {
+  if (!cy) return;
+  const edgeCount = cy.edges().length;
+  const isPicking = Boolean(state.fragmentPicker);
+
+  cy.batch(() => {
+    cy.nodes().removeClass('dimmed neighbor hovered');
+    cy.edges().removeClass('dimmed focused-out focused-in');
+
+    const hoverNode = focusHoverNodeId ? cy.getElementById(focusHoverNodeId) : null;
+    if (hoverNode && !hoverNode.empty()) {
+      const outEdges = hoverNode.outgoers('edge');
+      const inEdges = hoverNode.incomers('edge');
+      const neighborNodes = outEdges.targets().union(inEdges.sources());
+      const keepEdges = outEdges.union(inEdges).union(cy.edges('.taken'));
+
+      hoverNode.addClass('hovered');
+      neighborNodes.addClass('neighbor');
+      inEdges.addClass('focused-in');
+      outEdges.addClass('focused-out');
+      cy.edges().difference(keepEdges).addClass('dimmed');
+
+      if (!isPicking) {
+        const keepNodes = hoverNode
+          .union(neighborNodes)
+          .union(cy.nodes('.current, .queued, .looping, .picked-flash'));
+        cy.nodes().difference(keepNodes).addClass('dimmed');
+      }
+      return;
+    }
+
+    const curNodes = cy.nodes('.current');
+    let focusNodes = curNodes;
+    if (focusNodes.length === 0 && edgeCount > 8) {
+      focusNodes = cy.nodes('.looping');
+      if (focusNodes.length === 0) focusNodes = cy.nodes('.queued');
+    }
+
+    if (focusNodes.length > 0) {
+      const outEdges = focusNodes.outgoers('edge');
+      const takenEdges = cy.edges('.taken');
+      const neighborNodes = outEdges.targets()
+        .union(takenEdges.sources())
+        .union(takenEdges.targets());
+      const keepEdges = outEdges.union(takenEdges);
+
+      neighborNodes.addClass('neighbor');
+      outEdges.addClass('focused-out');
+      cy.edges().difference(keepEdges).addClass('dimmed');
+
+      if (edgeCount > 8 && !isPicking) {
+        const keepNodes = focusNodes
+          .union(neighborNodes)
+          .union(cy.nodes('.current, .queued, .looping, .picked-flash'));
+        cy.nodes().difference(keepNodes).addClass('dimmed');
+      }
+      return;
+    }
+
+    if (edgeCount > 12) {
+      cy.edges().difference(cy.edges('.taken')).addClass('dimmed');
+    }
+  });
+}
+
 export function updateGraph(forceLayout) {
   if (!graphVisible()) return;
   const s = state.chuckState;
@@ -552,6 +646,7 @@ export function updateGraph(forceLayout) {
   const looping = (s && s.loopFragmentName) ? s.loopFragmentName : null;
   const sig = JSON.stringify(frags);
   if (forceLayout || sig !== graphSignature) {
+    focusHoverNodeId = null;
     hideNodeTooltip();
     graphSignature = sig;
     cy.elements().remove();
@@ -636,6 +731,7 @@ export function updateGraph(forceLayout) {
     if (n.data('label') !== nextLbl) n.data('label', nextLbl);
   }
   applyTakenEdge();
+  applyGraphFocus();
   if (shownNodeId) {
     const tip = nodeTooltipEl();
     const liveNode = cy.getElementById(shownNodeId);
@@ -650,7 +746,10 @@ export function updateGraph(forceLayout) {
 
 export function flashTransition(from, to) {
   state.lastTransition = { from, to };
-  if (graphVisible()) applyTakenEdge();
+  if (graphVisible()) {
+    applyTakenEdge();
+    applyGraphFocus();
+  }
 }
 
 export function initFragmentGraph() {

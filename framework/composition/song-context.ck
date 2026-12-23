@@ -47,7 +47,10 @@ public class SongContext
 
     fun static int isValidTimeSignature(string ts)
     {
-        return (ts == "4:4" || ts == "3:4" || ts == "6:8" || ts == "5:4");
+        return (
+            ts == "4:4" || ts == "3:4" || ts == "2:4" || ts == "2:2" || ts == "5:4" ||
+            ts == "3:8" || ts == "6:8" || ts == "9:8" || ts == "12:8" || ts == "9:16"
+        );
     }
 
     fun void setTimeSignature(string ts)

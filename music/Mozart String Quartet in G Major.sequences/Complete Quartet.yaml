@@ -1,0 +1,13 @@
+sequence:
+  name: "Complete Quartet"
+  fragments:
+    - "I.1 Allegro: Theme I"
+    - "I.2 Allegro: Theme II (D Maj)"
+    - "I.3 Allegro: Development"
+    - "I.4 Allegro: Recapitulation"
+    - "II.1 Andante: Cantabile"
+    - "II.2 Andante: A Minor Episode"
+    - "II.3 Andante: Reprise & Morendo"
+    - "III.1 Finale: Fugato"
+    - "III.2 Finale: Buffa Couplet"
+    - "III.3 Finale: Stretto & Coda"
