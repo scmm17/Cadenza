@@ -35,6 +35,51 @@ export const TIME_SIGNATURES = {
     beamGroupTicksFine: 24,
     halfRestStarts: [0],
   },
+  '2:4': {
+    id: '2:4',
+    num: 2,
+    den: 4,
+    ticksPerBar: 48,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 2,
+    pulseTicks: 24,
+    compound: false,
+    barW: 132,
+    midBarSplitTick: 24,
+    beamGroupTicksEighth: 48,
+    beamGroupTicksFine: 24,
+    halfRestStarts: [],
+  },
+  '2:2': {
+    id: '2:2',
+    num: 2,
+    den: 2,
+    ticksPerBar: 96,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 4,
+    pulseTicks: 24,
+    compound: false,
+    barW: 216,
+    midBarSplitTick: 48,
+    beamGroupTicksEighth: 48,
+    beamGroupTicksFine: 24,
+    halfRestStarts: [0, 48],
+  },
+  '3:8': {
+    id: '3:8',
+    num: 3,
+    den: 8,
+    ticksPerBar: 36,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 1.5,
+    pulseTicks: 36,
+    compound: true,
+    barW: 112,
+    midBarSplitTick: null,
+    beamGroupTicksEighth: 36,
+    beamGroupTicksFine: 36,
+    halfRestStarts: [],
+  },
   '6:8': {
     id: '6:8',
     num: 6,
@@ -48,6 +93,51 @@ export const TIME_SIGNATURES = {
     midBarSplitTick: 36,
     beamGroupTicksEighth: 36,
     beamGroupTicksFine: 36,
+    halfRestStarts: [],
+  },
+  '9:8': {
+    id: '9:8',
+    num: 9,
+    den: 8,
+    ticksPerBar: 108,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 4.5,
+    pulseTicks: 36,
+    compound: true,
+    barW: 252,
+    midBarSplitTick: null,
+    beamGroupTicksEighth: 36,
+    beamGroupTicksFine: 36,
+    halfRestStarts: [],
+  },
+  '12:8': {
+    id: '12:8',
+    num: 12,
+    den: 8,
+    ticksPerBar: 144,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 6,
+    pulseTicks: 36,
+    compound: true,
+    barW: 320,
+    midBarSplitTick: 72,
+    beamGroupTicksEighth: 36,
+    beamGroupTicksFine: 36,
+    halfRestStarts: [],
+  },
+  '9:16': {
+    id: '9:16',
+    num: 9,
+    den: 16,
+    ticksPerBar: 54,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 2.25,
+    pulseTicks: 18,
+    compound: true,
+    barW: 192,
+    midBarSplitTick: null,
+    beamGroupTicksEighth: 18,
+    beamGroupTicksFine: 18,
     halfRestStarts: [],
   },
   '5:4': {
@@ -187,7 +277,7 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = null, timeSigna
   if (rawTicks <= 0) return [];
 
   if (ts.compound) {
-    // Full 6/8 bar = dotted half note
+    // Full 6/8 bar = dotted half note; full 3/8 bar = dotted quarter note
     if (barStart === 0 && barEnd === ticksPerBar && ticksPerBar === 72) {
       return [{
         bar,
@@ -196,11 +286,29 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = null, timeSigna
         quant: { ...DURATION_TABLE[1] },
       }];
     }
-    // Always split across the compound beat boundary (tick 36)
-    if (barStart < 36 && barEnd > 36) {
+    if (barStart === 0 && barEnd === ticksPerBar && ticksPerBar === 36) {
+      return [{
+        bar,
+        startTick: barBase,
+        rawTicks: 36,
+        quant: { ...DURATION_TABLE[3] },
+      }];
+    }
+    // Clean 2-beat dotted-half (72 ticks) on compound half-bar boundaries (e.g. 12:8)
+    if (ts.pulseTicks === 36 && rawTicks === 72 && (barStart === 0 || barStart === 72)) {
+      return [{
+        bar,
+        startTick: barBase + barStart,
+        rawTicks: 72,
+        quant: { ...DURATION_TABLE[1] },
+      }];
+    }
+    // Split across compound beat boundaries (ts.pulseTicks: 36 for x:8, 18 for 9:16)
+    const splitTick = (Math.floor(barStart / ts.pulseTicks) + 1) * ts.pulseTicks;
+    if (barStart < splitTick && barEnd > splitTick) {
       return [
-        ...decomposeBarSegment(bar, barStart, 36, 36, ts),
-        ...decomposeBarSegment(bar, 36, barEnd, effHardCap, ts),
+        ...decomposeBarSegment(bar, barStart, splitTick, splitTick, ts),
+        ...decomposeBarSegment(bar, splitTick, barEnd, effHardCap, ts),
       ];
     }
     const cap = Math.max(3, effHardCap - barStart);
@@ -504,7 +612,7 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
       let effEnd;
       if (live) {
         const liveMin = ts.compound
-          ? ((sixteenthBars.has(startBar) || thirtySecondBars.has(startBar)) ? 6 : 12)
+          ? ((ts.pulseTicks <= 18 || sixteenthBars.has(startBar) || thirtySecondBars.has(startBar)) ? 6 : 12)
           : (tripletBars.has(startBar) ? 8 : 12);
         effEnd = Math.max(startTick + liveMin, currentTick);
         if (nextStartTick < Infinity && effEnd > nextStartTick) {
@@ -550,7 +658,7 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
           if (ts.compound) {
             if (thirtySecondBars.has(endBar)) {
               rawEnd = Math.max(startTick + 3, snapToValidTick(rawEnd, ts));
-            } else if (sixteenthBars.has(endBar)) {
+            } else if (ts.pulseTicks <= 18 || sixteenthBars.has(endBar)) {
               rawEnd = Math.max(startTick + 6, Math.round(rawEnd / 6) * 6);
             } else {
               rawEnd = Math.max(startTick + 12, Math.round(rawEnd / 12) * 12);
@@ -586,7 +694,7 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
         }
 
         const minFinal = ts.compound
-          ? (sixteenthBars.has(startBar) ? 6 : (thirtySecondBars.has(startBar) ? 3 : 12))
+          ? ((ts.pulseTicks <= 18 || sixteenthBars.has(startBar)) ? 6 : (thirtySecondBars.has(startBar) ? 3 : 12))
           : ((tripletBars.has(startBar) && !sextupletBeats.has(startBeatIdx)) ? 8 : 3);
         effEnd = Math.max(startTick + minFinal, rawEnd);
         if (nextStartTick < Infinity && effEnd > nextStartTick) {
@@ -876,33 +984,60 @@ export function computeBarRests(bar, occupiedIntervals, maxBarTick = null, timeS
     const e = snapToMetricGrid(gEnd, maxT, ts);
     if (ts.compound) {
       if (e - s < 6) continue;
+      const pulse = ts.pulseTicks;
       let cur = s;
       while (cur < e) {
-        if ((cur === 0 || cur === 36) && e - cur >= 36) {
-          pushRest(cur, 36, 'quarter', 0, 1);
-          cur += 36;
-          continue;
-        }
-        const beatStart = Math.floor(cur / 36) * 36;
-        const beatEnd = Math.min(e, beatStart + 36);
-        const subStart = cur - beatStart;
-        const subEnd = beatEnd - beatStart;
-        let p = subStart;
-        while (p < subEnd) {
-          if (p === 0 && subEnd - p >= 24) {
-            pushRest(beatStart + p, 24, 'quarter', 0, 0);
-            p += 24;
-          } else if (p % 12 === 0 && subEnd - p >= 12) {
-            pushRest(beatStart + p, 12, 'eighth', 0, 0);
-            p += 12;
-          } else if (subEnd - p >= 6) {
-            pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
-            p += 6;
-          } else {
-            break;
+        if (pulse === 36) {
+          if (cur % 36 === 0 && e - cur >= 36) {
+            pushRest(cur, 36, 'quarter', 0, 1);
+            cur += 36;
+            continue;
           }
+          const beatStart = Math.floor(cur / 36) * 36;
+          const beatEnd = Math.min(e, beatStart + 36);
+          const subStart = cur - beatStart;
+          const subEnd = beatEnd - beatStart;
+          let p = subStart;
+          while (p < subEnd) {
+            if (p === 0 && subEnd - p >= 24) {
+              pushRest(beatStart + p, 24, 'quarter', 0, 0);
+              p += 24;
+            } else if (p % 12 === 0 && subEnd - p >= 12) {
+              pushRest(beatStart + p, 12, 'eighth', 0, 0);
+              p += 12;
+            } else if (subEnd - p >= 6) {
+              pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
+              p += 6;
+            } else {
+              break;
+            }
+          }
+          cur = beatEnd;
+        } else {
+          // 9:16 compound pulse = 18 ticks (dotted eighth)
+          if (cur % 18 === 0 && e - cur >= 18) {
+            pushRest(cur, 18, 'eighth', 0, 1);
+            cur += 18;
+            continue;
+          }
+          const beatStart = Math.floor(cur / 18) * 18;
+          const beatEnd = Math.min(e, beatStart + 18);
+          const subStart = cur - beatStart;
+          const subEnd = beatEnd - beatStart;
+          let p = subStart;
+          while (p < subEnd) {
+            if (p === 0 && subEnd - p >= 12) {
+              pushRest(beatStart + p, 12, 'eighth', 0, 0);
+              p += 12;
+            } else if (p % 6 === 0 && subEnd - p >= 6) {
+              pushRest(beatStart + p, 6, 'sixteenth', 0, 0);
+              p += 6;
+            } else {
+              break;
+            }
+          }
+          cur = beatEnd;
         }
-        cur = beatEnd;
       }
       continue;
     }
@@ -1394,7 +1529,10 @@ function drawTimeSignature(ctx, cx, centerY, s, color, ts = TIME_SIGNATURES['4:4
   ctx.save();
   ctx.fillStyle = color;
   ctx.globalAlpha = 0.85;
-  const fontSize = Math.max(9, Math.round(s * 2.15));
+  const twoDigit = ts.num >= 10 || ts.den >= 10;
+  const fontSize = twoDigit
+    ? Math.max(8, Math.round(s * 1.78))
+    : Math.max(9, Math.round(s * 2.15));
   ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2606,7 +2744,8 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
 
   // ── Left Fixed Gutter (Device labels + Clefs + Time Signatures) ───────────
   const bracePad = 14;
-  const clefInnerW = Math.max(40, s * 5.2);
+  const twoDigitTs = ts.num >= 10 || ts.den >= 10;
+  const clefInnerW = twoDigitTs ? Math.max(46, s * 5.8) : Math.max(40, s * 5.2);
   const clefZoneW = clefInnerW + bracePad;
   const clefStart = gutterW - clefZoneW;
   const staffLeft = clefStart + bracePad;
@@ -2735,7 +2874,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
 
     // Staff extension inside right edge of gutter + clef + 4/4
     const clefX = staffLeft + clefInnerW * 0.40;
-    const timeX = gutterW - Math.max(10, s * 1.15);
+    const timeX = gutterW - (twoDigitTs ? Math.max(12, s * 1.35) : Math.max(10, s * 1.15));
     const centers = clefMode === 'grand'
       ? [item.trebleCenterY, item.bassCenterY]
       : [item.singleCenterY];

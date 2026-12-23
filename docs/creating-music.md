@@ -35,7 +35,7 @@ This single import pulls in `Song`, all `Patch` subclasses, `NoteCollection`, `C
 You can also specify a display time signature on the `Song` object after constructing it:
 
 ```chuck
-song.setTimeSignature("6:8");   // supported: "4:4" (default), "3:4", "6:8", "5:4"
+song.setTimeSignature("6:8");   // supported: "4:4" (default), "3:4", "2:4", "2:2", "5:4", "3:8", "6:8", "9:8", "12:8", "9:16"
 ```
 
 This currently affects only the GUI notation scroll (note durations, beaming, barlines, rests, and the clef/meter display) and does not change playback timing.
