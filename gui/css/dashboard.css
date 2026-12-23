@@ -14,9 +14,9 @@
   --red:           #ef4444;
   --text-primary:  #ede9ff;
   --text-secondary:#9585c8;
-  --text-dim:      #4a4070;
+  --text-dim:      #7a6fa8;
   --row-active:    rgba(124, 58, 237, 0.13);
-  --row-playing:   rgba(6, 182, 212, 0.07);
+  --row-playing:   rgba(6, 182, 212, 0.09);
   --row-muted:     rgba(239, 68, 68, 0.06);
   --transition:    0.22s cubic-bezier(0.4, 0, 0.2, 1);
   --radius-card:   16px;
@@ -48,9 +48,11 @@ body {
 /* ─── Header ──────────────────────────────────────────────────────────────── */
 header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  align-items: safe center;
+  justify-content: flex-start;
+  row-gap: 12px;
+  column-gap: 20px;
   /* Stay fixed at the top while content scrolls underneath.
      Negative margins/padding extend the opaque bar over the body padding. */
   position: sticky;
@@ -64,29 +66,29 @@ header {
   border-bottom: 1px solid var(--border);
 }
 
-.header-left {
-  flex: 1;
-  display: flex;
-  gap: 24px;
-  align-items: center;
-  min-width: max-content;
+header > .ctrl-group {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.header-right {
-  flex: 1;
-  display: flex;
-  justify-content: flex-end;
-  min-width: max-content;
+.header-playback {
+  margin-inline-start: var(--playback-offset, 0px);
 }
 
-.logo { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
-
-.controls {
-  flex-shrink: 0;
-  display: flex;
-  gap: 14px;
-  align-items: center;
+.header-commands {
+  margin-inline-start: auto;
 }
+.header-commands [data-tooltip]::before {
+  left: auto;
+  right: 0;
+  transform: translateY(4px);
+}
+.header-commands [data-tooltip]:hover::before {
+  transform: translateY(0);
+}
+
+.logo { display: flex; align-items: center; gap: 14px; flex-shrink: 0; user-select: none; }
 
 .logo-icon {
   width: 44px; height: 44px;
@@ -164,6 +166,8 @@ tbody tr:hover td { background: rgba(110,70,240,.04); }
 
 .row-active  { background: var(--row-active) !important; }
 .row-playing { background: var(--row-playing); }
+.row-playing td:first-child { box-shadow: inset 2px 0 0 rgba(16, 185, 129, 0.65); }
+.row-playing .cell-synth { color: #ffffff; }
 .row-muted   { background: var(--row-muted); opacity: .55; }
 
 .cell-mono {
@@ -188,8 +192,6 @@ tbody tr:hover td { background: rgba(110,70,240,.04); }
 .badge-off { background: rgba(100,90,140,.1);  color: var(--text-dim);  border: 1px solid var(--border); }
 
 /* ─── Controls ────────────────────────────────────────────────────────────── */
-.controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-
 .ctrl-group { display: flex; flex-direction: column; gap: 5px; }
 .ctrl-label {
   font-size: 10px; text-transform: uppercase; letter-spacing: 1.4px;
@@ -572,9 +574,9 @@ button {
 .btn-ms {
   width: 46px; height: 22px;
   border-radius: var(--radius-btn);
-  background: rgba(110,70,240,.07);
-  border: 1px solid var(--border);
-  color: var(--text-dim);
+  background: rgba(110,70,240,.10);
+  border: 1px solid rgba(110,70,240,.24);
+  color: var(--text-secondary);
   font-size: 10px; font-weight: 600; letter-spacing: .03em;
   cursor: pointer; transition: background var(--transition), border-color var(--transition),
     color var(--transition), box-shadow var(--transition);
@@ -686,11 +688,14 @@ button {
   background: rgba(6,182,212,.08);
   border: 1px solid rgba(6,182,212,.2);
   border-radius: var(--radius-btn);
-  padding: 8px 14px;
+  padding: 0 14px;
   height: 36px;
+  line-height: 34px;
   box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -750,6 +755,18 @@ button {
   transform: none;
   box-shadow: none;
 }
+.btn-icon-sq {
+  width: 34px;
+  height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-icon-sq svg {
+  flex-shrink: 0;
+  display: block;
+}
 #btnPlayPause:disabled,
 #btnPlayPause:disabled:hover {
   opacity: 0.35;
@@ -761,29 +778,20 @@ button {
   transform: none;
   box-shadow: none;
 }
+#btnPlayPause.is-playing {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.62);
+  color: #34d399;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.32);
+}
+#btnPlayPause.is-playing:hover {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.42);
+}
 #btnPatchSet.is-dirty,
 .patchset-item.is-dirty .patchset-item-name {
   font-style: italic;
-}
-.btn-danger {
-  background: rgba(239,68,68,.08); border-color: rgba(239,68,68,.2); color: #f87171;
-}
-.btn-danger:hover {
-  background: rgba(239,68,68,.16); border-color: #f87171;
-  box-shadow: 0 5px 14px rgba(239,68,68,.22);
-}
-.btn-shutdown {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: var(--red);
-}
-.btn-shutdown:hover {
-  color: #f87171;
 }
 
 /* Keyboard hints */
@@ -962,7 +970,7 @@ dialog.sequence-editor-dialog:focus:not(:focus-visible) {
   position: relative; z-index: 1;
 }
 .btn-scroll-ctrl {
-  display: inline-flex; align-items: center; justify-content: center;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   min-block-size: 24px;
   padding: 3px 9px;
   border-radius: 6px;
@@ -1131,6 +1139,23 @@ body.graph-resizing { cursor: col-resize; -webkit-user-select: none; user-select
   background: rgba(124,58,237,.14); border-bottom: 1px solid var(--border);
   font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase;
   color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  gap: 8px;
+}
+.btn-graph-ctrl {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0;
+  border-radius: 6px;
+  background: rgba(110, 70, 240, 0.12);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+.btn-graph-ctrl:hover {
+  border-color: var(--accent); color: var(--text-primary);
+}
+.btn-graph-ctrl:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 #graphBody { position: relative; flex: 1; min-height: 0; background: #090614; }
 #graphCanvas { position: absolute; inset: 0; }
@@ -1517,6 +1542,49 @@ dialog.cadenza-dialog:modal::backdrop {
   text-align: center;
   color: var(--text-dim);
   font-size: 12.5px;
+}
+
+/* ─── Waiting for Synths Dialog ────────────────────────────────────────── */
+dialog.waiting-synths-dialog {
+  max-width: 320px;
+  padding: 22px 24px 18px;
+}
+.waiting-synths-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.waiting-synths-spinner {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  border: 2.5px solid rgba(167, 139, 250, 0.22);
+  border-top-color: var(--cyan);
+  animation: waiting-synths-spin 0.85s linear infinite;
+}
+@keyframes waiting-synths-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waiting-synths-spinner {
+    animation: none;
+    border-color: var(--cyan);
+  }
+}
+.waiting-synths-text {
+  min-width: 0;
+}
+.waiting-synths-dialog .cadenza-dialog-title {
+  font-size: 15px;
+  margin-bottom: 2px;
+}
+.waiting-synths-detail {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
 }
 
 /* ─── Universal Preset Selector Dialog ─────────────────────────────────────── */
@@ -2156,6 +2224,32 @@ dialog.sequence-editor-dialog:is(:popover-open, .\:popover-open, .is-open) {
   color: var(--text-dim);
   cursor: default;
   opacity: 0.8;
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item.has-icon::before {
+  content: none;
+}
+
+.cadenza-context-menu .ctx-menu-icon {
+  flex: none;
+  inline-size: var(--menu-icon-size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item-danger {
+  color: #f87171;
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item-danger .ctx-menu-icon {
+  color: var(--red);
+}
+
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item-danger:hover:not(:disabled),
+.cadenza-context-menu [focusgroup~="menu"] > button.ctx-menu-item-danger:focus-visible {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
 }
 
 .cadenza-context-menu .ctx-menu-label {

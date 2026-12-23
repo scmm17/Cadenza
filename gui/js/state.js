@@ -40,6 +40,7 @@ export const state = {
   patchSetLoadTimer: null,
   auUiEdits: {},
   synthReadiness: { ready: true, reason: '', pending: [], settling: [] },
+  pendingPlayWhenReady: false,
   midiKeyboards: [],
   ignoreNotesUntil: 0,
   audioOutputState: {
@@ -79,6 +80,9 @@ const ui = {
   onMidiKeyboards: () => {},
   syncPresetModalControls: () => {},
   syncUniversalPresetControls: () => {},
+  openWaitingSynthsModal: () => {},
+  updateWaitingSynthsModal: () => {},
+  closeWaitingSynthsModal: () => {},
 };
 
 export function registerUiCallbacks(cbs) {
@@ -253,6 +257,7 @@ export function resetYamlBaseline(s = state.chuckState) {
 }
 
 export function beginPatchSetLoad(targetName = null) {
+  cancelPendingPlay();
   clearTimeout(state.patchSetLoadTimer);
   state.pendingPatchSetLoad = { targetName: targetName || null };
   state.baselineState = null;
@@ -271,6 +276,7 @@ export function beginPatchSetLoad(targetName = null) {
 }
 
 export function beginSongLoad() {
+  cancelPendingPlay();
   clearTimeout(state.patchSetLoadTimer);
   state.pendingPatchSetLoad = null;
   state.pendingSongLoad = true;
@@ -289,6 +295,7 @@ export function beginSongLoad() {
 }
 
 export function clearUiForShutdown() {
+  cancelPendingPlay();
   clearTimeout(state.patchSetLoadTimer);
   state.chuckState = null;
   state.chuckGraph = [];
@@ -376,18 +383,65 @@ export function isPlayBlocked() {
   return false;
 }
 
+function getWaitingSynthsDetail() {
+  return String((state.synthReadiness && state.synthReadiness.reason) || '').trim();
+}
+
+function startPlaybackNow() {
+  if (!state.chuckState) return;
+  if (state.isSongReset) {
+    state.isSongReset = false;
+    state.lastTransition = null;
+    state.playFromResetTime = performance.now();
+    const initFrag = getInitialFragmentName();
+    if (initFrag) {
+      state.chuckState.fragmentName = initFrag;
+      state.chuckState.repeatIndex = 1;
+    }
+  }
+  send('play');
+  state.chuckState.isPaused = 0;
+  syncModeButtons();
+  ui.updateGraph(false);
+  syncSongInfo();
+}
+
+export function cancelPendingPlay() {
+  state.pendingPlayWhenReady = false;
+  ui.closeWaitingSynthsModal();
+}
+
+function maybeFulfillPendingPlay() {
+  if (!state.pendingPlayWhenReady) return;
+  if (isPlayBlocked()) {
+    ui.updateWaitingSynthsModal(getWaitingSynthsDetail());
+    return;
+  }
+  state.pendingPlayWhenReady = false;
+  ui.closeWaitingSynthsModal();
+  if (state.chuckState && state.chuckState.isPaused) {
+    startPlaybackNow();
+  }
+}
+
+const PLAY_ICON_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8L13 8l-8.5 5.2V2.8z"/></svg>';
+const PAUSE_ICON_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3" width="3.2" height="10" rx="0.8"/><rect x="9.3" y="3" width="3.2" height="10" rx="0.8"/></svg>';
+
 export function syncModeButtons() {
   const s = state.chuckState;
   const btn = document.getElementById('btnPlayPause');
   if (!s) {
     if (btn) {
-      btn.disabled = true;
-      btn.innerHTML = '▶';
-      btn.setAttribute('data-tooltip', state.pendingSongLoad ? 'Loading song…' : 'Play');
+      btn.disabled = !state.pendingSongLoad;
+      btn.classList.remove('is-playing');
+      btn.innerHTML = PLAY_ICON_SVG;
+      btn.setAttribute('aria-label', 'Play');
+      btn.setAttribute('data-tooltip', state.pendingSongLoad ? 'Play (Space / p)' : 'Play');
     }
     syncSongInfo();
     syncPatchSetButton();
     syncSequenceButton();
+    maybeFulfillPendingPlay();
     return;
   }
   ui.syncTempoSlider(s.bpm, s.effectiveBpm, s.tempoScale, s.hasTempoMap);
@@ -396,43 +450,31 @@ export function syncModeButtons() {
   syncSequenceButton();
 
   if (btn) {
-    if (s.isPaused) {
-      const blocked = isPlayBlocked();
-      btn.disabled = blocked;
-      btn.innerHTML = '▶';
-      btn.setAttribute(
-        'data-tooltip',
-        blocked
-          ? ((state.synthReadiness && state.synthReadiness.reason) || 'Loading synths…')
-          : 'Play (Space / p)'
-      );
-    } else {
-      btn.disabled = false;
-      btn.innerHTML = '⏸';
+    const isPlaying = !s.isPaused;
+    btn.disabled = false;
+    btn.classList.toggle('is-playing', isPlaying);
+    if (isPlaying) {
+      btn.innerHTML = PAUSE_ICON_SVG;
+      btn.setAttribute('aria-label', 'Pause');
       btn.setAttribute('data-tooltip', 'Pause (Space / p)');
+    } else {
+      btn.innerHTML = PLAY_ICON_SVG;
+      btn.setAttribute('aria-label', 'Play');
+      btn.setAttribute('data-tooltip', 'Play (Space / p)');
     }
   }
+  maybeFulfillPendingPlay();
 }
 
 export function togglePlayPause() {
-  if (!state.chuckState) return;
-  if (state.chuckState.isPaused) {
-    if (isPlayBlocked()) return;
-    if (state.isSongReset) {
-      state.isSongReset = false;
-      state.lastTransition = null;
-      state.playFromResetTime = performance.now();
-      const initFrag = getInitialFragmentName();
-      if (initFrag) {
-        state.chuckState.fragmentName = initFrag;
-        state.chuckState.repeatIndex = 1;
-      }
+  if (!state.chuckState && !state.pendingSongLoad) return;
+  if (!state.chuckState || state.chuckState.isPaused) {
+    if (isPlayBlocked()) {
+      state.pendingPlayWhenReady = true;
+      ui.openWaitingSynthsModal(getWaitingSynthsDetail());
+      return;
     }
-    send('play');
-    state.chuckState.isPaused = 0;
-    syncModeButtons();
-    ui.updateGraph(false);
-    syncSongInfo();
+    startPlaybackNow();
   } else {
     send('pause');
     state.chuckState.isPaused = 1;
@@ -441,6 +483,7 @@ export function togglePlayPause() {
 }
 
 export function doRestart() {
+  cancelPendingPlay();
   state.isSongReset = true;
   state.lastTransition = null;
   state.ignoreNotesUntil = performance.now() + 350;
@@ -518,6 +561,9 @@ export function connect() {
       if (msg.type === 'shutdown') {
         clearUiForShutdown();
       } else if (msg.type === 'songLoading') {
+        if (!state.pendingSongLoad) {
+          cancelPendingPlay();
+        }
         clearTimeout(state.patchSetLoadTimer);
         state.pendingPatchSetLoad = null;
         state.pendingSongLoad = true;
@@ -569,6 +615,7 @@ export function connect() {
         } else if (!state.baselineState || songChanged || baselineSongChanged || baselinePatchSetChanged) {
           state.baselineState = createYamlSnapshot(state.chuckState);
         }
+        maybeFulfillPendingPlay();
         if (!state.initialStateReceived) {
           state.initialStateReceived = true;
           if (!state.chuckState.isPaused) {
@@ -713,6 +760,7 @@ export function connect() {
   });
 
   state.ws.addEventListener('close', () => {
+    cancelPendingPlay();
     ui.onAllNotesOff(0);
     state.reconnect = setTimeout(connect, 2000);
   });

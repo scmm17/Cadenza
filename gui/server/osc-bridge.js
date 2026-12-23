@@ -235,7 +235,7 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
               if (st.isLoading || missingUnfailed.length > 0) {
                 reason = `Loading synths (${expectedKeys.length - missingUnfailed.length}/${expectedKeys.length})…`;
               } else {
-                reason = 'Settling synths…';
+                reason = 'Settling…';
               }
             }
             broadcastSynthReadiness({

@@ -11,17 +11,11 @@ import {
 } from './notation-scroll.js';
 
 const SCROLL_MODE_KEY = 'cadenza.scrollMode';
-const NOTATION_THEME_KEY = 'cadenza.notationTheme';
 let scrollMode = 'piano-roll';
-let notationTheme = 'dark';
 try {
   const savedMode = typeof localStorage !== 'undefined' ? localStorage.getItem(SCROLL_MODE_KEY) : null;
   if (savedMode === 'notation' || savedMode === 'piano-roll') {
     scrollMode = savedMode;
-  }
-  const savedTheme = typeof localStorage !== 'undefined' ? localStorage.getItem(NOTATION_THEME_KEY) : null;
-  if (savedTheme === 'paper' || savedTheme === 'dark') {
-    notationTheme = savedTheme;
   }
 } catch (_) {}
 let scrollFullscreen = false;
@@ -184,6 +178,11 @@ export function onAllNotesOff(dev) {
   }
 }
 
+const ICON_NOTATION = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 11.8V3.5l6.5-1.5v8.3"/><circle cx="4.8" cy="11.8" r="1.7" fill="currentColor" stroke="none"/><circle cx="11.3" cy="10.3" r="1.7" fill="currentColor" stroke="none"/></svg>';
+const ICON_PIANO_ROLL = '<svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="6.5" height="2" rx="0.7"/><rect x="7" y="7" width="7" height="2" rx="0.7"/><rect x="3.5" y="11" width="5.5" height="2" rx="0.7"/></svg>';
+const ICON_FULLSCREEN = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>';
+const ICON_EXIT_FULLSCREEN = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>';
+
 export function syncScrollControlButtons() {
   if (typeof document === 'undefined') return;
   const modeBtn = document.getElementById('btnScrollMode');
@@ -191,21 +190,17 @@ export function syncScrollControlButtons() {
     const isNotation = scrollMode === 'notation';
     modeBtn.classList.toggle('active', isNotation);
     modeBtn.setAttribute('aria-pressed', String(isNotation));
-    modeBtn.textContent = isNotation ? '🎹 Piano Roll' : '🎼 Notation';
-  }
-  const themeBtn = document.getElementById('btnNotationTheme');
-  if (themeBtn) {
-    const isPaper = notationTheme === 'paper';
-    themeBtn.hidden = scrollMode !== 'notation';
-    themeBtn.classList.toggle('active', isPaper);
-    themeBtn.setAttribute('aria-pressed', String(isPaper));
-    themeBtn.textContent = isPaper ? '🎨 Color' : '📄 Paper';
+    modeBtn.innerHTML = isNotation
+      ? `${ICON_PIANO_ROLL}<span>Piano Roll</span>`
+      : `${ICON_NOTATION}<span>Notation</span>`;
   }
   const fsBtn = document.getElementById('btnScrollFullscreen');
   if (fsBtn) {
     fsBtn.classList.toggle('active', scrollFullscreen);
     fsBtn.setAttribute('aria-pressed', String(scrollFullscreen));
-    fsBtn.textContent = scrollFullscreen ? '✕ Exit Full Screen' : '⛶ Full Screen';
+    fsBtn.innerHTML = scrollFullscreen
+      ? `${ICON_EXIT_FULLSCREEN}<span>Exit Full Screen</span>`
+      : `${ICON_FULLSCREEN}<span>Full Screen</span>`;
   }
 }
 
@@ -231,22 +226,6 @@ export function setScrollMode(mode) {
 
 export function toggleScrollMode() {
   setScrollMode(scrollMode === 'notation' ? 'piano-roll' : 'notation');
-}
-
-export function getNotationTheme() {
-  return notationTheme;
-}
-
-export function setNotationTheme(theme) {
-  notationTheme = theme === 'paper' ? 'paper' : 'dark';
-  try {
-    localStorage.setItem(NOTATION_THEME_KEY, notationTheme);
-  } catch (_) {}
-  syncScrollControlButtons();
-}
-
-export function toggleNotationTheme() {
-  setNotationTheme(notationTheme === 'paper' ? 'dark' : 'paper');
 }
 
 export function isScrollFullscreen() {
@@ -384,7 +363,7 @@ export function initScrollCanvas() {
     if (scrollMode === 'notation') {
       ctx.save();
       ctx.scale(dpr, dpr);
-      renderNotationFrame(ctx, w, h, now, notationTheme);
+      renderNotationFrame(ctx, w, h, now);
       ctx.restore();
       return;
     }

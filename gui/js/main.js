@@ -3,6 +3,7 @@ import {
   connect,
   send,
   togglePlayPause,
+  cancelPendingPlay,
   doRestart,
   doSave,
 } from './state.js';
@@ -16,12 +17,12 @@ import {
   onTempoUpdate as onRollTempoUpdate,
   initScrollCanvas,
   toggleScrollMode,
-  toggleNotationTheme,
   toggleScrollFullscreen,
 } from './piano-roll.js';
 import {
   setGraphVisible,
   toggleGraphWindow,
+  fitGraph,
   updateGraph,
   flashTransition,
   initFragmentGraph,
@@ -68,6 +69,9 @@ import {
   closeAudioOutputModal,
   confirmAudioOutputModal,
   onAudioOutputDevices,
+  openWaitingSynthsModal,
+  updateWaitingSynthsModal,
+  closeWaitingSynthsModal,
   initModals,
 } from './modals.js';
 import {
@@ -105,6 +109,8 @@ import {
   initDeviceContextMenu,
   refreshDeviceContextMenu,
   closeDeviceContextMenu,
+  initLogoContextMenu,
+  closeLogoContextMenu,
 } from './device-context-menu.js';
 
 registerUiCallbacks({
@@ -155,6 +161,9 @@ registerUiCallbacks({
   },
   syncPresetModalControls,
   syncUniversalPresetControls,
+  openWaitingSynthsModal,
+  updateWaitingSynthsModal,
+  closeWaitingSynthsModal,
 });
 
 registerDeviceModalCallbacks({
@@ -169,9 +178,11 @@ const ACTIONS = {
   confirmOpenSong: () => confirmOpenSong(),
   send: (el) => send(el.dataset.cmd),
   toggleGraphWindow: () => toggleGraphWindow(),
+  fitGraph: () => fitGraph(),
   doSave: () => doSave(),
   doRestart: () => doRestart(),
   togglePlayPause: () => togglePlayPause(),
+  cancelWaitingSynths: () => cancelPendingPlay(),
   editTempoInline: (el) => editTempoInline(el),
   resetTempoScale: () => resetTempoScale(),
   openPatchSetModal: () => openPatchSetModal(),
@@ -186,7 +197,10 @@ const ACTIONS = {
   cancelSequenceEditor: () => cancelSequenceEditor(),
   closeDeleteSequenceModal: () => closeDeleteSequenceModal(),
   confirmDeleteSequence: () => confirmDeleteSequence(),
-  openShutdown: () => openShutdown(),
+  openShutdown: () => {
+    closeLogoContextMenu({ restoreFocus: false });
+    openShutdown();
+  },
   closeShutdown: () => closeShutdown(),
   confirmShutdown: () => confirmShutdown(),
   cancelPresetModal: () => cancelPresetModal(),
@@ -208,7 +222,6 @@ const ACTIONS = {
   confirmUniversalPresetModal: () => confirmUniversalPresetModal(),
   toggleUniversalPresetSolo: () => toggleUniversalPresetSolo(),
   toggleScrollMode: () => toggleScrollMode(),
-  toggleNotationTheme: () => toggleNotationTheme(),
   toggleScrollFullscreen: () => toggleScrollFullscreen(),
 };
 
@@ -219,12 +232,82 @@ document.addEventListener('click', (e) => {
   if (handler) handler(el, e);
 });
 
+function initHeaderCentering() {
+  const header = document.querySelector('header');
+  if (!header) return;
+  const playbackEl = header.querySelector(':scope > .header-playback');
+  const commandsEl = header.querySelector(':scope > .header-commands');
+  if (!playbackEl || !commandsEl) return;
+
+  const children = Array.from(header.children);
+  const pIdx = children.indexOf(playbackEl);
+  const cIdx = children.indexOf(commandsEl);
+  if (pIdx < 0 || cIdx <= pIdx) return;
+
+  const leftEls = children.slice(0, pIdx);
+  const midEls = children.slice(pIdx, cIdx);
+  let lastOffset = null;
+
+  const syncHeaderCentering = () => {
+    const style = getComputedStyle(header);
+    const padL = parseFloat(style.paddingLeft) || 0;
+    const padR = parseFloat(style.paddingRight) || 0;
+    const gap = parseFloat(style.columnGap) || 0;
+    const W = header.clientWidth - padL - padR;
+
+    const sumWidth = (els) => els.reduce((s, el) => s + el.getBoundingClientRect().width, 0)
+      + Math.max(0, els.length - 1) * gap;
+
+    const L = sumWidth(leftEls);
+    const M = sumWidth(midEls);
+    const R = commandsEl.getBoundingClientRect().width;
+    const playbackW = playbackEl.getBoundingClientRect().width;
+    const idealLeft = (W - M) / 2;
+
+    let offset = 0;
+    if (L + gap + M + gap + R <= W - 1) {
+      const minLeft = L + gap;
+      const maxLeft = W - R - gap - M;
+      const targetLeft = Math.max(minLeft, Math.min(idealLeft, maxLeft));
+      offset = Math.max(0, Math.floor(targetLeft - minLeft));
+    } else if (L + gap + M <= W - 1) {
+      const minLeft = L + gap;
+      const maxLeft = W - M;
+      const targetLeft = Math.max(minLeft, Math.min(idealLeft, maxLeft));
+      offset = Math.max(0, Math.floor(targetLeft - minLeft));
+    } else if (L <= W - 1 && L + gap + playbackW > W && M + gap + R <= W - 1) {
+      const maxLeft = W - R - gap - M;
+      offset = Math.max(0, Math.floor(Math.min(idealLeft, maxLeft)));
+    } else if (L <= W - 1 && L + gap + playbackW > W && M <= W - 1) {
+      offset = Math.max(0, Math.floor(idealLeft));
+    }
+
+    if (offset !== lastOffset) {
+      lastOffset = offset;
+      playbackEl.style.setProperty('--playback-offset', `${offset}px`);
+    }
+  };
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(syncHeaderCentering);
+    ro.observe(header);
+    for (const child of children) ro.observe(child);
+  }
+  window.addEventListener('resize', syncHeaderCentering);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncHeaderCentering);
+  }
+  syncHeaderCentering();
+}
+
 initDevicesEvents();
 initDeviceContextMenu();
+initLogoContextMenu();
 initModals();
 initSequencerModals();
 initUniversalPresetModal();
 initKeyboard();
+initHeaderCentering();
 initScrollCanvas();
 initFragmentGraph();
 initSynthUi();
