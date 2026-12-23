@@ -13,6 +13,7 @@ public class GuiLink
     static MusicalClock @ externalClock;
     static int clockActive;
     static int clockPaused;
+    static float lastNoteOnDurBeats;
     static float clockBaseBeat;
     static time clockBaseTime;
     static time clockPauseTime;
@@ -124,16 +125,24 @@ public class GuiLink
         }
     }
 
-    fun static void sendNoteOn(int devIndex, int note, int velocity)
+    fun static void sendNoteOn(int devIndex, int note, int velocity, float durBeats)
     {
-        if (GuiLink.disabled || devIndex <= 0) return;
+        if (devIndex <= 0) return;
+        durBeats => GuiLink.lastNoteOnDurBeats;
+        if (GuiLink.disabled) return;
         init();
         GuiLink.xmit.start("/cadenza/noteOn");
         devIndex => GuiLink.xmit.add;
         note => GuiLink.xmit.add;
         velocity => GuiLink.xmit.add;
         currentBeat() => GuiLink.xmit.add;
+        durBeats => GuiLink.xmit.add;
         GuiLink.xmit.send();
+    }
+
+    fun static void sendNoteOn(int devIndex, int note, int velocity)
+    {
+        sendNoteOn(devIndex, note, velocity, -1.0);
     }
 
     fun static void sendNoteOff(int devIndex, int note)

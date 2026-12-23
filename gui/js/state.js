@@ -726,7 +726,7 @@ export function connect() {
         ui.onTempoUpdate(msg.effectiveBpm, msg.baseBpm, msg.tempoScale);
       } else if (msg.type === 'noteOn') {
         if (!state.pendingSongLoad && performance.now() >= state.ignoreNotesUntil) {
-          ui.onNoteOn(msg.dev, msg.note, msg.vel, msg.beat);
+          ui.onNoteOn(msg.dev, msg.note, msg.vel, msg.beat, msg.durBeats);
         }
       } else if (msg.type === 'noteOff') {
         ui.onNoteOff(msg.dev, msg.note, msg.beat);

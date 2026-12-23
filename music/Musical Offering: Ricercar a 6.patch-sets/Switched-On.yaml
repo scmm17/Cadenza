@@ -61,16 +61,17 @@ song:
       pan: 46
       program: 0
       bank: 1
-    Modular V3-0:
-      deviceName: "IAC Driver Modular V3"
-      midiChannel: 0
-      patchName: "Bass Cell"
-      uiName: "Modular V3"
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Classic Organ Pedal Flute 16"
+      uiName: "V3"
       muted: 0
-      volume: 32
+      volume: 61
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 5
-      bank: 0
+      program: 45
+      bank: 1
+      programChange: 1
   bpm: 120.000000

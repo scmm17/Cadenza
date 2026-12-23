@@ -121,7 +121,7 @@ export function onTempoUpdate(effectiveBpm) {
   notationOnTempoUpdate(effectiveBpm);
 }
 
-export function onNoteOn(dev, note, vel, beat = null) {
+export function onNoteOn(dev, note, vel, beat = null, durBeats = null) {
   const now = performance.now();
   const isDrum = isDrumDevice(dev);
   const pitchKey = isDrum ? -2000 + note : note;
@@ -151,7 +151,7 @@ export function onNoteOn(dev, note, vel, beat = null) {
   if (!isDrum) {
     activeNotesMap.set(key, block);
   }
-  notationOnNoteOn(dev, note, vel, beat);
+  notationOnNoteOn(dev, note, vel, beat, durBeats);
 }
 
 export function onNoteOff(dev, note, beat = null) {

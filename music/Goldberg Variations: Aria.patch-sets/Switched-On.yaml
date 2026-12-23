@@ -18,7 +18,7 @@ song:
       patchName: "Dreamy Celesta"
       uiName: "Augmented Mallets"
       muted: 0
-      volume: 53
+      volume: 60
       filterCutoff: -1
       filterResonance: -1
       pan: 74

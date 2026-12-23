@@ -42,7 +42,7 @@ song:
       patchName: "Ambi Strings 2"
       uiName: "Solina V2"
       muted: 0
-      volume: 47
+      volume: 53
       filterCutoff: -1
       filterResonance: -1
       pan: 78
@@ -54,7 +54,7 @@ song:
       patchName: "Clavi Man"
       uiName: "Clavinet V"
       muted: 0
-      volume: 63
+      volume: 37
       filterCutoff: -1
       filterResonance: -1
       pan: 42

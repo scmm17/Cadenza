@@ -685,7 +685,9 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     } else if (address === '/cadenza/noteOn') {
       const rawBeat = msg.length >= 5 ? Number(msg[4]) : null;
       const beat = (rawBeat !== null && Number.isFinite(rawBeat) && rawBeat >= 0) ? rawBeat : null;
-      broadcast({ type: 'noteOn', dev: msg[1], note: msg[2], vel: msg[3], beat });
+      const rawDurBeats = msg.length >= 6 ? Number(msg[5]) : null;
+      const durBeats = (rawDurBeats !== null && Number.isFinite(rawDurBeats) && rawDurBeats > 0) ? rawDurBeats : null;
+      broadcast({ type: 'noteOn', dev: msg[1], note: msg[2], vel: msg[3], beat, durBeats });
     } else if (address === '/cadenza/noteOff') {
       const rawBeat = msg.length >= 4 ? Number(msg[3]) : null;
       const beat = (rawBeat !== null && Number.isFinite(rawBeat) && rawBeat >= 0) ? rawBeat : null;

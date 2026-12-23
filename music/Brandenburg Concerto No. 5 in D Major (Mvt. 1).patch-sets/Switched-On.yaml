@@ -54,7 +54,7 @@ song:
       patchName: "Solo Cello Hybrid"
       uiName: "Augmented Strings"
       muted: 0
-      volume: 52
+      volume: 65
       filterCutoff: -1
       filterResonance: -1
       pan: 42
@@ -66,7 +66,7 @@ song:
       patchName: "Contrabass"
       uiName: "V3"
       muted: 0
-      volume: 79
+      volume: 127
       filterCutoff: -1
       filterResonance: -1
       pan: 64

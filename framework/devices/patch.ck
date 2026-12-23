@@ -84,6 +84,7 @@ public class Patch extends ClockTickListener
     float beatOffBeats[0];
     time beatOffMinTimes[0];
     int beatOffGens[0];
+    float nextNoteOnDurBeats;
 
     MidiOut gma;
     string openedDeviceName;
@@ -99,6 +100,7 @@ public class Patch extends ClockTickListener
         false => userMuted;
         0 => sustainActive;
         0 => endingSustainArmed;
+        -1.0 => nextNoteOnDurBeats;
         "" => openedDeviceName;
     }
 
@@ -127,6 +129,7 @@ public class Patch extends ClockTickListener
         false => userMuted;
         0 => sustainActive;
         0 => endingSustainArmed;
+        -1.0 => nextNoteOnDurBeats;
         updateControllers();
     }
 
@@ -468,8 +471,31 @@ public class Patch extends ClockTickListener
     {
     }
 
+    fun float resolveDurationBeats(dur duration)
+    {
+        if (duration <= 0::ms) return -1.0;
+        if (clock != null && clock.useBeatScheduling()) {
+            clock.refBeatDur() => dur refBeat;
+            if (refBeat > 0::samp) {
+                return duration / refBeat;
+            }
+        }
+        if (clock != null) {
+            clock.targetBeatDur() => dur targetBeat;
+            if (targetBeat > 0::samp) {
+                return duration / targetBeat;
+            }
+        }
+        if (GuiLink.clockBeatDur > 0::samp) {
+            return duration / GuiLink.clockBeatDur;
+        }
+        return -1.0;
+    }
+
     fun int triggerNoteOn(int note, int velocity)
     {
+        nextNoteOnDurBeats => float durBeats;
+        -1.0 => nextNoteOnDurBeats;
         if (muted) {
             return 0;
         }
@@ -498,7 +524,7 @@ public class Patch extends ClockTickListener
                 }
             }
         }
-        GuiLink.sendNoteOn(devIndex, note, velocity);
+        GuiLink.sendNoteOn(devIndex, note, velocity, durBeats);
         MidiMsg msg;
         0x90 | midiChannel => msg.data1;
         note => msg.data2;
@@ -546,7 +572,9 @@ public class Patch extends ClockTickListener
         if (note > 127) 127 => note;
         if (velocity < 1) 1 => velocity;
         if (velocity > 127) 127 => velocity;
+        resolveDurationBeats(duration) => nextNoteOnDurBeats;
         triggerNoteOn(note, velocity) => int gen;
+        -1.0 => nextNoteOnDurBeats;
         if (gen == 0) return;
         if (duration > 0::ms) {
             if (clock != null && clock.useBeatScheduling()) {
@@ -569,7 +597,9 @@ public class Patch extends ClockTickListener
             if (note > 127) 127 => note;
             if (velocity < 1) 1 => velocity;
             if (velocity > 127) 127 => velocity;
+            (durBeats > 0.0 ? durBeats : -1.0) => nextNoteOnDurBeats;
             triggerNoteOn(note, velocity) => int gen;
+            -1.0 => nextNoteOnDurBeats;
             if (gen == 0) return;
             if (durBeats > 0.0) {
                 scheduleBeatNoteOff(note, durBeats, 15::ms, gen);

@@ -29,7 +29,7 @@
 //   5. Bridge: Synth Lead & Counterpoint         (mm.  60-78,  19 bars)
 //   6. Theme III: Brass Reprise (F Major)        (mm.  79-94,  16 bars)
 //   7. Interlude II: Strings & Choir (Ab Major)  (mm.  95-110, 16 bars)
-//   8. Grand Finale & Coda                       (mm. 111-133, 23 bars)
+//   8. Grand Finale & Coda                       (mm. 111-133, 23 bars; rit. 160->84 BPM mm. 130-132)
 // ============================================================
 
 0  => float BPM_OVERRIDE;  // 0 = use BPM from MIDI file (160 BPM)
@@ -72,6 +72,13 @@ imp.addSection("Interlude II: Strings & Choir (Ab Major)",  95, 110);
 imp.addSection("Grand Finale & Coda",                      111, 133);
 
 imp.build() @=> Fragment @ startFrag;
+
+// Broad ease-in ritardando across the closing cadence (mm. 130-132 -> final F major chord on m. 133)
+imp.fragments() @=> Fragment @ frags[];
+if (frags.cap() > 0) {
+    frags[frags.cap() - 1].ritardando(20, 3, 84.0);
+}
+
 imp.printSummary();
 
 (BPM_OVERRIDE > 0.0 ? BPM_OVERRIDE : imp.bpm()) => float BPM;

@@ -81,7 +81,7 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
 | `/cadenza/state` | `s` | Full dashboard state as JSON string (see schema below). |
 | `/cadenza/graphNode` | `iis` | Fragment graph node batch: `(index, total, nodeJson)`. `(0, 0, "")` indicates no fragments. |
 | `/cadenza/transition` | `ss` | Fragment transition edge taken: `(fromFragmentName, toFragmentName)`. |
-| `/cadenza/noteOn` | `iiif` | Note-on event for piano roll: `(devIndex, midiNote, velocity, beat)`. `beat` is ChucK's continuous 4/4 quarter-note beat (`-1.0` if clock inactive). |
+| `/cadenza/noteOn` | `iiiff` | Note-on event for piano roll / notation: `(devIndex, midiNote, velocity, beat, durBeats)`. `beat` is ChucK's continuous 4/4 quarter-note beat (`-1.0` if clock inactive). Optional `durBeats` is the planned note duration in quarter-note beats (`-1.0` if unknown, e.g. live keyboard or legato). |
 | `/cadenza/noteOff` | `iif` | Note-off event for piano roll: `(devIndex, midiNote, beat)`. `beat` is ChucK's continuous 4/4 quarter-note beat (`-1.0` if clock inactive). |
 | `/cadenza/beat` | `iiff` | Quarter-note clock tick from `Song.playParts()`: `(bar, beatInBar, totalBeat, bpm)`. `beatInBar == 0` marks each 4/4 downbeat. |
 | `/cadenza/tempoUpdate` | `fff` | Throttled (~20 Hz) lightweight tempo update: `(effectiveBpm, baseBpm, tempoScale)`. |
@@ -176,7 +176,7 @@ Valid `timeSignature` values are `"4:4"` (default), `"3:4"`, `"2:4"`, `"2:2"`, `
 | `sequenceSaveResult` | `data: { ok, name?, error? }` | Result of saving or validating a sequence. |
 | `songList` | `songs: string[]` | `.ck` scripts discovered under `music/`. |
 | `transition` | `from, to` | Fragment transition edge notification. |
-| `noteOn` | `dev, note, vel` | Piano-roll note-on. |
+| `noteOn` | `dev, note, vel, beat, durBeats` | Piano-roll / notation note-on (`beat` and `durBeats` are `null` when unknown). |
 | `noteOff` | `dev, note` | Piano-roll note-off. |
 | `allNotesOff` | `dev` | Piano-roll all-notes-off. |
 | `tempoUpdate` | `effectiveBpm, baseBpm, tempoScale` | Lightweight live effective tempo readout (~20 Hz throttled). |

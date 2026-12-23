@@ -170,5 +170,44 @@ public class SongTempoTests {
         Assert.equalString("testTimeSig_invalid_7_8_defaults", tsSong.timeSignature, "4:4");
         tsSong.setTimeSignature("");
         Assert.equalString("testTimeSig_invalid_empty_defaults", tsSong.timeSignature, "4:4");
+
+        // 9. Patch forwards planned durBeats to GuiLink.sendNoteOn
+        GuiLink.setEnabled(false);
+        GuiLink.resetClock();
+        Patch durPatch;
+        "" => durPatch.deviceName;
+        1 => durPatch.devIndex;
+        MusicalClock durClock;
+        durClock.setSlewMs(0.0);
+        durClock.setImmediateBpm(120.0);
+        1 => durClock.beatSchedulingEnabled;
+        durPatch.attachClock(durClock);
+
+        Assert.equalFloat("testDurBeats_resolveQuarter", durPatch.resolveDurationBeats(500::ms), 1.0, 0.001);
+        Assert.equalFloat("testDurBeats_resolveHalf", durPatch.resolveDurationBeats(1000::ms), 2.0, 0.001);
+        Assert.equalFloat("testDurBeats_resolveZero", durPatch.resolveDurationBeats(0::ms), -1.0, 0.001);
+
+        -99.0 => GuiLink.lastNoteOnDurBeats;
+        durPatch.noteOnBeats(60, 100, 1.5);
+        Assert.equalFloat("testDurBeats_noteOnBeats", GuiLink.lastNoteOnDurBeats, 1.5, 0.001);
+
+        -99.0 => GuiLink.lastNoteOnDurBeats;
+        durPatch.noteOnBeats(62, 100, 0.0);
+        Assert.equalFloat("testDurBeats_noteOnBeats_zeroLegato", GuiLink.lastNoteOnDurBeats, -1.0, 0.001);
+
+        -99.0 => GuiLink.lastNoteOnDurBeats;
+        durPatch.noteOn(64, 100, 250::ms);
+        Assert.equalFloat("testDurBeats_noteOn_dur", GuiLink.lastNoteOnDurBeats, 0.5, 0.001);
+
+        -99.0 => GuiLink.lastNoteOnDurBeats;
+        durPatch.noteOn(65, 100, 0::ms);
+        Assert.equalFloat("testDurBeats_noteOn_zeroDur", GuiLink.lastNoteOnDurBeats, -1.0, 0.001);
+
+        -99.0 => GuiLink.lastNoteOnDurBeats;
+        durPatch.sendLiveNoteOn(67, 100);
+        Assert.equalFloat("testDurBeats_sendLiveNoteOn", GuiLink.lastNoteOnDurBeats, -1.0, 0.001);
+
+        durPatch.sendAllNotesOff();
+        durPatch.detachClock();
     }
 }

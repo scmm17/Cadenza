@@ -6,7 +6,7 @@ song:
       patchName: "Violin"
       uiName: "V3"
       muted: 0
-      volume: 88
+      volume: 95
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -45,7 +45,7 @@ song:
       patchName: "Viola"
       uiName: "V3"
       muted: 0
-      volume: 82
+      volume: 100
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -71,7 +71,7 @@ song:
       patchName: "Viola"
       uiName: "V3"
       muted: 0
-      volume: 80
+      volume: 88
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -84,7 +84,7 @@ song:
       patchName: "Cello"
       uiName: "V3"
       muted: 0
-      volume: 84
+      volume: 118
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -97,7 +97,7 @@ song:
       patchName: "Cello"
       uiName: "V3"
       muted: 0
-      volume: 82
+      volume: 115
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -110,7 +110,7 @@ song:
       patchName: "Cello"
       uiName: "V3"
       muted: 0
-      volume: 82
+      volume: 111
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -123,11 +123,11 @@ song:
       patchName: "Contrabass"
       uiName: "V3"
       muted: 0
-      volume: 92
+      volume: 106
       filterCutoff: -1
       filterResonance: -1
       pan: 64
       program: 25
       bank: 4
       programChange: 1
-  bpm: 105.000105
+  bpm: 90.000000

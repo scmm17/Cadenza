@@ -509,6 +509,162 @@ export function splitNoteByBars(startTick, endTick, timeSignature = '4:4') {
   return segments;
 }
 
+export function separateGraceNotes(notes, currentTick, timeSignature = '4:4') {
+  if (!Array.isArray(notes) || notes.length === 0) {
+    return { mainNotes: [], graceNotes: [] };
+  }
+  const ts = resolveTimeSignature(timeSignature);
+  const tpf = ts.ticksPerFrameworkBeat;
+  const ticksPerBar = ts.ticksPerBar;
+
+  const getRawDurTicks = (n) => {
+    if (!n || n.isDrum) return Infinity;
+    if (Number.isFinite(n.endBeat)) return Math.max(0, (n.endBeat - n.startBeat) * tpf);
+    if (Number.isFinite(n.plannedEndBeat)) return Math.max(0, (n.plannedEndBeat - n.startBeat) * tpf);
+    return Infinity;
+  };
+  const isShortGraceCandidate = (n) => {
+    if (!n || n.isDrum) return false;
+    const d = getRawDurTicks(n);
+    return d > 0 && d < 2.25;
+  };
+
+  const sorted = notes.slice().sort((a, b) => (a.startBeat - b.startBeat) || (a.midi - b.midi));
+  const clusters = [];
+  for (const n of sorted) {
+    const last = clusters.length > 0 ? clusters[clusters.length - 1] : null;
+    if (last && (n.startBeat - last.startBeat) * tpf <= 0.15) {
+      last.items.push(n);
+      if (!isShortGraceCandidate(n)) last.allShort = false;
+    } else {
+      clusters.push({
+        startBeat: n.startBeat,
+        rawStartTick: n.startBeat * tpf,
+        startTick: n.startTick,
+        items: [n],
+        allShort: isShortGraceCandidate(n),
+      });
+    }
+  }
+
+  const mainNotes = [];
+  const graceNotes = [];
+  const startOverrides = new Map();
+
+  let c = 0;
+  while (c < clusters.length) {
+    const cluster = clusters[c];
+    if (!cluster.allShort) {
+      const ov = startOverrides.get(c);
+      if (ov) {
+        for (const item of cluster.items) {
+          mainNotes.push({ ...item, startTick: ov.startTick, startBeat: ov.startBeat });
+        }
+      } else {
+        for (const item of cluster.items) {
+          mainNotes.push(item);
+        }
+      }
+      c++;
+      continue;
+    }
+
+    let k = c;
+    while (
+      k + 1 < clusters.length &&
+      clusters[k + 1].allShort &&
+      (clusters[k + 1].startBeat - clusters[k].startBeat) * tpf <= 2.3
+    ) {
+      k++;
+    }
+
+    const chainLen = k - c + 1;
+    const anchorIdx = k + 1;
+    const anchor = anchorIdx < clusters.length ? clusters[anchorIdx] : null;
+
+    const qualifiesAnchored =
+      chainLen >= 1 &&
+      chainLen <= 3 &&
+      anchor != null &&
+      !anchor.allShort &&
+      (anchor.startBeat - clusters[k].startBeat) * tpf <= 2.3 &&
+      (anchor.startBeat - clusters[c].startBeat) * tpf <= 4.2;
+
+    if (qualifiesAnchored) {
+      let anchorTick = anchor.startTick;
+      const firstOnBeat = Math.abs(clusters[c].rawStartTick - clusters[c].startTick) <= 0.35;
+      if (
+        firstOnBeat &&
+        anchor.startTick > clusters[c].startTick &&
+        anchor.startTick - clusters[c].startTick <= 4 &&
+        Math.floor(clusters[c].startTick / ticksPerBar) === Math.floor(anchor.startTick / ticksPerBar)
+      ) {
+        anchorTick = clusters[c].startTick;
+        startOverrides.set(anchorIdx, {
+          startTick: clusters[c].startTick,
+          startBeat: clusters[c].startBeat,
+        });
+      }
+      const anchorMidi = anchor.items[0].midi;
+      for (let m = c; m <= k; m++) {
+        for (const gNote of clusters[m].items) {
+          graceNotes.push({
+            note: gNote,
+            midi: gNote.midi,
+            anchorTick,
+            bar: Math.floor(anchorTick / ticksPerBar),
+            groupSize: chainLen,
+            indexInGroup: m - c,
+            anchorMidi,
+            createdMs: gNote.createdMs || 0,
+            startBeat: gNote.startBeat,
+          });
+        }
+      }
+      c = k + 1;
+      continue;
+    }
+
+    const qualifiesLivePreBeat =
+      anchor === null &&
+      chainLen >= 1 &&
+      chainLen <= 3 &&
+      clusters[c].startTick > clusters[c].rawStartTick + 0.35 &&
+      (clusters[k].startBeat - clusters[c].startBeat) * tpf <= 4.2 &&
+      currentTick <= clusters[k].startTick + 2;
+
+    if (qualifiesLivePreBeat) {
+      const anchorTick = clusters[k].startTick;
+      for (let m = c; m <= k; m++) {
+        for (const gNote of clusters[m].items) {
+          graceNotes.push({
+            note: gNote,
+            midi: gNote.midi,
+            anchorTick,
+            bar: Math.floor(anchorTick / ticksPerBar),
+            groupSize: chainLen,
+            indexInGroup: m - c,
+            anchorMidi: null,
+            createdMs: gNote.createdMs || 0,
+            startBeat: gNote.startBeat,
+          });
+        }
+      }
+      c = k + 1;
+      continue;
+    }
+
+    for (let m = c; m <= k; m++) {
+      for (const item of clusters[m].items) {
+        mainNotes.push(item);
+      }
+    }
+    c = k + 1;
+  }
+
+  return { mainNotes, graceNotes };
+}
+
 export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature = '4:4') {
   if (!Array.isArray(notes) || notes.length === 0) return [];
   const ts = resolveTimeSignature(timeSignature);
@@ -609,8 +765,9 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
     const groupResults = [];
     for (const n of grp.items) {
       const live = n.endTick === null;
+      const hasPlannedEnd = live && !n.isDrum && Number.isFinite(n.plannedEndBeat);
       let effEnd;
-      if (live) {
+      if (live && !hasPlannedEnd) {
         const liveMin = ts.compound
           ? ((ts.pulseTicks <= 18 || sixteenthBars.has(startBar) || thirtySecondBars.has(startBar)) ? 6 : 12)
           : (tripletBars.has(startBar) ? 8 : 12);
@@ -619,10 +776,17 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
           effEnd = nextStartTick;
         }
       } else {
-        let rawEnd = (!n.isDrum && Number.isFinite(n.endBeat))
-          ? Math.round(n.endBeat * ts.ticksPerFrameworkBeat)
-          : n.endTick;
-        if (!Number.isFinite(rawEnd)) rawEnd = n.endTick;
+        let rawEnd;
+        if (hasPlannedEnd) {
+          rawEnd = Math.round(n.plannedEndBeat * ts.ticksPerFrameworkBeat);
+        } else {
+          rawEnd = (!n.isDrum && Number.isFinite(n.endBeat))
+            ? Math.round(n.endBeat * ts.ticksPerFrameworkBeat)
+            : n.endTick;
+        }
+        if (!Number.isFinite(rawEnd)) {
+          rawEnd = hasPlannedEnd ? n.plannedEndTick : n.endTick;
+        }
 
         // Cap single-voice overlap at next onset on the same staff
         if (nextStartTick < Infinity && rawEnd > nextStartTick) {
@@ -701,16 +865,16 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
           effEnd = nextStartTick;
         }
       }
-      groupResults.push({ note: n, startTick, endTick: effEnd, live });
+      groupResults.push({ note: n, startTick, endTick: effEnd, live, hasKnownEnd: !live || hasPlannedEnd });
     }
 
-    // Unify simultaneous completed chord releases differing by <= 2 ticks
+    // Unify simultaneous completed/planned chord releases differing by <= 2 ticks
     if (groupResults.length >= 2) {
       let minCompletedEnd = Infinity;
       let maxCompletedEnd = -Infinity;
       let completedCount = 0;
       for (const r of groupResults) {
-        if (!r.live) {
+        if (r.hasKnownEnd) {
           completedCount++;
           if (r.endTick < minCompletedEnd) minCompletedEnd = r.endTick;
           if (r.endTick > maxCompletedEnd) maxCompletedEnd = r.endTick;
@@ -718,7 +882,7 @@ export function normalizeStaffNotesForDisplay(notes, currentTick, timeSignature 
       }
       if (completedCount >= 2 && (maxCompletedEnd - minCompletedEnd) <= 2) {
         for (const r of groupResults) {
-          if (!r.live) r.endTick = maxCompletedEnd;
+          if (r.hasKnownEnd) r.endTick = maxCompletedEnd;
         }
       }
     }
@@ -1151,6 +1315,9 @@ function syncActiveTimeSignature(ts) {
   activeTimeSigId = ts.id;
   for (const n of recordedNotes) {
     n.startTick = snapToValidTick(Math.round(n.startBeat * ts.ticksPerFrameworkBeat), ts);
+    if (n.plannedEndBeat != null && Number.isFinite(n.plannedEndBeat)) {
+      n.plannedEndTick = Math.max(n.startTick + 3, snapToValidTick(Math.round(n.plannedEndBeat * ts.ticksPerFrameworkBeat), ts));
+    }
     if (n.endBeat !== null) {
       n.endTick = Math.max(n.startTick + 3, snapToValidTick(Math.round(n.endBeat * ts.ticksPerFrameworkBeat), ts));
     }
@@ -1275,7 +1442,7 @@ function finalizeOpenDrumHitsBefore(dev, newStartTick, ts = TIME_SIGNATURES['4:4
   else openDrumHitsByDev.delete(dev);
 }
 
-export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = performance.now()) {
+export function notationOnNoteOn(dev, note, vel = 100, beat = null, durBeats = null, nowMs = performance.now()) {
   const ts = getCurrentTimeSignatureSpec();
   syncActiveTimeSignature(ts);
   notationAdvanceClock(nowMs);
@@ -1323,6 +1490,9 @@ export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = perf
       isDrum: true,
       startBeat: noteBeat,
       startTick,
+      plannedDurBeats: null,
+      plannedEndBeat: null,
+      plannedEndTick: null,
       endBeat: null,
       endTick: null,
       createdMs: nowMs,
@@ -1342,6 +1512,12 @@ export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = perf
       prev.endTick = Math.max(prev.startTick + 3, snapToValidTick(Math.round(prev.endBeat * ts.ticksPerFrameworkBeat), ts));
       activeNotes.delete(key);
     }
+    const hasPlannedDur = durBeats != null && Number.isFinite(durBeats) && durBeats > 0;
+    const plannedDurBeats = hasPlannedDur ? durBeats : null;
+    const plannedEndBeat = hasPlannedDur ? (noteBeat + durBeats) : null;
+    const plannedEndTick = hasPlannedDur
+      ? Math.max(startTick + 3, snapToValidTick(Math.round(plannedEndBeat * ts.ticksPerFrameworkBeat), ts))
+      : null;
     const entry = {
       dev,
       midi: note,
@@ -1349,6 +1525,9 @@ export function notationOnNoteOn(dev, note, vel = 100, beat = null, nowMs = perf
       isDrum: false,
       startBeat: noteBeat,
       startTick,
+      plannedDurBeats,
+      plannedEndBeat,
+      plannedEndTick,
       endBeat: null,
       endTick: null,
       createdMs: nowMs,
@@ -1752,6 +1931,7 @@ function renderStaffGroup(ctx, params) {
     bandBg = '#ffffff',
     getBandBgAtY = null,
     rawSegments,
+    graceNotes = [],
     barToX,
     tickToX,
     barW,
@@ -1769,8 +1949,9 @@ function renderStaffGroup(ctx, params) {
   const topLineY = centerY - 2 * s;
   const bottomLineY = centerY + 2 * s;
 
-  // Map raw segments to diatonic/percussion steps + accidental resolution per bar
+  // Map raw segments and grace notes to diatonic/percussion steps + accidental resolution per bar
   const mapped = [];
+  const mappedGrace = [];
   if (staffRole === 'percussion') {
     for (const seg of rawSegments) {
       const spec = DRUM_STAFF_MAP[seg.midi] || { step: 0, head: 'x', stemDir: 1 };
@@ -1783,26 +1964,51 @@ function renderStaffGroup(ctx, params) {
       });
     }
   } else {
-    const sorted = rawSegments.slice().sort((a, b) => (a.startTick - b.startTick) || (a.midi - b.midi));
+    const combined = [];
+    for (const seg of rawSegments) {
+      combined.push({ isGrace: false, sortTick: seg.startTick, midi: seg.midi, item: seg });
+    }
+    for (const g of graceNotes) {
+      combined.push({ isGrace: true, sortTick: g.anchorTick - 0.5 + g.indexInGroup * 0.01, midi: g.midi, item: g });
+    }
+    combined.sort((a, b) => (a.sortTick - b.sortTick) || (a.midi - b.midi));
     const barAccState = new Map();
-    for (const seg of sorted) {
-      const d = midiToDiatonic(seg.midi);
-      const key = `${seg.bar}:${d.step}`;
-      const prevAcc = barAccState.get(key) ?? null;
-      let accToDraw = null;
-      if (!seg.tiedFromPrev) {
+    for (const entry of combined) {
+      if (entry.isGrace) {
+        const g = entry.item;
+        const d = midiToDiatonic(g.midi);
+        const key = `${g.bar}:${d.step}`;
+        const prevAcc = barAccState.get(key) ?? null;
+        let accToDraw = null;
         if (d.acc !== prevAcc) {
           accToDraw = d.acc === null ? 'n' : d.acc;
           barAccState.set(key, d.acc);
         }
+        mappedGrace.push({
+          ...g,
+          step: d.step,
+          accToDraw,
+        });
+      } else {
+        const seg = entry.item;
+        const d = midiToDiatonic(seg.midi);
+        const key = `${seg.bar}:${d.step}`;
+        const prevAcc = barAccState.get(key) ?? null;
+        let accToDraw = null;
+        if (!seg.tiedFromPrev) {
+          if (d.acc !== prevAcc) {
+            accToDraw = d.acc === null ? 'n' : d.acc;
+            barAccState.set(key, d.acc);
+          }
+        }
+        mapped.push({
+          ...seg,
+          step: d.step,
+          accToDraw,
+          drumHead: 'normal',
+          drumStemDir: 0,
+        });
       }
-      mapped.push({
-        ...seg,
-        step: d.step,
-        accToDraw,
-        drumHead: 'normal',
-        drumStemDir: 0,
-      });
     }
   }
 
@@ -2041,12 +2247,39 @@ function renderStaffGroup(ctx, params) {
     });
   }
 
-  // Track note coordinates for cross-bar ties
+  // Track note coordinates for cross-bar ties and anchor layout metadata for grace notes
   const segDrawCoords = new Map();
+  const anchorMetaByTick = new Map();
+  const eventXsByBar = new Map();
 
   // Draw notes, ledger lines, accidentals, dots, and stems
   for (const g of evGeom) {
     const { ev, x, stemDir, stemX, tipY } = g;
+    let barXs = eventXsByBar.get(ev.bar);
+    if (!barXs) {
+      barXs = [];
+      eventXsByBar.set(ev.bar, barXs);
+    }
+    barXs.push(x);
+    let accCountForEv = 0;
+    for (const n of ev.notes) {
+      if (n.accToDraw && staffRole !== 'percussion') accCountForEv++;
+    }
+    const existingMeta = anchorMetaByTick.get(ev.startTick);
+    if (!existingMeta) {
+      anchorMetaByTick.set(ev.startTick, {
+        x,
+        accCount: accCountForEv,
+        minStep: g.minStep,
+        maxStep: g.maxStep,
+        stemDir,
+      });
+    } else {
+      if (accCountForEv > existingMeta.accCount) existingMeta.accCount = accCountForEv;
+      if (g.minStep < existingMeta.minStep) existingMeta.minStep = g.minStep;
+      if (g.maxStep > existingMeta.maxStep) existingMeta.maxStep = g.maxStep;
+    }
+
     if (x < gutterW - 30 || x > playheadX + 24) continue;
 
     const age = nowMs - ev.createdMs;
@@ -2278,6 +2511,249 @@ function renderStaffGroup(ctx, params) {
     ctx.restore();
   }
 
+  // Draw miniature grace notes (single slashed acciaccatura or beamed 2-3 note ornament)
+  if (staffRole !== 'percussion' && mappedGrace.length > 0) {
+    const graceByAnchor = new Map();
+    for (const gn of mappedGrace) {
+      let arr = graceByAnchor.get(gn.anchorTick);
+      if (!arr) {
+        arr = [];
+        graceByAnchor.set(gn.anchorTick, arr);
+      }
+      arr.push(gn);
+    }
+    const grx = rx * 0.64;
+    const gry = ry * 0.64;
+    const gStemLen = Math.max(s * 2.15, 12.5);
+    const gStemW = Math.max(0.95, s * 0.12);
+    const topStaffStep = centerStep + 4;
+    const botStaffStep = centerStep - 4;
+    const ledgerStroke = 'rgba(17, 17, 24, 0.72)';
+
+    for (const [anchorTick, items] of graceByAnchor.entries()) {
+      const anchorX = tickToX(anchorTick);
+      if (anchorX < gutterW - 36 || anchorX > playheadX + 24) continue;
+
+      const anchorBar = Math.floor(anchorTick / ticksPerBar);
+      const anchorMeta = anchorMetaByTick.get(anchorTick) || null;
+      const anchorLeftX = (anchorMeta && anchorMeta.accCount > 0)
+        ? (anchorX - rx * 2.1 - (anchorMeta.accCount - 1) * s * 0.85 - s * 0.55)
+        : (anchorX - rx * 1.35);
+      const maxX = anchorLeftX - grx * 1.25;
+
+      let prevX = null;
+      const barXs = eventXsByBar.get(anchorBar);
+      if (barXs) {
+        for (const ex of barXs) {
+          if (ex < anchorX - 1 && (prevX === null || ex > prevX)) {
+            prevX = ex;
+          }
+        }
+      }
+      const minX = prevX !== null ? (prevX + rx + grx * 0.95) : null;
+
+      // Group grace notes by slot indexInGroup
+      items.sort((a, b) => (a.indexInGroup - b.indexInGroup) || (a.midi - b.midi));
+      const slots = [];
+      for (const gn of items) {
+        const lastSlot = slots.length > 0 ? slots[slots.length - 1] : null;
+        if (lastSlot && lastSlot.idx === gn.indexInGroup) {
+          lastSlot.notes.push(gn);
+        } else {
+          slots.push({ idx: gn.indexInGroup, notes: [gn] });
+        }
+      }
+      const groupSize = slots.length;
+      const idealStep = Math.max(grx * 2.5, s * 1.05);
+      let step = idealStep;
+      let rightX = maxX;
+      if (groupSize === 1) {
+        const gx = (minX !== null && maxX < minX) ? ((minX + maxX) / 2) : maxX;
+        slots[0].x = gx;
+      } else {
+        if (minX !== null) {
+          const avail = Math.max(0, maxX - minX);
+          const minStep = grx * 1.85;
+          step = Math.max(minStep, Math.min(idealStep, avail / (groupSize - 1)));
+          const totalW = step * (groupSize - 1);
+          if (maxX - totalW < minX) {
+            rightX = minX + totalW;
+            if (rightX > maxX) {
+              rightX = maxX + (rightX - maxX) * 0.35;
+            }
+          }
+        }
+        for (let si = 0; si < groupSize; si++) {
+          slots[si].x = rightX - (groupSize - 1 - si) * step;
+        }
+      }
+
+      // Compute notehead extremes and stem positions (always stem-up)
+      for (const slot of slots) {
+        let minStep = Infinity;
+        let maxStep = -Infinity;
+        for (const gn of slot.notes) {
+          if (gn.step < minStep) minStep = gn.step;
+          if (gn.step > maxStep) maxStep = gn.step;
+        }
+        slot.minStep = minStep;
+        slot.maxStep = maxStep;
+        slot.stemX = slot.x + grx * 0.88;
+        slot.tipY = stepToY(maxStep, centerStep, centerY, s) - gStemLen;
+      }
+
+      // Draw ledger lines, accidentals, and miniature noteheads
+      for (const slot of slots) {
+        const gx = slot.x;
+        if (slot.maxStep >= topStaffStep + 2 || slot.minStep <= botStaffStep - 2) {
+          const lw = grx * 1.65;
+          ctx.save();
+          ctx.strokeStyle = ledgerStroke;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          if (slot.maxStep >= topStaffStep + 2) {
+            for (let st = topStaffStep + 2; st <= slot.maxStep; st += 2) {
+              const ly = stepToY(st, centerStep, centerY, s);
+              ctx.moveTo(gx - lw, ly);
+              ctx.lineTo(gx + lw, ly);
+            }
+          }
+          if (slot.minStep <= botStaffStep - 2) {
+            for (let st = botStaffStep - 2; st >= slot.minStep; st -= 2) {
+              const ly = stepToY(st, centerStep, centerY, s);
+              ctx.moveTo(gx - lw, ly);
+              ctx.lineTo(gx + lw, ly);
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        let accSlot = 0;
+        for (const gn of slot.notes) {
+          const gy = stepToY(gn.step, centerStep, centerY, s);
+          if (gn.accToDraw) {
+            const accX = gx - grx * 2.15 - accSlot * s * 0.65;
+            drawAccidental(ctx, gn.accToDraw, accX, gy, s * 0.72, color);
+            accSlot++;
+          }
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.rotate(-0.34);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, grx, gry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Draw stems, flag+slash (single acciaccatura) or double beam (2-3 note ornament)
+      if (groupSize === 1) {
+        const slot = slots[0];
+        const anchorY = stepToY(slot.minStep, centerStep, centerY, s) - s * 0.06;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = gStemW;
+        ctx.beginPath();
+        ctx.moveTo(slot.stemX, anchorY);
+        ctx.lineTo(slot.stemX, slot.tipY);
+        ctx.stroke();
+        ctx.restore();
+
+        drawFlag(ctx, slot.stemX, slot.tipY, 1, 1, s * 0.65, color);
+
+        // Diagonal acciaccatura slash
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(0.9, s * 0.11);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(slot.stemX - s * 0.32, slot.tipY + s * 0.95);
+        ctx.lineTo(slot.stemX + s * 0.78, slot.tipY + s * 0.18);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const firstSlot = slots[0];
+        const lastSlot = slots[groupSize - 1];
+        const dx = Math.max(1, lastSlot.stemX - firstSlot.stemX);
+        let y0 = firstSlot.tipY;
+        let y1 = lastSlot.tipY;
+        const maxSlope = Math.min(s * 0.95, dx * 0.28);
+        if (Math.abs(y1 - y0) > maxSlope) {
+          const mid = (y0 + y1) / 2;
+          const half = (Math.sign(y1 - y0) * maxSlope) / 2;
+          y0 = mid - half;
+          y1 = mid + half;
+        }
+        const minClear = Math.max(s * 1.9, gStemLen * 0.85);
+        let shift = 0;
+        for (const slot of slots) {
+          const t = (slot.stemX - firstSlot.stemX) / dx;
+          const beamY = y0 + (y1 - y0) * t;
+          const needed = stepToY(slot.maxStep, centerStep, centerY, s) - minClear;
+          if (beamY > needed) shift = Math.min(shift, needed - beamY);
+        }
+        y0 += shift;
+        y1 += shift;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = gStemW;
+        ctx.beginPath();
+        for (const slot of slots) {
+          const t = (slot.stemX - firstSlot.stemX) / dx;
+          const tipY = y0 + (y1 - y0) * t;
+          const anchorY = stepToY(slot.minStep, centerStep, centerY, s) - s * 0.06;
+          ctx.moveTo(slot.stemX, anchorY);
+          ctx.lineTo(slot.stemX, tipY);
+        }
+        ctx.stroke();
+
+        // Miniature double beam (16th-note ornament beams)
+        const bThick = Math.max(1.5, s * 0.24);
+        const bGap = Math.max(1.4, s * 0.34);
+        const drawGraceBeam = (yOff) => {
+          ctx.beginPath();
+          ctx.moveTo(firstSlot.stemX, y0 + yOff);
+          ctx.lineTo(lastSlot.stemX, y1 + yOff);
+          ctx.lineTo(lastSlot.stemX, y1 + yOff + bThick);
+          ctx.lineTo(firstSlot.stemX, y0 + yOff + bThick);
+          ctx.closePath();
+          ctx.fill();
+        };
+        ctx.fillStyle = color;
+        drawGraceBeam(0);
+        drawGraceBeam(bThick + bGap * 0.65);
+        ctx.restore();
+      }
+
+      // Draw subtle curved slur underneath from first grace note to principal note
+      if (anchorMeta && anchorX - slots[0].x > 4) {
+        const g1Y = stepToY(slots[0].minStep, centerStep, centerY, s);
+        const aY = stepToY(anchorMeta.minStep, centerStep, centerY, s);
+        const sx1 = slots[0].x + grx * 0.25;
+        const sy1 = g1Y + gry * 1.15;
+        const sx2 = anchorX - rx * 0.35;
+        const sy2 = aY + ry * 1.15;
+        const ctrlY = Math.max(sy1, sy2) + Math.max(s * 0.58, Math.min(s * 1.05, (sx2 - sx1) * 0.22));
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(0.95, s * 0.12);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx1, sy1);
+        ctx.bezierCurveTo(
+          sx1 + (sx2 - sx1) * 0.28, ctrlY,
+          sx2 - (sx2 - sx1) * 0.28, ctrlY,
+          sx2, sy2
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
   // Draw curved ties across barlines between segments of the same source note
   const bySource = new Map();
   for (const seg of mapped) {
@@ -2384,6 +2860,30 @@ export function sortDeviceLayouts(layouts) {
   });
 }
 
+export function buildStaffDisplayData(notes, currentTick, timeSignature = '4:4') {
+  const { mainNotes, graceNotes } = separateGraceNotes(notes, currentTick, timeSignature);
+  const segments = [];
+  const normNotes = normalizeStaffNotesForDisplay(mainNotes, currentTick, timeSignature);
+  for (const entry of normNotes) {
+    const segs = splitNoteByBars(entry.startTick, entry.endTick, timeSignature);
+    for (const seg of segs) {
+      if (seg.tiedFromPrev && seg.startTick > currentTick) continue;
+      segments.push({
+        ...seg,
+        midi: entry.note.midi,
+        createdMs: entry.note.createdMs,
+        live: entry.live,
+        sourceNote: entry.note,
+      });
+    }
+  }
+  return { segments, graceNotes };
+}
+
+export function buildStaffDisplaySegments(notes, currentTick, timeSignature = '4:4') {
+  return buildStaffDisplayData(notes, currentTick, timeSignature).segments;
+}
+
 export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   const ts = getCurrentTimeSignatureSpec();
   syncActiveTimeSignature(ts);
@@ -2400,7 +2900,9 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
   // Safety timeouts for stale active notes & finalize aged drum hits
   for (const [key, entry] of activeNotes.entries()) {
     if (entry.endBeat === null && (nowMs - entry.createdMs) > 15000) {
-      entry.endBeat = Math.max(entry.startBeat + 0.08, currentBeat);
+      entry.endBeat = Number.isFinite(entry.plannedEndBeat)
+        ? Math.max(entry.startBeat + 0.08, entry.plannedEndBeat)
+        : Math.max(entry.startBeat + 0.08, currentBeat);
       entry.endTick = Math.max(entry.startTick + 3, snapToValidTick(Math.round(entry.endBeat * ts.ticksPerFrameworkBeat), ts));
       activeNotes.delete(key);
     }
@@ -2642,20 +3144,7 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     }
 
     for (const role of Object.keys(staffBuckets)) {
-      const bucket = staffBuckets[role];
-      const normNotes = normalizeStaffNotesForDisplay(notesByRole[role], currentTick, ts);
-      for (const entry of normNotes) {
-        const segs = splitNoteByBars(entry.startTick, entry.endTick, ts);
-        for (const seg of segs) {
-          bucket.push({
-            ...seg,
-            midi: entry.note.midi,
-            createdMs: entry.note.createdMs,
-            live: entry.live,
-            sourceNote: entry.note,
-          });
-        }
-      }
+      staffBuckets[role] = buildStaffDisplayData(notesByRole[role], currentTick, ts);
     }
 
     const inkColor = '#111111';
@@ -2669,7 +3158,8 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
         deviceColor: item.color,
         bandBg,
         getBandBgAtY,
-        rawSegments: staffBuckets.treble,
+        rawSegments: staffBuckets.treble.segments,
+        graceNotes: staffBuckets.treble.graceNotes,
         barToX,
         tickToX,
         barW,
@@ -2690,7 +3180,8 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
         deviceColor: item.color,
         bandBg,
         getBandBgAtY,
-        rawSegments: staffBuckets.bass,
+        rawSegments: staffBuckets.bass.segments,
+        graceNotes: staffBuckets.bass.graceNotes,
         barToX,
         tickToX,
         barW,
@@ -2713,7 +3204,8 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
         deviceColor: item.color,
         bandBg,
         getBandBgAtY,
-        rawSegments: staffBuckets[role],
+        rawSegments: staffBuckets[role].segments,
+        graceNotes: staffBuckets[role].graceNotes,
         barToX,
         tickToX,
         barW,

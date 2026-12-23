@@ -124,8 +124,8 @@ registerUiCallbacks({
     clearDeviceNotes();
   },
   clearDrumCache,
-  onNoteOn: (dev, note, vel, beat) => {
-    onNoteOn(dev, note, vel, beat);
+  onNoteOn: (dev, note, vel, beat, durBeats) => {
+    onNoteOn(dev, note, vel, beat, durBeats);
     onDeviceNoteOn(dev, note);
   },
   onNoteOff: (dev, note, beat) => {
