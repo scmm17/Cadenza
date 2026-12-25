@@ -53,7 +53,7 @@ External Hardware Synths
     - `midi-mapper.ck` (`MidiMapper`), `terminal-display.ck` (`TerminalDisplay`), `state-broadcaster.ck` (`StateBroadcaster`), `launch-control.ck` (`LaunchControl`, `ControlChange`), `keyboard-control.ck` (`KeyboardControl`), `osc-control.ck` (`OscControl`).
   - `song/`:
     - `mixer.ck` (`Mixer`), `patch-set-store.ck` (`PatchSetStore`), `sequence-store.ck` (`SequenceStore`), `song.ck` (`Song extends SongState`).
-- `presets/catalog.json`, `tools/gen-presets.js`, & `tools/sync-arturia-presets.js`: Single source of truth for synth presets, Moog bank names, and synth metadata; `node tools/gen-presets.js` regenerates `framework/devices/presets/generated/*.ck` and `gui/js/catalog-data.js`, and `node tools/sync-arturia-presets.js` syncs Arturia `db.db3` playlists, CoreMIDI IAC setup, and `presets/catalog.json`.
+- `presets/catalog.json`, `tools/gen-presets.js`, `tools/gen-line-count.js`, & `tools/sync-arturia-presets.js`: Single source of truth for synth presets, Moog bank names, and synth metadata; `node tools/gen-presets.js` regenerates `framework/devices/presets/generated/*.ck` and `gui/js/catalog-data.js`, `node tools/gen-line-count.js` regenerates `docs/line-count.md`, and `node tools/sync-arturia-presets.js` syncs Arturia `db.db3` playlists, CoreMIDI IAC setup, and `presets/catalog.json`.
 - `music/`: Runnable song scripts (`*.ck` importing `../framework/cadenza.ck`), L-system grammar files, per-song patch sets (`<song>.patch-sets/*.yaml` + `.default`), and per-song sequences (`<song>.sequences/*.yaml` + `.default`).
 - `gui/`: Live Dashboard and Node bridge:
   - `server.js`: Express + `ws` entrypoint wiring `gui/server/preset-catalog.js`, `gui/server/patch-sets.js`, `gui/server/sequences.js`, and `gui/server/osc-bridge.js`.
@@ -61,7 +61,7 @@ External Hardware Synths
   - `js/`: Native ES modules (`state.js`, `devices-table.js`, `modals.js`, `sequencer-modal.js`, `keyboard.js`, `piano-roll.js`, `fragment-graph.js`, `catalog-data.js`, `main.js`).
 - `test/`: Headless ChucK unit test suite (`run-all.ck`, `test-*.ck`, `test-helpers.ck`, `mock-patch.ck`, `test-yaml.ck`).
 - `scripts/check.sh`: Automated verification script running ChucK tests, YAML tests, `music/*.ck` syntax checks, JS syntax checks, and generated-preset freshness checks.
-- `docs/` & `specs/`: Contributor and architecture docs (`docs/framework.md`, `docs/creating-music.md`, `docs/osc-protocol.md`, `docs/refactoring.md`, `docs/README.md`) and specs (`specs/refactoring-plan.md`, etc.).
+- `docs/` & `specs/`: Contributor and architecture docs (`docs/framework.md`, `docs/creating-music.md`, `docs/osc-protocol.md`, `docs/refactoring.md`, `docs/line-count.md`, `docs/README.md`) and specs (`specs/refactoring-plan.md`, etc.).
 - `./ck`: macOS helper script (`exec chuck --dac:6 --in:0 "$@"`) for live playback without webcam ADC sample-rate errors.
 - `dashboard.md`: Auto-updated status table written by `TerminalDisplay` during live sessions.
 
@@ -209,3 +209,10 @@ There is no JS build step (`gui/index.html` is served statically and loads nativ
 - **ChucK (`framework/`, `music/`, `test/`)**: 4-space indentation, `PascalCase` for classes, `camelCase` for variables and methods. Preserve existing comments unless changing that code.
 - **JavaScript/HTML/CSS (`gui/`)**: Vanilla ES6+ without build tooling or external frameworks; keep UI logic in `gui/js/*.js` using delegated `data-action` handlers rather than inline `on*` HTML attributes, styling in `gui/css/dashboard.css`, and OSC/file-system bridging in `gui/server.js` + `gui/server/*.js`.
 - Keep changes to synth preset catalogs, OSC messages, and YAML keys aligned across `presets/catalog.json` (regenerated via `node tools/gen-presets.js`), `framework/`, and `gui/`, and update `docs/` (`docs/framework.md`, `docs/osc-protocol.md`, `docs/creating-music.md`) when public APIs or protocols change.
+
+### Pre-Push Line Count Requirement
+- **Before any `git push` to the remote server**, re-compute `docs/line-count.md` by running:
+  ```bash
+  node tools/gen-line-count.js
+  ```
+- Stage, commit, and include the updated `docs/line-count.md` in the push. Use `node tools/gen-line-count.js --check` to verify freshness without rewriting.
