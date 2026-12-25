@@ -6,7 +6,7 @@ song:
       patchName: "Zen Horn"
       uiName: "MiniFreak V"
       muted: 0
-      volume: 93
+      volume: 127
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -18,7 +18,7 @@ song:
       patchName: "Wet Pluck"
       uiName: "Prophet-5 V"
       muted: 0
-      volume: 49
+      volume: 81
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -30,7 +30,7 @@ song:
       patchName: "Bevolve"
       uiName: "Synclavier V"
       muted: 0
-      volume: 90
+      volume: 92
       filterCutoff: -1
       filterResonance: -1
       pan: 64

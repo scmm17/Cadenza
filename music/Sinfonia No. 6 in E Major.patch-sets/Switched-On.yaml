@@ -1,0 +1,39 @@
+song:
+  devices:
+    DX7 V-0:
+      deviceName: "IAC Driver DX7 V"
+      midiChannel: 0
+      patchName: "Fusion Lead"
+      uiName: "DX7 V"
+      muted: 0
+      volume: 42
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 8
+      bank: 5
+    Jup-8 V4-0:
+      deviceName: "IAC Driver Jup-8 V4"
+      midiChannel: 0
+      patchName: "Mellow Blip"
+      uiName: "Jup-8 V4"
+      muted: 0
+      volume: 42
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 15
+      bank: 1
+    Jun-6 V-0:
+      deviceName: "IAC Driver Jun-6 V"
+      midiChannel: 0
+      patchName: "Home Bass"
+      uiName: "Jun-6 V"
+      muted: 0
+      volume: 42
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 11
+      bank: 0
+  bpm: 180.000180

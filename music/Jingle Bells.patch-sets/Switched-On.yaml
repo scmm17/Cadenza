@@ -3,15 +3,15 @@ song:
     OP-Xa V-0:
       deviceName: "IAC Driver OP-Xa V"
       midiChannel: 0
-      patchName: "B-1 French Horn"
+      patchName: "Deep Organic Mood"
       uiName: "OP-Xa V"
       muted: 0
-      volume: 56
+      volume: 77
       filterCutoff: -1
       filterResonance: -1
       pan: 48
-      program: 10
-      bank: 1
+      program: 18
+      bank: 0
     CS-80 V4-0:
       deviceName: "IAC Driver CS-80 V4"
       midiChannel: 0
@@ -30,7 +30,7 @@ song:
       patchName: "Bass Clear Sub"
       uiName: "Modular V3"
       muted: 0
-      volume: 31
+      volume: 38
       filterCutoff: -1
       filterResonance: -1
       pan: 64
@@ -72,17 +72,17 @@ song:
       pan: 54
       program: 9
       bank: 8
-    Mini V4-0:
-      deviceName: "IAC Driver Mini V4"
+    OP-Xa V-0-dev7:
+      deviceName: "IAC Driver OP-Xa V"
       midiChannel: 0
-      patchName: "Bass You Are Looking For"
-      uiName: "Mini V4"
+      patchName: "Deep Organic Mood"
+      uiName: "OP-Xa V"
       muted: 0
-      volume: 34
+      volume: 69
       filterCutoff: -1
       filterResonance: -1
       pan: 64
-      program: 1
+      program: 18
       bank: 0
     SH-4d-9:
       deviceName: "SH-4d"

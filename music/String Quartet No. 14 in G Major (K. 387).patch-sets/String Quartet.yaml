@@ -6,7 +6,7 @@ song:
       patchName: "Violin"
       uiName: "V3"
       muted: 0
-      volume: 94
+      volume: 113
       filterCutoff: -1
       filterResonance: -1
       pan: 36
@@ -32,7 +32,7 @@ song:
       patchName: "Viola"
       uiName: "V3"
       muted: 0
-      volume: 102
+      volume: 121
       filterCutoff: -1
       filterResonance: -1
       pan: 74
@@ -45,7 +45,7 @@ song:
       patchName: "Cello"
       uiName: "V3"
       muted: 0
-      volume: 92
+      volume: 110
       filterCutoff: -1
       filterResonance: -1
       pan: 92

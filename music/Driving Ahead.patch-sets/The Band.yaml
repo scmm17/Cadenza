@@ -1,0 +1,90 @@
+song:
+  devices:
+    Moog-0:
+      deviceName: "Moog Messenger"
+      midiChannel: 0
+      patchName: "Messenger: 1"
+      uiName: "Moog"
+      muted: 0
+      volume: 77
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 62
+      program: 0
+      bank: 0
+    SH-4d-9:
+      deviceName: "SH-4d"
+      midiChannel: 9
+      patchName: "Drums"
+      uiName: "SH-4d"
+      muted: 0
+      volume: 41
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 0
+      bank: 0
+      programChange: 0
+      presetType: "channel"
+    Augmented Grand Piano-0:
+      deviceName: "IAC Driver Augmented Grand Piano"
+      midiChannel: 0
+      patchName: "Abdict"
+      uiName: "Augmented Grand Piano"
+      muted: 0
+      volume: 41
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 46
+      program: 2
+      bank: 4
+    Pure LoFi-0:
+      deviceName: "IAC Driver Pure LoFi"
+      midiChannel: 0
+      patchName: "Sweet Guitarist"
+      uiName: "Pure LoFi"
+      muted: 0
+      volume: 60
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 86
+      program: 17
+      bank: 9
+    V3-1:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 1
+      patchName: "Max Jazz Tenor Vibrato less delay velo. split 96"
+      uiName: "V3"
+      muted: 0
+      volume: 99
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 50
+      program: 83
+      bank: 5
+      programChange: 1
+    Augmented Brass-0:
+      deviceName: "IAC Driver Augmented Brass"
+      midiChannel: 0
+      patchName: "Trombone Stacc & Trumpet"
+      uiName: "Augmented Brass"
+      muted: 0
+      volume: 54
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 78
+      program: 62
+      bank: 1
+    Augmented Mallets-0:
+      deviceName: "IAC Driver Augmented Mallets"
+      midiChannel: 0
+      patchName: "Ominous Vibes"
+      uiName: "Augmented Mallets"
+      muted: 0
+      volume: 58
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 34
+      program: 31
+      bank: 5
+  bpm: 136.000000

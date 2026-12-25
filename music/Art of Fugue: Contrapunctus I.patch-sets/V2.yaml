@@ -1,0 +1,52 @@
+song:
+  devices:
+    Augmented Voices-0:
+      deviceName: "IAC Driver Augmented Voices"
+      midiChannel: 0
+      patchName: "Lah Lah Forest"
+      uiName: "Augmented Voices"
+      muted: 0
+      volume: 49
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 44
+      program: 31
+      bank: 3
+    CS-80 V4-0:
+      deviceName: "IAC Driver CS-80 V4"
+      midiChannel: 0
+      patchName: "Classic Brass"
+      uiName: "CS-80 V4"
+      muted: 0
+      volume: 56
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 84
+      program: 1
+      bank: 1
+    Augmented Strings-0:
+      deviceName: "IAC Driver Augmented Strings"
+      midiChannel: 0
+      patchName: "Whistler Strings"
+      uiName: "Augmented Strings"
+      muted: 0
+      volume: 52
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 52
+      program: 74
+      bank: 12
+    V3-0:
+      deviceName: "U2MIDI Pro"
+      midiChannel: 0
+      patchName: "Girls Doo"
+      uiName: "V3"
+      muted: 0
+      volume: 93
+      filterCutoff: -1
+      filterResonance: -1
+      pan: 64
+      program: 76
+      bank: 4
+      programChange: 1
+  bpm: 120.000000

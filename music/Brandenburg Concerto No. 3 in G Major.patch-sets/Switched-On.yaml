@@ -54,7 +54,7 @@ song:
       patchName: "Elctrc Harpsichord I"
       uiName: "Clavinet V"
       muted: 0
-      volume: 74
+      volume: 80
       filterCutoff: -1
       filterResonance: -1
       pan: 38
