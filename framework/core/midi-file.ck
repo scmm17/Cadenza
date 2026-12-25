@@ -23,6 +23,22 @@ public class MidiNoteEvent
     }
 }
 
+public class MidiPitchBendEvent
+{
+    int tick;
+    int channel;
+    int track;
+    int value; // 14-bit 0..16383 (center = 8192)
+
+    fun MidiPitchBendEvent(int t, int ch, int trk, int v)
+    {
+        t => tick;
+        ch => channel;
+        trk => track;
+        v => value;
+    }
+}
+
 public class MidiTempoEvent
 {
     int tick;
@@ -88,6 +104,7 @@ public class MidiFile
     int rootNote;
 
     MidiNoteEvent @ notes[];
+    MidiPitchBendEvent @ pitchBends[];
     MidiTempoEvent @ tempos[];
     MidiTimeSigEvent @ timeSigs[];
     MidiMarkerEvent @ markers[];
@@ -122,6 +139,8 @@ public class MidiFile
 
         MidiNoteEvent @ emptyNotes[0];
         emptyNotes @=> notes;
+        MidiPitchBendEvent @ emptyBends[0];
+        emptyBends @=> pitchBends;
         MidiTempoEvent @ emptyTempos[0];
         emptyTempos @=> tempos;
         MidiTimeSigEvent @ emptyTimeSigs[0];
@@ -260,6 +279,67 @@ public class MidiFile
                 right => left;
             }
             src @=> MidiNoteEvent @ tmp[];
+            dst @=> src;
+            tmp @=> dst;
+            width * 2 => width;
+        }
+        return src;
+    }
+
+    fun static int pitchBendLessOrEqual(MidiPitchBendEvent @ a, MidiPitchBendEvent @ b)
+    {
+        if (a.tick != b.tick) return a.tick < b.tick;
+        if (a.channel != b.channel) return a.channel < b.channel;
+        return a.track <= b.track;
+    }
+
+    // Iterative bottom-up merge sort (stable, O(n log n))
+    fun static MidiPitchBendEvent[] sortPitchBends(MidiPitchBendEvent @ arr[])
+    {
+        arr.cap() => int n;
+        if (n <= 1) return arr;
+
+        MidiPitchBendEvent @ src[n];
+        MidiPitchBendEvent @ dst[n];
+        for (0 => int i; i < n; i++) {
+            arr[i] @=> src[i];
+        }
+
+        1 => int width;
+        while (width < n) {
+            0 => int left;
+            while (left < n) {
+                left + width => int mid;
+                if (mid > n) n => mid;
+                left + width * 2 => int right;
+                if (right > n) n => right;
+
+                left => int i;
+                mid => int j;
+                left => int k;
+                while (i < mid && j < right) {
+                    if (pitchBendLessOrEqual(src[i], src[j])) {
+                        src[i] @=> dst[k];
+                        i++;
+                    } else {
+                        src[j] @=> dst[k];
+                        j++;
+                    }
+                    k++;
+                }
+                while (i < mid) {
+                    src[i] @=> dst[k];
+                    i++;
+                    k++;
+                }
+                while (j < right) {
+                    src[j] @=> dst[k];
+                    j++;
+                    k++;
+                }
+                right => left;
+            }
+            src @=> MidiPitchBendEvent @ tmp[];
             dst @=> src;
             tmp @=> dst;
             width * 2 => width;
@@ -542,9 +622,16 @@ public class MidiFile
                     } else if (cmd == 0xD0) {
                         if (p >= chunkEnd) break;
                         p++;
-                    } else if (cmd == 0xA0 || cmd == 0xB0 || cmd == 0xE0) {
+                    } else if (cmd == 0xA0 || cmd == 0xB0) {
                         if (p + 2 > chunkEnd) break;
                         p + 2 => p;
+                    } else if (cmd == 0xE0) {
+                        if (p + 2 > chunkEnd) break;
+                        data[p] & 0x7F => int lsb;
+                        data[p + 1] & 0x7F => int msb;
+                        p + 2 => p;
+                        (msb << 7) | lsb => int val14;
+                        mf.pitchBends << new MidiPitchBendEvent(absTick, ch, trkIdx, val14);
                     } else if (cmd == 0x90 || cmd == 0x80) {
                         if (p + 2 > chunkEnd) break;
                         data[p] & 0x7F => int noteNum;
@@ -614,6 +701,7 @@ public class MidiFile
 
         // Sort notes chronologically by (startTick, channel, midi)
         sortNotes(mf.notes) @=> mf.notes;
+        sortPitchBends(mf.pitchBends) @=> mf.pitchBends;
 
         // Per-channel stats & ascending usedChannels list
         float pitchSums[16];
@@ -739,6 +827,36 @@ public class MidiFile
             }
         }
         return out;
+    }
+
+    fun MidiPitchBendEvent[] getPitchBendsForChannelInRange(int channel, int startTick, int endTick)
+    {
+        MidiPitchBendEvent @ out[0];
+        if (pitchBends == null || pitchBends.cap() == 0) return out;
+        for (0 => int i; i < pitchBends.cap(); i++) {
+            pitchBends[i] @=> MidiPitchBendEvent @ ev;
+            if (ev == null) continue;
+            if (ev.tick >= endTick) break;
+            if (ev.channel == channel && ev.tick >= startTick) {
+                out << ev;
+            }
+        }
+        return out;
+    }
+
+    fun int getPitchBendAtTick(int channel, int tick)
+    {
+        8192 => int cur;
+        if (pitchBends == null || pitchBends.cap() == 0) return cur;
+        for (0 => int i; i < pitchBends.cap(); i++) {
+            pitchBends[i] @=> MidiPitchBendEvent @ ev;
+            if (ev == null) continue;
+            if (ev.tick > tick) break;
+            if (ev.channel == channel) {
+                ev.value => cur;
+            }
+        }
+        return cur;
     }
 
     fun MidiNoteEvent[] getNotesForChannelInRange(int channel, int startTick, int endTick)

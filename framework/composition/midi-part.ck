@@ -10,6 +10,8 @@
 public class MidiPart extends Part
 {
     MidiNoteEvent @ events[];
+    MidiPitchBendEvent @ pitchBendEvents[];
+    int initialPitchBend;
     int ticksPerQuarter;
     int sliceStartTick;
     int sliceEndTick;
@@ -29,6 +31,9 @@ public class MidiPart extends Part
             MidiNoteEvent @ empty[0];
             empty @=> events;
         }
+        MidiPitchBendEvent @ emptyBends[0];
+        emptyBends @=> pitchBendEvents;
+        8192 => initialPitchBend;
         (tpq > 0 ? tpq : 480) => ticksPerQuarter;
         startTick => sliceStartTick;
         (endTick > startTick ? endTick : startTick) => sliceEndTick;
@@ -77,55 +82,133 @@ public class MidiPart extends Part
         return this;
     }
 
+    fun MidiPart setPitchBendEvents(MidiPitchBendEvent pbs[], int initVal)
+    {
+        if (pbs != null) {
+            pbs @=> pitchBendEvents;
+        } else {
+            MidiPitchBendEvent @ emptyBends[0];
+            emptyBends @=> pitchBendEvents;
+        }
+        if (initVal < 0) 0 => initVal;
+        if (initVal > 16383) 16383 => initVal;
+        initVal => initialPitchBend;
+        return this;
+    }
+
+    fun float totalBeats(SongContext song)
+    {
+        if (sliceEndTick > sliceStartTick) {
+            return (sliceEndTick - sliceStartTick) * 1.0 / ticksPerQuarter;
+        }
+        return numberOfMeasures * 4.0;
+    }
+
     fun dur totalDuration(SongContext song)
     {
-        if (numberOfMeasures > 0) {
-            return song.whole() * numberOfMeasures;
-        }
-        return ((sliceEndTick - sliceStartTick) * 1.0 / ticksPerQuarter) * song.beat;
+        return totalBeats(song) * song.beat;
     }
 
     fun void play(SongContext song)
     {
         sliceEndTick - sliceStartTick => int spanTicks;
-        numberOfMeasures * ticksPerQuarter * 4 => int targetEndOffset;
-        if (targetEndOffset < spanTicks) {
-            spanTicks => targetEndOffset;
-        }
+        (spanTicks > 0 ? spanTicks : numberOfMeasures * ticksPerQuarter * 4) => int targetEndOffset;
         if (targetEndOffset <= 0) return;
 
         song.currentSongBeat() => float partStartBeat;
         0.0 => float curRelBeat;
         targetEndOffset * 1.0 / ticksPerQuarter => float endBeats;
-        for (0 => int i; i < events.cap(); i++) {
-            if (song.restartRequested) return;
-            events[i] @=> MidiNoteEvent @ ev;
-            if (ev == null) continue;
 
-            ev.startTick - sliceStartTick => int relStart;
-            if (relStart < 0) continue;
-            if (relStart >= targetEndOffset) break;
+        if (patch != null && (pitchBendEvents.cap() > 0 || initialPitchBend != 8192)) {
+            patch.sendPitchBend(initialPitchBend);
+        }
 
-            relStart * 1.0 / ticksPerQuarter => float relStartBeats;
-            if (relStartBeats > curRelBeat) {
-                song.syncPartBeat(partStartBeat, curRelBeat, relStartBeats);
-                if (song.restartRequested) return;
-                relStartBeats => curRelBeat;
+        0 => int ni;
+        0 => int bi;
+        while (ni < events.cap() || bi < pitchBendEvents.cap()) {
+            if (song.restartRequested) {
+                if (patch != null && pitchBendEvents.cap() > 0) {
+                    patch.resetPitchBend();
+                }
+                return;
             }
 
-            (ev.durTicks * 1.0 / ticksPerQuarter) * gateScale => float noteBeats;
-            endBeats - curRelBeat => float remainBeats;
-            if (song.beat > 0::samp && noteBeats * song.beat < 20::ms && remainBeats * song.beat >= 20::ms) {
-                (20::ms / song.beat) => noteBeats;
+            // Advance past any events before sliceStartTick
+            while (ni < events.cap() && (events[ni] == null || events[ni].startTick - sliceStartTick < 0)) {
+                ni++;
+            }
+            while (bi < pitchBendEvents.cap() && (pitchBendEvents[bi] == null || pitchBendEvents[bi].tick - sliceStartTick < 0)) {
+                bi++;
             }
 
-            0 => int vel;
-            if (velocityOverride > 0) {
-                velocityOverride => vel;
+            targetEndOffset + 1 => int nextNoteTick;
+            targetEndOffset + 1 => int nextBendTick;
+            if (ni < events.cap()) {
+                events[ni].startTick - sliceStartTick => nextNoteTick;
+                if (nextNoteTick >= targetEndOffset) {
+                    events.cap() => ni;
+                    targetEndOffset + 1 => nextNoteTick;
+                }
+            }
+            if (bi < pitchBendEvents.cap()) {
+                pitchBendEvents[bi].tick - sliceStartTick => nextBendTick;
+                if (nextBendTick >= targetEndOffset) {
+                    pitchBendEvents.cap() => bi;
+                    targetEndOffset + 1 => nextBendTick;
+                }
+            }
+
+            if (ni >= events.cap() && bi >= pitchBendEvents.cap()) {
+                break;
+            }
+
+            // On identical ticks, dispatch pitch bend before noteOn
+            if (nextBendTick <= nextNoteTick) {
+                pitchBendEvents[bi] @=> MidiPitchBendEvent @ pb;
+                bi++;
+                nextBendTick * 1.0 / ticksPerQuarter => float relBendBeats;
+                if (relBendBeats > curRelBeat) {
+                    song.syncPartBeat(partStartBeat, curRelBeat, relBendBeats);
+                    if (song.restartRequested) {
+                        if (patch != null && pitchBendEvents.cap() > 0) {
+                            patch.resetPitchBend();
+                        }
+                        return;
+                    }
+                    relBendBeats => curRelBeat;
+                }
+                if (patch != null) {
+                    patch.sendPitchBend(pb.value);
+                }
             } else {
-                Math.round(ev.velocity * velocityScale) $ int => vel;
+                events[ni] @=> MidiNoteEvent @ ev;
+                ni++;
+                nextNoteTick * 1.0 / ticksPerQuarter => float relStartBeats;
+                if (relStartBeats > curRelBeat) {
+                    song.syncPartBeat(partStartBeat, curRelBeat, relStartBeats);
+                    if (song.restartRequested) {
+                        if (patch != null && pitchBendEvents.cap() > 0) {
+                            patch.resetPitchBend();
+                        }
+                        return;
+                    }
+                    relStartBeats => curRelBeat;
+                }
+
+                (ev.durTicks * 1.0 / ticksPerQuarter) * gateScale => float noteBeats;
+                endBeats - curRelBeat => float remainBeats;
+                if (song.beat > 0::samp && noteBeats * song.beat < 20::ms && remainBeats * song.beat >= 20::ms) {
+                    (20::ms / song.beat) => noteBeats;
+                }
+
+                0 => int vel;
+                if (velocityOverride > 0) {
+                    velocityOverride => vel;
+                } else {
+                    Math.round(ev.velocity * velocityScale) $ int => vel;
+                }
+                playNoteBeats(song, ev.midi + transpose, vel, noteBeats, remainBeats);
             }
-            playNoteBeats(song, ev.midi + transpose, vel, noteBeats, remainBeats);
         }
 
         if (endBeats > curRelBeat && !song.restartRequested) {

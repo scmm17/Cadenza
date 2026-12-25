@@ -195,7 +195,16 @@ public class MidiImporter
                 }
                 new V3GrandPiano(v3Ch + 1, presetName, vol) @=> channelDevices[ch];
             }
-            out << channelDevices[ch];
+            0 => int alreadyInOut;
+            for (0 => int k; k < out.cap(); k++) {
+                if (out[k] == channelDevices[ch]) {
+                    1 => alreadyInOut;
+                    break;
+                }
+            }
+            if (!alreadyInOut) {
+                out << channelDevices[ch];
+            }
         }
         out @=> orderedDevices;
     }
@@ -430,8 +439,11 @@ public class MidiImporter
         }
 
         Fragment @ frags[0];
-        midi.ticksPerQuarter * 4 => int wholeTicks;
-        if (wholeTicks < 1) 1920 => wholeTicks;
+        midi.ticksPerBar() => int barTicks;
+        if (barTicks < 1) {
+            midi.ticksPerQuarter * 4 => barTicks;
+            if (barTicks < 1) 1920 => barTicks;
+        }
 
         for (0 => int s; s < sections.cap(); s++) {
             sections[s] @=> MidiSectionSpec @ sec;
@@ -439,7 +451,7 @@ public class MidiImporter
             sec.endTick - sec.startTick => int spanTicks;
             if (spanTicks <= 0) continue;
 
-            (spanTicks + wholeTicks - 1) / wholeTicks => int secMeasures;
+            (spanTicks + barTicks - 1) / barTicks => int secMeasures;
             if (secMeasures < 1) 1 => secMeasures;
 
             Part @ fragParts[0];
@@ -448,6 +460,11 @@ public class MidiImporter
                 midi.getNotesForChannelInRange(ch, sec.startTick, sec.endTick) @=> MidiNoteEvent @ evs[];
                 if (evs.cap() == 0) continue;
                 MidiPart mp(channelDevices[ch], evs, midi.ticksPerQuarter, sec.startTick, sec.endTick, ch);
+                midi.getPitchBendsForChannelInRange(ch, sec.startTick, sec.endTick) @=> MidiPitchBendEvent @ pbs[];
+                midi.getPitchBendAtTick(ch, sec.startTick) => int initPb;
+                if (pbs.cap() > 0 || initPb != 8192) {
+                    mp.setPitchBendEvents(pbs, initPb);
+                }
                 mp.setGate(channelGate[ch]);
                 mp.setTranspose(channelTranspose[ch]);
                 mp.setVelocityScale(channelVelScale[ch]);
@@ -459,7 +476,9 @@ public class MidiImporter
             }
 
             if (fragParts.cap() == 0) {
-                fragParts << new RestPart(secMeasures);
+                new RestPart(secMeasures) @=> RestPart @ rp;
+                rp.setDurationBeats(spanTicks * 1.0 / midi.ticksPerQuarter);
+                fragParts << rp;
             }
 
             makeUniqueName(frags, sec.name) => string uniqueName;

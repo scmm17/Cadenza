@@ -44,6 +44,7 @@ public class Song extends SongState
     MidiClockOut @ midiClockOuts[];
     int liveUiEnabled;
     int musicalBar;
+    float musicalBeat;
     int inPlaybackLoop;
 
     fun Song(string songName, float bpm, int root, Fragment startFrag, Part allParts[])
@@ -126,6 +127,7 @@ public class Song extends SongState
         0 => restartRequested;
         1 => liveUiEnabled;
         0 => musicalBar;
+        0.0 => musicalBeat;
         GuiLink.resetClock();
 
         Shred emptyShreds[0];
@@ -662,6 +664,7 @@ public class Song extends SongState
         }
         pause();
         0 => musicalBar;
+        0.0 => musicalBeat;
         if (clock != null) {
             clock.resetBeat();
         }
@@ -1005,6 +1008,7 @@ public class Song extends SongState
             }
             0 => restartRequested;
             0 => musicalBar;
+            0.0 => musicalBeat;
             if (clock != null) {
                 clock.resetBeat();
             }
@@ -1044,6 +1048,7 @@ public class Song extends SongState
                         1 => initFrag.currentRepeat;
                     }
                     0 => musicalBar;
+                    0.0 => musicalBeat;
                     if (clock != null) {
                         clock.resetBeat();
                     }
@@ -1125,6 +1130,7 @@ public class Song extends SongState
         myShreds @=> shreds;
         0 => int partIndex;
         0 => int maxBars;
+        0.0 => float maxBeats;
         for (Part part : parts) {
             if (!allMode && !containsPart(part)) {
                 continue;
@@ -1132,19 +1138,29 @@ public class Song extends SongState
             if (part.numberOfMeasures > maxBars) {
                 part.numberOfMeasures => maxBars;
             }
+            part.totalBeats(this) => float pBeats;
+            if (pBeats > maxBeats) {
+                pBeats => maxBeats;
+            }
             if (part.totalDuration(this) > total) {
                 part.totalDuration(this) => total;
             }
         }
+        beatsPerBar() => float bpb;
+        if (bpb <= 0.0) 4.0 => bpb;
         currentSongBeat() => float fragStartBeat;
+        (isBeatClockActive() ? clock.songBeat : musicalBeat) => float absBaseBeat;
         0.0 => float curBeat;
         if (clock != null) {
             fragStartBeat => clock.fragmentStartBeat;
         }
-        if (maxBars > 0 || forever) {
+        if (maxBeats > 0.0 || maxBars > 0 || forever) {
+            Math.floor((absBaseBeat + 1e-4) / bpb) $ int => int startBar;
+            Math.floor(absBaseBeat - startBar * bpb + 1e-4) $ int => int startBib;
             GuiLink.sendBeat(
-                musicalBar,
-                0,
+                startBar,
+                startBib,
+                absBaseBeat,
                 isBeatClockActive() ? clock.currentBeatDur() : quarter(),
                 isBeatClockActive() ? clock.bpm : BPM
             );
@@ -1168,66 +1184,93 @@ public class Song extends SongState
                     part.patch.onFragmentStart();
                 }
             }
-            spork ~ playPart(part, maxBars) @=> shreds[partIndex];
+            spork ~ playPart(part, maxBeats) @=> shreds[partIndex];
             partIndex++;
         }
         if (forever) {
-            0 => int beatInBar;
             while (!restartRequested) {
                 syncPartBeat(fragStartBeat, curBeat, curBeat + 1.0);
                 curBeat + 1.0 => curBeat;
                 if (restartRequested) break;
-                beatInBar++;
-                if (beatInBar >= 4) {
-                    0 => beatInBar;
-                    musicalBar++;
-                }
+                absBaseBeat + curBeat => musicalBeat;
+                Math.floor((musicalBeat + 1e-4) / bpb) $ int => musicalBar;
+                Math.floor(musicalBeat - musicalBar * bpb + 1e-4) $ int => int beatInBar;
                 GuiLink.sendBeat(
                     musicalBar,
                     beatInBar,
+                    musicalBeat,
                     isBeatClockActive() ? clock.currentBeatDur() : quarter(),
                     isBeatClockActive() ? clock.bpm : BPM
                 );
             }
         } else {
-            if (maxBars > 0) {
-                for (0 => int bar; bar < maxBars; bar++) {
-                    if (bar == maxBars - 1) {
-                        armEndingSustainForFinalBar();
+            if (maxBeats > 0.0) {
+                (maxBeats > bpb ? maxBeats - bpb : 0.0) => float finalBarStartBeat;
+                0 => int sustainArmed;
+                if (finalBarStartBeat <= 1e-4) {
+                    armEndingSustainForFinalBar();
+                    1 => sustainArmed;
+                }
+                while (curBeat < maxBeats - 1e-4) {
+                    if (curBeat > 0.0) {
+                        absBaseBeat + curBeat => float absCur;
+                        Math.floor((absCur + 1e-4) / bpb) $ int => int barNum;
+                        Math.floor(absCur - barNum * bpb + 1e-4) $ int => int bib;
+                        GuiLink.sendBeat(
+                            barNum,
+                            bib,
+                            absCur,
+                            isBeatClockActive() ? clock.currentBeatDur() : quarter(),
+                            isBeatClockActive() ? clock.bpm : BPM
+                        );
                     }
-                    for (0 => int b; b < 4; b++) {
-                        if (!(bar == 0 && b == 0)) {
-                            GuiLink.sendBeat(
-                                musicalBar,
-                                b,
-                                isBeatClockActive() ? clock.currentBeatDur() : quarter(),
-                                isBeatClockActive() ? clock.bpm : BPM
-                            );
-                        }
-                        (bar * 4 + b + 1) * 1.0 => float nextBeat;
-                        if (bar == maxBars - 2 && b == 3) {
+                    curBeat + 1.0 => float nextBeat;
+                    if (nextBeat > maxBeats) maxBeats => nextBeat;
+                    if (!sustainArmed && nextBeat >= finalBarStartBeat - 1e-4) {
+                        if (finalBarStartBeat > curBeat + 1e-4) {
                             if (isBeatClockActive()) {
-                                nextBeat - 0.005 => float preBeat;
-                                syncPartBeat(fragStartBeat, curBeat, preBeat);
-                                if (restartRequested) break;
+                                finalBarStartBeat - 0.005 => float preBeat;
+                                if (preBeat > curBeat) {
+                                    syncPartBeat(fragStartBeat, curBeat, preBeat);
+                                    if (restartRequested) break;
+                                    preBeat => curBeat;
+                                }
                                 armEndingSustainForFinalBar();
-                                syncPartBeat(fragStartBeat, preBeat, nextBeat);
-                            } else if (quarter() > 1::samp) {
-                                advance(quarter() - 1::samp);
-                                if (restartRequested) break;
-                                armEndingSustainForFinalBar();
-                                advance(1::samp);
-                            } else {
+                                1 => sustainArmed;
                                 syncPartBeat(fragStartBeat, curBeat, nextBeat);
+                            } else {
+                                finalBarStartBeat - curBeat => float beatsToFinal;
+                                beatsToFinal * beat => dur durToFinal;
+                                if (durToFinal > 1::samp) {
+                                    advance(durToFinal - 1::samp);
+                                    if (restartRequested) break;
+                                    armEndingSustainForFinalBar();
+                                    1 => sustainArmed;
+                                    advance(1::samp);
+                                    nextBeat - finalBarStartBeat => float remAfterFinal;
+                                    if (remAfterFinal > 1e-4) {
+                                        advance(remAfterFinal * beat);
+                                    }
+                                } else {
+                                    armEndingSustainForFinalBar();
+                                    1 => sustainArmed;
+                                    syncPartBeat(fragStartBeat, curBeat, nextBeat);
+                                }
                             }
                         } else {
+                            armEndingSustainForFinalBar();
+                            1 => sustainArmed;
                             syncPartBeat(fragStartBeat, curBeat, nextBeat);
                         }
-                        nextBeat => curBeat;
-                        if (restartRequested) break;
+                    } else {
+                        syncPartBeat(fragStartBeat, curBeat, nextBeat);
                     }
+                    nextBeat => curBeat;
                     if (restartRequested) break;
-                    musicalBar++;
+                }
+                if (!restartRequested) {
+                    absBaseBeat + curBeat => musicalBeat;
+                    Math.floor((musicalBeat + 1e-4) / bpb) $ int => musicalBar;
                 }
             } else if (total > 0::samp) {
                 advance(total);
@@ -1253,11 +1296,17 @@ public class Song extends SongState
         }
     }
 
-    fun void playPart(Part part, int maxBars)
+    fun void playPart(Part part, float maxBeats)
     {
         waitIfPaused();
         if (restartRequested) return;
-        for (0 => int i; i < maxBars / part.numberOfMeasures; i++) {
+        part.totalBeats(this) => float pBeats;
+        1 => int reps;
+        if (pBeats > 0.0 && maxBeats > 0.0) {
+            Math.floor(maxBeats / pBeats + 1e-6) $ int => reps;
+            if (reps < 1) 1 => reps;
+        }
+        for (0 => int i; i < reps; i++) {
             part.play(this);
         }
     }

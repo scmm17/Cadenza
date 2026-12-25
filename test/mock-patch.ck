@@ -8,10 +8,14 @@ public class MockPatch extends Patch {
     int lastNotePlayed;
     int lastVelocityPlayed;
     dur lastDurationPlayed;
+    int lastPitchBend;
+    int mockPitchBendCount;
 
     fun MockPatch() {
         GuiLink.setEnabled(false);
         Patch(); // Call our new no-arg constructor
+        8192 => lastPitchBend;
+        0 => mockPitchBendCount;
     }
 
     fun void noteOn(int note, int velocity, dur duration) {
@@ -22,6 +26,22 @@ public class MockPatch extends Patch {
     
     fun void noteOff(int note) {
         // No-op for testing
+    }
+
+    fun void sendPitchBend(int value14) {
+        if (value14 < 0) 0 => value14;
+        if (value14 > 16383) 16383 => value14;
+        if (muted) return;
+        value14 => pitchBendValue;
+        value14 => lastPitchBend;
+        mockPitchBendCount++;
+    }
+
+    fun void resetPitchBend() {
+        if (pitchBendValue == 8192) return;
+        8192 => pitchBendValue;
+        8192 => lastPitchBend;
+        mockPitchBendCount++;
     }
 }
 

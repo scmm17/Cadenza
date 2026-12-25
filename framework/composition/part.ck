@@ -51,6 +51,11 @@ public class Part
         <<< "Part::play() Not Implemented!!" >>>;
     }
 
+    fun float totalBeats(SongContext song)
+    {
+        return numberOfMeasures * 4.0;
+    }
+
     fun dur totalDuration(SongContext song)
     {
         return song.whole() * numberOfMeasures;

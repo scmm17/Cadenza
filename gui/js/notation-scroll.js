@@ -155,6 +155,21 @@ export const TIME_SIGNATURES = {
     beamGroupTicksFine: 24,
     halfRestStarts: [0, 72],
   },
+  '9:4': {
+    id: '9:4',
+    num: 9,
+    den: 4,
+    ticksPerBar: 216,
+    ticksPerFrameworkBeat: 24,
+    frameworkBeatsPerBar: 9,
+    pulseTicks: 24,
+    compound: false,
+    barW: 456,
+    midBarSplitTick: null,
+    beamGroupTicksEighth: 24,
+    beamGroupTicksFine: 24,
+    halfRestStarts: [0, 72, 144],
+  },
 };
 
 export function resolveTimeSignature(ts) {
@@ -409,6 +424,15 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = null, timeSigna
     ];
   }
 
+  // Full 9/4 bar splits cleanly as three dotted-half notes (3 + 3 + 3 beats)
+  if (ts.id === '9:4' && barStart === 0 && barEnd === 216) {
+    return [
+      ...decomposeBarSegment(bar, 0, 72, 72, ts),
+      ...decomposeBarSegment(bar, 72, 144, 144, ts),
+      ...decomposeBarSegment(bar, 144, 216, effHardCap, ts),
+    ];
+  }
+
   const onStraightOnly = (barStart % 3 === 0 && barStart % 4 !== 0) || (barEnd % 3 === 0 && barEnd % 4 !== 0);
   const cap = Math.max(3, effHardCap - barStart);
   const single = quantizeBarCapped(rawTicks, cap, !onStraightOnly);
@@ -434,6 +458,7 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = null, timeSigna
     const rem = barEnd - cur;
     let chosen = null;
     for (const cand of DURATION_TABLE) {
+      if (cand.type === 'whole' && cur > 0) continue;
       if (cand.tuplet === 0 && cand.ticks <= rem) {
         chosen = cand;
         break;
@@ -441,6 +466,7 @@ function decomposeBarSegment(bar, barStart, barEnd, hardCapEnd = null, timeSigna
     }
     if (!chosen) {
       for (const cand of DURATION_TABLE) {
+        if (cand.type === 'whole' && cur > 0) continue;
         if (cand.ticks <= rem) {
           chosen = cand;
           break;
@@ -2921,8 +2947,8 @@ export function renderNotationFrame(ctx, w, h, nowMs = performance.now()) {
     else openDrumHitsByDev.delete(dev);
   }
 
-  // Prune notes far off the left edge (keep 12 extra beats so Full Screen reveals recent bars)
-  const pruneBeforeBeat = minVisibleBeat - 12;
+  // Prune notes far off the left edge (keep at least 2 bars so Full Screen reveals recent bars)
+  const pruneBeforeBeat = minVisibleBeat - Math.max(12, ts.frameworkBeatsPerBar * 2);
   if (recordedNotes.length > 0 && recordedNotes[0].endBeat !== null && recordedNotes[0].endBeat < pruneBeforeBeat) {
     let firstKeep = 0;
     while (

@@ -72,6 +72,7 @@ public class Patch extends ClockTickListener
     int devIndex;         // 1-based device index (1-16)
     int activeNotes[128];
     int noteGen[128];
+    int pitchBendValue;   // 14-bit 0..16383 (center = 8192)
     int sustainActive;
     int endingSustainArmed;
     int pendingOffNotes[0];
@@ -96,6 +97,7 @@ public class Patch extends ClockTickListener
         -1 => filterCutoff;
         -1 => filterResonance;
         64 => pan;
+        8192 => pitchBendValue;
         false => muted;
         false => userMuted;
         0 => sustainActive;
@@ -125,6 +127,7 @@ public class Patch extends ClockTickListener
         -1 => filterCutoff;
         -1 => filterResonance;
         64 => pan;
+        8192 => pitchBendValue;
         false => muted;
         false => userMuted;
         0 => sustainActive;
@@ -461,6 +464,7 @@ public class Patch extends ClockTickListener
         sendControllerChange(CadenzaConstants.CC_SUSTAIN(), 0);
         sendControllerChange(CadenzaConstants.CC_ALL_SOUND_OFF(), 0);
         sendControllerChange(CadenzaConstants.CC_ALL_NOTES_OFF(), 0);
+        resetPitchBend();
     }
 
     fun void onFragmentStart()
@@ -669,6 +673,22 @@ public class Patch extends ClockTickListener
         if (value < 0) 0 => value;
         if (value > 127) 127 => value;
         sendControllerChange(cc, value);
+    }
+
+    fun void sendPitchBend(int value14)
+    {
+        if (value14 < 0) 0 => value14;
+        if (value14 > 16383) 16383 => value14;
+        if (muted) return;
+        value14 => pitchBendValue;
+        sendLivePitchBend(value14 & 0x7F, (value14 >> 7) & 0x7F);
+    }
+
+    fun void resetPitchBend()
+    {
+        if (pitchBendValue == 8192) return;
+        8192 => pitchBendValue;
+        sendLivePitchBend(0, 64);
     }
 
     fun void sendLivePitchBend(int lsb, int msb)

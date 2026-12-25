@@ -49,7 +49,8 @@ public class SongContext
     {
         return (
             ts == "4:4" || ts == "3:4" || ts == "2:4" || ts == "2:2" || ts == "5:4" ||
-            ts == "3:8" || ts == "6:8" || ts == "9:8" || ts == "12:8" || ts == "9:16"
+            ts == "9:4" || ts == "3:8" || ts == "6:8" || ts == "9:8" || ts == "12:8" ||
+            ts == "9:16"
         );
     }
 
@@ -62,6 +63,21 @@ public class SongContext
             "4:4" => timeSignature;
         }
         notifyStateChanged();
+    }
+
+    fun float beatsPerBar()
+    {
+        if (timeSignature == "9:4") return 9.0;
+        if (timeSignature == "5:4") return 5.0;
+        if (timeSignature == "3:4") return 3.0;
+        if (timeSignature == "2:4") return 2.0;
+        if (timeSignature == "2:2") return 4.0;
+        if (timeSignature == "3:8") return 1.5;
+        if (timeSignature == "6:8") return 2.0;
+        if (timeSignature == "9:8") return 4.5;
+        if (timeSignature == "12:8") return 6.0;
+        if (timeSignature == "9:16") return 2.25;
+        return 4.0;
     }
 
     fun dur whole() { return beat * 4; }

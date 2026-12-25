@@ -91,9 +91,8 @@ public class GuiLink
         newBeatDur => GuiLink.clockBeatDur;
     }
 
-    fun static void sendBeat(int bar, int beatInBar, dur beatDur, float bpm)
+    fun static void sendBeat(int bar, int beatInBar, float totalBeat, dur beatDur, float bpm)
     {
-        (bar * 4 + beatInBar) * 1.0 => float totalBeat;
         1 => GuiLink.clockActive;
         0 => GuiLink.clockPaused;
         totalBeat => GuiLink.clockBaseBeat;
@@ -107,6 +106,11 @@ public class GuiLink
         totalBeat => GuiLink.xmit.add;
         bpm => GuiLink.xmit.add;
         GuiLink.xmit.send();
+    }
+
+    fun static void sendBeat(int bar, int beatInBar, dur beatDur, float bpm)
+    {
+        sendBeat(bar, beatInBar, (bar * 4 + beatInBar) * 1.0, beatDur, bpm);
     }
 
     fun static void setEnabled(int on)

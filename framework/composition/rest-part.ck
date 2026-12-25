@@ -8,11 +8,14 @@
 
 public class RestPart extends Part
 {
+    float durationBeats;
+
     fun RestPart(int numMeasures)
     {
         initPart(null);
         4 => notesPerMeasure;
         numMeasures => numberOfMeasures;
+        -1.0 => durationBeats;
     }
 
     fun RestPart(Patch p, int numMeasures)
@@ -20,16 +23,35 @@ public class RestPart extends Part
         initPart(p);
         4 => notesPerMeasure;
         numMeasures => numberOfMeasures;
+        -1.0 => durationBeats;
+    }
+
+    fun RestPart setDurationBeats(float beats)
+    {
+        beats => durationBeats;
+        return this;
+    }
+
+    fun float totalBeats(SongContext song)
+    {
+        return (durationBeats > 0.0 ? durationBeats : numberOfMeasures * 4.0);
+    }
+
+    fun dur totalDuration(SongContext song)
+    {
+        return totalBeats(song) * song.beat;
     }
 
     fun void play(SongContext song)
     {
-        numberOfMeasures * 4 => int totalBeats;
+        totalBeats(song) => float endBeats;
+        if (endBeats <= 0.0) return;
         song.currentSongBeat() => float partStartBeat;
         0.0 => float curRelBeat;
-        for (0 => int b; b < totalBeats; b++) {
+        while (curRelBeat < endBeats - 1e-4) {
             if (song.restartRequested) return;
-            (b + 1) * 1.0 => float nextRelBeat;
+            curRelBeat + 1.0 => float nextRelBeat;
+            if (nextRelBeat > endBeats) endBeats => nextRelBeat;
             song.syncPartBeat(partStartBeat, curRelBeat, nextRelBeat);
             nextRelBeat => curRelBeat;
         }

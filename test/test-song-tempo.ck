@@ -149,6 +149,14 @@ public class SongTempoTests {
         Assert.equalFloat("testTimeSig_5_4_wholeUnchanged", tsSong.whole() / 1::ms, baseWholeMs, 0.001);
         Assert.equalFloat("testTimeSig_5_4_beatUnchanged", tsSong.beat / 1::ms, baseBeatMs, 0.001);
 
+        tsSong.setTimeSignature("9:4");
+        Assert.equalString("testTimeSig_9_4", tsSong.timeSignature, "9:4");
+        Assert.equalFloat("testTimeSig_9_4_beatsPerBar", tsSong.beatsPerBar(), 9.0, 0.001);
+        Assert.equalFloat("testTimeSig_9_4_wholeUnchanged", tsSong.whole() / 1::ms, baseWholeMs, 0.001);
+        Assert.equalFloat("testTimeSig_9_4_beatUnchanged", tsSong.beat / 1::ms, baseBeatMs, 0.001);
+        tsSong.stateBroadcaster.buildStateJson(tsSong) => string tsJson94;
+        Assert.isTrue("testTimeSig_json9_4", tsJson94.find("\"timeSignature\":\"9:4\"") >= 0);
+
         tsSong.setTimeSignature("2:4");
         Assert.equalString("testTimeSig_2_4", tsSong.timeSignature, "2:4");
         tsSong.setTimeSignature("2:2");

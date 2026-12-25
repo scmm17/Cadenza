@@ -4,21 +4,21 @@ Line counts for each requested repository section grouped by language. Counts re
 
 | Section | ChucK | JavaScript | CSS | Swift | Shell | YAML | JSON | Markdown | Total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `docs` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1,497 | 1,497 |
-| `framework` | 30,665 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30,665 |
+| `docs` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1,499 | 1,499 |
+| `framework` | 31,001 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 31,001 |
 | `gui/css` | 0 | 0 | 2,341 | 0 | 0 | 0 | 0 | 0 | 2,341 |
-| `gui/js` | 0 | 11,844 | 0 | 0 | 0 | 0 | 0 | 0 | 11,844 |
+| `gui/js` | 0 | 11,870 | 0 | 0 | 0 | 0 | 0 | 0 | 11,870 |
 | `gui/server` | 0 | 3,353 | 0 | 0 | 0 | 0 | 0 | 0 | 3,353 |
-| `music` | 16,126 | 0 | 0 | 0 | 0 | 14,776 | 0 | 38 | 30,940 |
+| `music` | 16,200 | 0 | 0 | 0 | 0 | 14,884 | 0 | 38 | 31,122 |
 | `presets` | 0 | 0 | 0 | 0 | 0 | 0 | 87,747 | 0 | 87,747 |
 | `scripts` | 0 | 0 | 0 | 0 | 81 | 0 | 0 | 0 | 81 |
 | `specs` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1,178 | 1,178 |
-| `test` | 5,392 | 0 | 0 | 0 | 0 | 144 | 0 | 0 | 5,536 |
+| `test` | 5,618 | 0 | 0 | 0 | 0 | 144 | 0 | 0 | 5,762 |
 | `tools` | 0 | 1,245 | 0 | 3,682 | 0 | 0 | 0 | 0 | 4,927 |
-| **Total** | **52,183** | **16,442** | **2,341** | **3,682** | **81** | **14,920** | **87,747** | **2,713** | **180,109** |
+| **Total** | **52,819** | **16,468** | **2,341** | **3,682** | **81** | **15,028** | **87,747** | **2,715** | **180,881** |
 
 ## Notes
 
 - **Excluded files:** Binary assets and compiled outputs (`.mid`, `.png`, `tools/au-host`, `tools/recorder`), SysEx data (`framework/MuseGen.syx`), `.DS_Store`, `.default` marker files, backup files (`.yaml-bu`), and this file (`docs/line-count.md`) itself.
-- **Generated code:** `framework` includes **15,558** generated ChucK lines in `framework/devices/presets/generated/*.ck` (leaving **15,107** hand-written ChucK lines in `framework`). `gui/js` includes `gui/js/catalog-data.js` (3 lines).
+- **Generated code:** `framework` includes **15,558** generated ChucK lines in `framework/devices/presets/generated/*.ck` (leaving **15,443** hand-written ChucK lines in `framework`). `gui/js` includes `gui/js/catalog-data.js` (3 lines).
 - **Files outside these 11 sections:** Top-level files in `gui/` (`gui/index.html`: 416 HTML lines, `gui/server.js`: 109 JS lines, `gui/package.json`: 1 JSON line) and repository-root files (`README.md`, `AGENTS.md`, `ck`, etc.) are not included in the table above.

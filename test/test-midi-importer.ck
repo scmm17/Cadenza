@@ -21,22 +21,59 @@ class RecordingMidiPatch extends MockPatch {
     int playedVels[0];
     float playedDurMs[0];
     float playedAtMs[0];
+    int playedBendVals[0];
+    float playedBendAtMs[0];
+    string eventOrder[0];
 
     fun void reset() {
         playedNotes.clear();
         playedVels.clear();
         playedDurMs.clear();
         playedAtMs.clear();
+        playedBendVals.clear();
+        playedBendAtMs.clear();
+        eventOrder.clear();
     }
 
     fun void noteOn(int note, int velocity, dur duration) {
         playedNotes << note;
         playedVels << velocity;
         playedDurMs << (duration / 1::ms);
+        eventOrder << ("N:" + Std.itoa(note));
         if (songRef != null) {
             playedAtMs << (songRef.elapsed / 1::ms);
         } else {
             playedAtMs << 0.0;
+        }
+    }
+
+    fun void sendPitchBend(int value14) {
+        if (value14 < 0) 0 => value14;
+        if (value14 > 16383) 16383 => value14;
+        if (muted) return;
+        value14 => pitchBendValue;
+        value14 => lastPitchBend;
+        mockPitchBendCount++;
+        playedBendVals << value14;
+        eventOrder << ("B:" + Std.itoa(value14));
+        if (songRef != null) {
+            playedBendAtMs << (songRef.elapsed / 1::ms);
+        } else {
+            playedBendAtMs << 0.0;
+        }
+    }
+
+    fun void resetPitchBend() {
+        if (pitchBendValue == 8192) return;
+        8192 => pitchBendValue;
+        8192 => lastPitchBend;
+        mockPitchBendCount++;
+        playedBendVals << 8192;
+        eventOrder << "B:8192";
+        if (songRef != null) {
+            playedBendAtMs << (songRef.elapsed / 1::ms);
+        } else {
+            playedBendAtMs << 0.0;
         }
     }
 }
@@ -599,9 +636,10 @@ public class MidiImporterTests {
         inv3Imp.build() @=> Fragment @ inv3Start;
         Assert.equalInt("testInv3_deviceCount", inv3Imp.devices().cap(), 2);
         Assert.equalInt("testInv3_reachableFrags", Fragment.collectReachable(inv3Start).cap(), 4);
-        Assert.equalInt("testInv3_sec1_measures", inv3Imp.fragments()[0].parts[0].numberOfMeasures, 6);
-        Assert.equalInt("testInv3_sec2_measures", inv3Imp.fragments()[1].parts[0].numberOfMeasures, 6);
-        Assert.equalInt("testInv3_sec3_measures", inv3Imp.fragments()[2].parts[0].numberOfMeasures, 6);
+        Assert.equalInt("testInv3_sec1_measures", inv3Imp.fragments()[0].parts[0].numberOfMeasures, 16);
+        Assert.equalInt("testInv3_sec2_measures", inv3Imp.fragments()[1].parts[0].numberOfMeasures, 16);
+        Assert.equalInt("testInv3_sec3_measures", inv3Imp.fragments()[2].parts[0].numberOfMeasures, 16);
+        Assert.equalFloat("testInv3_sec1_beats", inv3Imp.fragments()[0].parts[0].totalBeats(song), 24.0, 0.001);
 
         // 12. Integration tests for Bach 15 Three-Part Inventions / Sinfonias (BWV 787-801)
         [
@@ -663,8 +701,9 @@ public class MidiImporterTests {
         sinf15Imp.build() @=> Fragment @ sinf15Start;
         Assert.equalInt("testSinf15_deviceCount", sinf15Imp.devices().cap(), 3);
         Assert.equalInt("testSinf15_reachableFrags", Fragment.collectReachable(sinf15Start).cap(), 3);
-        Assert.equalInt("testSinf15_sec1_measures", sinf15Imp.fragments()[0].parts[0].numberOfMeasures, 9);
-        Assert.equalInt("testSinf15_sec2_measures", sinf15Imp.fragments()[1].parts[0].numberOfMeasures, 9);
+        Assert.equalInt("testSinf15_sec1_measures", sinf15Imp.fragments()[0].parts[0].numberOfMeasures, 16);
+        Assert.equalInt("testSinf15_sec2_measures", sinf15Imp.fragments()[1].parts[0].numberOfMeasures, 16);
+        Assert.equalFloat("testSinf15_sec1_beats", sinf15Imp.fragments()[0].parts[0].totalBeats(song), 36.0, 0.001);
 
         // 13. Integration test with Bach Brandenburg Concerto No. 3 (BWV 1048)
         ["Violin", "Viola", "Cello", "Contrabass"] @=> string b3Presets[];
@@ -892,6 +931,156 @@ public class MidiImporterTests {
         Assert.equalInt("testJb_deviceCount", jbImp.devices().cap(), 8);
         Assert.equalInt("testJb_reachableFrags", Fragment.collectReachable(jbStart).cap(), 8);
 
+        // 12. Integration test with Frank Zappa "Watermelon in Easter Hay" MIDI file (9/4)
+        MidiFile.load("music/midi/watermelon-in-easter-hay.mid") @=> MidiFile @ wieh;
+        Assert.equalInt("testWieh_loaded", wieh.loaded, 1);
+        Assert.equalInt("testWieh_format", wieh.format, 1);
+        Assert.equalInt("testWieh_tpq", wieh.ticksPerQuarter, 480);
+        Assert.equalFloat("testWieh_bpm", wieh.initialBpm, 52.0, 0.01);
+        Assert.equalString("testWieh_timeSig", wieh.timeSignatureString(), "9:4");
+        Assert.equalInt("testWieh_ticksPerBar", wieh.ticksPerBar(), 4320);
+        Assert.equalInt("testWieh_totalBars", wieh.totalBars(), 28);
+        Assert.arraysEqualInt("testWieh_usedChannels", wieh.usedChannels, [0, 2, 4, 6, 9, 10, 12, 14]);
+        Assert.equalInt("testWieh_totalNotes", wieh.notes.cap(), 2565);
+        Assert.equalInt("testWieh_totalPitchBends", wieh.pitchBends.cap(), 396);
+        wieh.getPitchBendsForChannelInRange(0, 0, 28 * 4320) @=> MidiPitchBendEvent @ wiehCh0Bends[];
+        wieh.getPitchBendsForChannelInRange(2, 0, 28 * 4320) @=> MidiPitchBendEvent @ wiehCh2Bends[];
+        Assert.equalInt("testWieh_ch0BendCount", wiehCh0Bends.cap(), 306);
+        Assert.equalInt("testWieh_ch2BendCount", wiehCh2Bends.cap(), 90);
+        // Bar 5 (ticks 17280..21600) has the opening C#5 -> D#5 bend reaching 16383 and returning to 8192
+        wieh.getPitchBendsForChannelInRange(0, 4 * 4320, 5 * 4320) @=> MidiPitchBendEvent @ bar5Bends[];
+        Assert.isTrue("testWieh_bar5HasBends", bar5Bends.cap() >= 3);
+        0 => int bar5SawMax;
+        for (0 => int bi; bi < bar5Bends.cap(); bi++) {
+            if (bar5Bends[bi].value == 16383) 1 => bar5SawMax;
+        }
+        Assert.equalInt("testWieh_bar5ReachesMaxBend", bar5SawMax, 1);
+        Assert.equalInt("testWieh_bar5EndsCentered", bar5Bends[bar5Bends.cap() - 1].value, 8192);
+
+        // Synthetic SMF pitch-bend parsing, queries, interleaved playback order, and reset on sendAllNotesOff
+        int pbSmf[0];
+        SmfBuilder.pushHeader(pbSmf, 0, 1, 480, 0);
+        int pbTrk[0];
+        // Tick 0: PB ch 0 = 0 (lsb=0, msb=0)
+        pbTrk << 0x00 << 0xE0 << 0x00 << 0x00;
+        // Tick 0: Note On C4 vel 90
+        pbTrk << 0x00 << 0x90 << 60 << 90;
+        // Tick 240 (0x81 0x70): PB ch 0 = 16383 (lsb=127, msb=127)
+        pbTrk << 0x81 << 0x70 << 0xE0 << 0x7F << 0x7F;
+        // Tick 480 (delta 240): Note Off C4
+        pbTrk << 0x81 << 0x70 << 0x80 << 60 << 0;
+        // Tick 480: PB ch 0 = 8192 (lsb=0, msb=64)
+        pbTrk << 0x00 << 0xE0 << 0x00 << 0x40;
+        // Tick 960 (delta 480 = 0x83 0x60): PB ch 0 = 12288 (lsb=0, msb=96)
+        pbTrk << 0x83 << 0x60 << 0xE0 << 0x00 << 0x60;
+        // Tick 1920 (delta 960 = 0x87 0x40): EOT
+        pbTrk << 0x87 << 0x40 << 0xFF << 0x2F << 0x00;
+        SmfBuilder.pushChunk(pbSmf, "MTrk", pbTrk);
+
+        MidiFile.parseBytes(pbSmf) @=> MidiFile @ pbMf;
+        Assert.equalInt("testPB_parsedCount", pbMf.pitchBends.cap(), 4);
+        Assert.equalInt("testPB_ev0_val", pbMf.pitchBends[0].value, 0);
+        Assert.equalInt("testPB_ev1_tick", pbMf.pitchBends[1].tick, 240);
+        Assert.equalInt("testPB_ev1_val", pbMf.pitchBends[1].value, 16383);
+        Assert.equalInt("testPB_ev2_val", pbMf.pitchBends[2].value, 8192);
+        Assert.equalInt("testPB_ev3_val", pbMf.pitchBends[3].value, 12288);
+        Assert.equalInt("testPB_atTick_0", pbMf.getPitchBendAtTick(0, 0), 0);
+        Assert.equalInt("testPB_atTick_300", pbMf.getPitchBendAtTick(0, 300), 16383);
+        Assert.equalInt("testPB_atTick_otherCh", pbMf.getPitchBendAtTick(1, 300), 8192);
+        Assert.equalInt("testPB_rangeCount", pbMf.getPitchBendsForChannelInRange(0, 0, 500).cap(), 3);
+
+        TimingMidiSong pbSong;
+        120.0 => pbSong.setBPM; // beat = 500ms
+        RecordingMidiPatch pbRec;
+        pbSong @=> pbRec.songRef;
+        MidiPart pbPart(pbRec, pbMf.notes, 480, 0, 1920, 0);
+        pbPart.setPitchBendEvents(pbMf.getPitchBendsForChannelInRange(0, 0, 1920), 8192);
+        0::ms => pbSong.elapsed;
+        pbRec.reset();
+        pbPart.play(pbSong);
+        // Same-tick bend at tick 0 must fire strictly before noteOn C4
+        Assert.isTrue("testPB_sameTickOrder_bendBeforeNote", pbRec.eventOrder.cap() >= 3 && pbRec.eventOrder[1] == "B:0" && pbRec.eventOrder[2] == "N:60");
+        Assert.arraysEqualInt("testPB_playedVals", pbRec.playedBendVals, [8192, 0, 16383, 8192, 12288]);
+        Assert.arraysEqualFloat("testPB_playedTimesMs", pbRec.playedBendAtMs, [0.0, 0.0, 250.0, 500.0, 1000.0], 0.01);
+        Assert.equalInt("testPB_beforeAllNotesOff", pbRec.pitchBendValue, 12288);
+        pbRec.sendAllNotesOff();
+        Assert.equalInt("testPB_afterAllNotesOff_reset", pbRec.pitchBendValue, 8192);
+        Assert.equalInt("testPB_afterAllNotesOff_last", pbRec.lastPitchBend, 8192);
+
+        [
+            "E-Guitar Distortion",
+            "Overdrive Guitar 2",
+            "Atmosguitar",
+            "Sitar",
+            "Tubular Bell",
+            "Glockenspiel",
+            "EBass Fretless"
+        ] @=> string wiehPresets[];
+        for (0 => int i; i < wiehPresets.cap(); i++) {
+            Assert.isTrue("testWiehPresetExists_" + wiehPresets[i], v3Col.getPreset(wiehPresets[i]) != null);
+        }
+
+        MockPatch wiehDevs[8];
+        Patch @ wiehDevRefs[8];
+        for (0 => int i; i < 8; i++) { wiehDevs[i] @=> wiehDevRefs[i]; }
+        MidiImporter wiehImp(wieh, wiehDevRefs);
+        wiehImp.addSection("Intro Vamp",              1,  4);
+        wiehImp.addSection("Theme A",                 5,  8);
+        wiehImp.addSection("Theme A (Repeat)",        9, 12);
+        wiehImp.addSection("Bridge: Sitar & Bells",  13, 16);
+        wiehImp.addSection("Climax A: Full Ensemble",17, 20);
+        wiehImp.addSection("Climax B: Reprise",      21, 24);
+        wiehImp.addSection("Outro Vamp",             25, 28);
+        wiehImp.build() @=> Fragment @ wiehStart;
+        Assert.equalInt("testWieh_deviceCount", wiehImp.devices().cap(), 8);
+        Assert.equalInt("testWieh_reachableFrags", Fragment.collectReachable(wiehStart).cap(), 7);
+
+        // Verify shared-patch deduplication in ensureDevices()
+        MockPatch sharedGtr;
+        MockPatch sharedOther[6];
+        [sharedGtr, sharedGtr, sharedOther[0], sharedOther[1], sharedOther[2], sharedOther[3], sharedOther[4], sharedOther[5]] @=> Patch @ dedupRefs[];
+        MidiImporter dedupImp(wieh, dedupRefs);
+        Assert.equalInt("testImporter_dedupSharedPatch", dedupImp.devices().cap(), 7);
+
+        // Verify exact 9/4 bar timing (non-multiple-of-4 bar counts, no 4/4 silence padding)
+        TimingMidiSong w94Song;
+        w94Song.setBPM(60.0); // 1 beat = 1000ms
+        w94Song.setTimeSignature("9:4");
+        Assert.equalFloat("test94_beatsPerBar", w94Song.beatsPerBar(), 9.0, 0.001);
+
+        MockPatch w94Devs[8];
+        Patch @ w94DevRefs[8];
+        for (0 => int i; i < 8; i++) { w94Devs[i] @=> w94DevRefs[i]; }
+        MidiImporter w94Imp(wieh, w94DevRefs);
+        w94Imp.addSection("OneBar94", 1, 1);
+        w94Imp.addSection("TwoBars94", 1, 2);
+        w94Imp.addSection("SilentBar94", 30, 30);
+        w94Imp.build();
+
+        w94Imp.fragments()[0].parts[0] @=> Part @ oneBarPart;
+        Assert.equalInt("test94_oneBar_measures", oneBarPart.numberOfMeasures, 1);
+        Assert.equalFloat("test94_oneBar_totalBeats", oneBarPart.totalBeats(w94Song), 9.0, 0.001);
+        Assert.equalFloat("test94_oneBar_totalDurMs", oneBarPart.totalDuration(w94Song) / 1::ms, 9000.0, 0.01);
+        0::ms => w94Song.elapsed;
+        oneBarPart.play(w94Song);
+        Assert.equalFloat("test94_oneBar_elapsedMs", w94Song.elapsed / 1::ms, 9000.0, 0.01);
+
+        w94Imp.fragments()[1].parts[0] @=> Part @ twoBarPart;
+        Assert.equalInt("test94_twoBar_measures", twoBarPart.numberOfMeasures, 2);
+        Assert.equalFloat("test94_twoBar_totalBeats", twoBarPart.totalBeats(w94Song), 18.0, 0.001);
+        Assert.equalFloat("test94_twoBar_totalDurMs", twoBarPart.totalDuration(w94Song) / 1::ms, 18000.0, 0.01);
+        0::ms => w94Song.elapsed;
+        twoBarPart.play(w94Song);
+        Assert.equalFloat("test94_twoBar_elapsedMs", w94Song.elapsed / 1::ms, 18000.0, 0.01);
+
+        w94Imp.fragments()[2].parts[0] @=> Part @ silentBarPart;
+        Assert.equalInt("test94_silentBar_measures", silentBarPart.numberOfMeasures, 1);
+        Assert.equalFloat("test94_silentBar_totalBeats", silentBarPart.totalBeats(w94Song), 9.0, 0.001);
+        Assert.equalFloat("test94_silentBar_totalDurMs", silentBarPart.totalDuration(w94Song) / 1::ms, 9000.0, 0.01);
+        0::ms => w94Song.elapsed;
+        silentBarPart.play(w94Song);
+        Assert.equalFloat("test94_silentBar_elapsedMs", w94Song.elapsed / 1::ms, 9000.0, 0.01);
+
         recPatch.stopNoteOffScheduler();
         greatRec.stopNoteOffScheduler();
         mDev0.stopNoteOffScheduler();
@@ -934,5 +1123,14 @@ public class MidiImporterTests {
         for (0 => int i; i < 8; i++) {
             jbDevs[i].stopNoteOffScheduler();
         }
+        for (0 => int i; i < 8; i++) {
+            wiehDevs[i].stopNoteOffScheduler();
+            w94Devs[i].stopNoteOffScheduler();
+        }
+        sharedGtr.stopNoteOffScheduler();
+        for (0 => int i; i < 6; i++) {
+            sharedOther[i].stopNoteOffScheduler();
+        }
+        pbRec.stopNoteOffScheduler();
     }
 }

@@ -139,7 +139,7 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
 }
 ```
 
-Valid `timeSignature` values are `"4:4"` (default), `"3:4"`, `"2:4"`, `"2:2"`, `"5:4"`, `"3:8"`, `"6:8"`, `"9:8"`, `"12:8"`, and `"9:16"`. Used only by the GUI notation scroll; playback timing is unaffected.
+Valid `timeSignature` values are `"4:4"` (default), `"3:4"`, `"2:4"`, `"2:2"`, `"5:4"`, `"9:4"`, `"3:8"`, `"6:8"`, `"9:8"`, `"12:8"`, and `"9:16"`. Used for bar/beat counting and the GUI notation scroll.
 
 ### `/cadenza/graphNode` JSON Payload
 

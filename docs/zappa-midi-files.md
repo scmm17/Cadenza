@@ -1,6 +1,6 @@
 # Frank Zappa MIDI Files Catalog
 
-A verified catalog of 13 directly downloadable **Frank Zappa** Standard MIDI Files (all valid SMF Format 1) sourced from MidiWorld, BitMidi, and Midis101, including channel counts, GM instruments, tempo, meter, approximate bar lengths, and note counts.
+A verified catalog of 14 directly downloadable **Frank Zappa** Standard MIDI Files (all valid SMF Format 1) sourced from MidiWorld, BitMidi, Midis101, and MIDIfind, including channel counts, GM instruments, tempo, meter, approximate bar lengths, and note counts.
 
 ---
 
@@ -14,6 +14,7 @@ A verified catalog of 13 directly downloadable **Frank Zappa** Standard MIDI Fil
 | 4 | **Night School** *(Jazz from Hell — Synclavier; imported as [`music/Zappa/night-school.ck`](../music/Zappa/night-school.ck))* | 9 | 8,054 | Bright Piano, Grand Piano, New Age Pad, Square Lead, Synths, Drums | 119 | 4/4 | 147 | [Midis101](https://midis101.com/free-midi/94611-frank-zappa-night-school) |
 | 5 | **Dancin' Fool** | 13 | 6,242 | Finger Bass, 2 Guitars, Choir/Vocals, Piano, Pad, E-Piano, Xylophone, Marimba, Drums | 140 | 4/4, 3/4, 2/4, 6/4 | 126 | [MidiWorld](https://www.midiworld.com/download/2975) |
 | 6 | **Catholic Girls** | 13 | 7,100 | Steel Guitar, Clavinet, E-Piano, Organ, multiple Synth Leads, Percussion, Drums | 122 | 4/4, 7/16, 11/16, 15/16 | 114 | [MidiWorld](https://www.midiworld.com/download/2974) |
+| 14 | **Watermelon in Easter Hay** *(Joe's Garage — imported as [`music/Zappa/watermelon-in-easter-hay.ck`](../music/Zappa/watermelon-in-easter-hay.ck))* | 8 | 2,565 | Distortion Guitar, Guitar Echo, Atmosphere/Keys, Sitar, Tubular Bells, Glockenspiel, Fretless Bass, Drums | 52 | 9/4 | 28 | [MIDIfind](https://midifind.com/files/x/zappa_franck/zappa_franck_watermelon_in_easter_hay/1947-1-0-64323) |
 
 ---
 
@@ -37,6 +38,7 @@ A verified catalog of 13 directly downloadable **Frank Zappa** Standard MIDI Fil
 - **Night School** (#4): Originally composed by Zappa on the **Synclavier** — a natural match for `SynclavierV`, `V3GrandPiano`, `Hydrasynth`, and `RolandSH4d`. Already imported in [`music/Zappa/night-school.ck`](../music/Zappa/night-school.ck) using [`music/midi/night-school.mid`](../music/midi/night-school.mid).
 - **Montana** (#2) & **Dirty Love** (#3): Straight 4/4 grooves featuring marimba, clavinet, horns, bass, and drums (7–9 channels).
 - **The Black Page #2** (#7): Tight 4-channel piece in 4/4 suitable for a compact synth rig like `little-fugue.ck` and `toccata-and-fugue.ck`. Already imported in [`music/Zappa/the-black-page-2.ck`](../music/Zappa/the-black-page-2.ck) using [`music/midi/the-black-page-2.mid`](../music/midi/the-black-page-2.mid).
+- **Watermelon in Easter Hay** (#14): Slow 9/4 instrumental ballad (52 BPM, 28 bars, 8 channels) with zero barline crossings and 30 guitar pitch-bend curves (396 SMF `0xE0` events merged from the [gprotab.net](https://gprotab.net/en/tabs/zappa-franck/watermelon-in-easter-hay) GP3 source). Already imported in [`music/Zappa/watermelon-in-easter-hay.ck`](../music/Zappa/watermelon-in-easter-hay.ck) using [`music/midi/watermelon-in-easter-hay.mid`](../music/midi/watermelon-in-easter-hay.mid).
 
 ---
 
