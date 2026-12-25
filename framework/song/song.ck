@@ -1049,6 +1049,9 @@ public class Song extends SongState
                     }
                     applyFragmentTempo(initFrag, initFrag != null && initFrag.repeatCount <= 1);
                     GuiLink.resetClock();
+                    if (!SongContext.shuttingDown) {
+                        GuiLink.sendSongEnded();
+                    }
                     pause();
                     continue;
                 }
@@ -1073,6 +1076,9 @@ public class Song extends SongState
                         }
                         if (hasActiveEndingSustain()) {
                             holdEndingSustainTail();
+                        }
+                        if (!SongContext.shuttingDown) {
+                            GuiLink.sendSongEnded();
                         }
                     }
                     disarmEndingSustainAll();

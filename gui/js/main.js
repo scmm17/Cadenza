@@ -4,6 +4,9 @@ import {
   send,
   togglePlayPause,
   cancelPendingPlay,
+  toggleRecord,
+  startRecordingNow,
+  state,
   doRestart,
   doSave,
 } from './state.js';
@@ -72,6 +75,10 @@ import {
   openWaitingSynthsModal,
   updateWaitingSynthsModal,
   closeWaitingSynthsModal,
+  openRecordLoopWarning,
+  closeRecordLoopWarning,
+  openRecordResult,
+  closeRecordResult,
   initModals,
 } from './modals.js';
 import {
@@ -164,6 +171,8 @@ registerUiCallbacks({
   openWaitingSynthsModal,
   updateWaitingSynthsModal,
   closeWaitingSynthsModal,
+  openRecordLoopWarning,
+  openRecordResult,
 });
 
 registerDeviceModalCallbacks({
@@ -182,6 +191,19 @@ const ACTIONS = {
   doSave: () => doSave(),
   doRestart: () => doRestart(),
   togglePlayPause: () => togglePlayPause(),
+  toggleRecord: () => toggleRecord(),
+  cancelRecordLoopWarning: () => closeRecordLoopWarning(),
+  confirmRecordLoopWarning: () => {
+    closeRecordLoopWarning();
+    setTimeout(() => startRecordingNow(), 120);
+  },
+  revealRecording: () => {
+    if (state.lastRecordResultPath) send('revealRecording', { path: state.lastRecordResultPath });
+  },
+  openRecording: () => {
+    if (state.lastRecordResultPath) send('openRecording', { path: state.lastRecordResultPath });
+  },
+  closeRecordResult: () => closeRecordResult(),
   cancelWaitingSynths: () => cancelPendingPlay(),
   editTempoInline: (el) => editTempoInline(el),
   resetTempoScale: () => resetTempoScale(),

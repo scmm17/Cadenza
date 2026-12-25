@@ -209,5 +209,11 @@ public class SongTempoTests {
 
         durPatch.sendAllNotesOff();
         durPatch.detachClock();
+
+        // 10. GuiLink.sendSongEnded increments counter in headless mode
+        GuiLink.setEnabled(false);
+        GuiLink.songEndedCount => int prevEnded;
+        GuiLink.sendSongEnded();
+        Assert.equalInt("testSongEnded_incrementsCount", GuiLink.songEndedCount, prevEnded + 1);
     }
 }

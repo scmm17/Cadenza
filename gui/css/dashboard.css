@@ -2313,3 +2313,29 @@ dialog.sequence-editor-dialog:is(:popover-open, .\:popover-open, .is-open) {
     );
   }
 }
+
+/* ─── Record Result Metadata ─────────────────────────────────────────────── */
+.record-result-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(14, 12, 28, 0.6);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.record-result-meta .meta-label {
+  color: var(--text-dim);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 0.8px;
+  align-self: center;
+}
+.record-result-meta .meta-val {
+  color: var(--text-primary);
+  font-family: 'JetBrains Mono', monospace;
+  overflow-wrap: anywhere;
+}

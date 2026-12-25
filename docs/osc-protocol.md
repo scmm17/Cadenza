@@ -85,6 +85,7 @@ Sent via `framework/core/gui-link.ck` (`GuiLink`).
 | `/cadenza/noteOff` | `iif` | Note-off event for piano roll: `(devIndex, midiNote, beat)`. `beat` is ChucK's continuous 4/4 quarter-note beat (`-1.0` if clock inactive). |
 | `/cadenza/beat` | `iiff` | Quarter-note clock tick from `Song.playParts()`: `(bar, beatInBar, totalBeat, bpm)`. `beatInBar == 0` marks each 4/4 downbeat. |
 | `/cadenza/tempoUpdate` | `fff` | Throttled (~20 Hz) lightweight tempo update: `(effectiveBpm, baseBpm, tempoScale)`. |
+| `/cadenza/songEnded` | `i` | Emitted when a finite song or sequence finishes natural playback (`1`), after any ending sustain tail. |
 | `/cadenza/allNotesOff` | `i` | All-notes-off for device: `(devIndex)`. |
 | `/cadenza/activateSynth` | `s` | Request Node.js bridge to ensure the macOS standalone app for `uiName` is running (`"Acid V"`, `"Augmented Mallets"`, etc.). |
 
@@ -181,9 +182,11 @@ Valid `timeSignature` values are `"4:4"` (default), `"3:4"`, `"2:4"`, `"2:2"`, `
 | `allNotesOff` | `dev` | Piano-roll all-notes-off. |
 | `tempoUpdate` | `effectiveBpm, baseBpm, tempoScale` | Lightweight live effective tempo readout (~20 Hz throttled). |
 | `midiKeyboards` | `data: { id, label, midiName }[]` | Available hardware MIDI keyboard controllers discovered via `chuck --probe`. |
+| `recordingStatus` | `data: { phase, ... }` | Video/audio recording lifecycle update (`idle`, `preparing`, `preroll`, `recording`, `postroll`, `finalizing`, plus optional `lastRecording` / `error`). |
+| `recordReset` | — | Broadcast before recording pre-roll so the dashboard clears notes/scroll cleanly. |
 
 ### Browser → Server (`{ type, value }`)
 
 - **Simple OSC pass-throughs:** `device`, `golden`, `allMode`, `save`, `shutdown`, `play`, `pause`, `restart`, `nextFragment`, `loopFragment`, `muteDevice`, `soloDevice`, `prevPresetCat`, `prevPreset`, `nextPreset`, `nextPresetCat`, `setTempo`, `setTempoLive`, `setTempoScale`.
 - **Parameterized OSC commands:** `setParam` (`{ devIdx, param, value }`), `setPreset` (`{ devIdx, presetName }`), `setSynth` (`{ devIdx, synthName }`), `setChannel` (`{ devIdx, channel }`), `setKeyboard` (`{ devIdx, keyboardName }`), `setSynthAndPreset` (`{ devIdx, synthName, channel, presetName }`).
-- **Disk / Process commands:** `getSongs`, `loadSong` (`value: relPath`), `editSong`, `openSynthApp` (`{ uiName }`), `getPresets`, `getMidiKeyboards`, `getPatchSets`, `selectPatchSet`, `createPatchSet`, `renamePatchSet`, `setDefaultPatchSet`, `deletePatchSet`, `getSequences`, `selectSequence`, `saveSequence`, `renameSequence`, `setDefaultSequence`, `deleteSequence`.
+- **Disk / Process commands:** `getSongs`, `loadSong` (`value: relPath`), `editSong`, `openSynthApp` (`{ uiName }`), `getPresets`, `getMidiKeyboards`, `getPatchSets`, `selectPatchSet`, `createPatchSet`, `renamePatchSet`, `setDefaultPatchSet`, `deletePatchSet`, `getSequences`, `selectSequence`, `saveSequence`, `renameSequence`, `setDefaultSequence`, `deleteSequence`, `startRecording` (`{ viewport, songName, patchSetName }`), `stopRecording` (`{ abort? }`), `revealRecording` (`{ path }`), `openRecording` (`{ path }`).

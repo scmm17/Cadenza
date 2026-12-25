@@ -1121,6 +1121,7 @@ export function initModals() {
     waitingSynthsModal.addEventListener('close', () => {
       waitingSynthsModal.returnValue = '';
       state.pendingPlayWhenReady = false;
+      state.pendingRecordWhenReady = false;
     });
     if (!('closedBy' in HTMLDialogElement.prototype)) {
       const isOutsideDialog = (e) => {
@@ -1137,4 +1138,91 @@ export function initModals() {
       });
     }
   }
+}
+
+// ─── Record Mode Modals ───────────────────────────────────────────────────────
+export function openRecordLoopWarning(message) {
+  const dlg = document.getElementById('recordLoopWarningModal');
+  const body = document.getElementById('recordLoopWarningBody');
+  if (!dlg) return;
+  if (body) body.textContent = message || 'This song may loop continuously. Press Shift+R to stop recording manually.';
+  if (!dlg.open) dlg.showModal();
+}
+
+export function closeRecordLoopWarning() {
+  const dlg = document.getElementById('recordLoopWarningModal');
+  if (dlg && dlg.open) dlg.close();
+}
+
+function formatBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDuration(sec) {
+  const total = Math.max(0, Math.round(Number(sec) || 0));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function openRecordResult(result) {
+  const dlg = document.getElementById('recordResultModal');
+  const titleEl = document.getElementById('recordResultTitle');
+  const msgEl = document.getElementById('recordResultMessage');
+  const metaEl = document.getElementById('recordResultMeta');
+  const revealBtn = document.getElementById('btnRecordReveal');
+  const playBtn = document.getElementById('btnRecordPlay');
+  const closeBtn = document.getElementById('btnRecordResultClose');
+  if (!dlg) return;
+
+  if (result && result.ok) {
+    state.lastRecordResultPath = result.outputPath || null;
+    if (titleEl) {
+      titleEl.textContent = 'Recording Saved';
+      titleEl.style.color = '';
+    }
+    if (msgEl) {
+      msgEl.textContent = 'Your video and audio recording has been saved as an MP4.';
+    }
+    if (metaEl) {
+      const dims = result.width && result.height ? `${result.width}×${result.height}` : '—';
+      metaEl.innerHTML = ''
+        + '<span class="meta-label">File</span><span class="meta-val">' + esc(result.relativePath || result.fileName || '—') + '</span>'
+        + '<span class="meta-label">Duration</span><span class="meta-val">' + esc(formatDuration(result.durationSec)) + '</span>'
+        + '<span class="meta-label">Size</span><span class="meta-val">' + esc(formatBytes(result.fileSize)) + '</span>'
+        + '<span class="meta-label">Video</span><span class="meta-val">' + esc(dims) + ' (H.264)</span>'
+        + '<span class="meta-label">Audio</span><span class="meta-val">' + esc(result.audioDevice || 'USB Audio CODEC') + '</span>';
+      metaEl.hidden = false;
+    }
+    if (revealBtn) revealBtn.hidden = false;
+    if (playBtn) playBtn.hidden = false;
+    if (closeBtn) closeBtn.textContent = 'Done';
+  } else {
+    state.lastRecordResultPath = null;
+    const err = (result && result.error) || {};
+    if (titleEl) {
+      titleEl.textContent = 'Recording Failed';
+      titleEl.style.color = '#f87171';
+    }
+    if (msgEl) {
+      msgEl.textContent = err.message || 'An unexpected error occurred while recording.';
+    }
+    if (metaEl) {
+      metaEl.hidden = true;
+      metaEl.innerHTML = '';
+    }
+    if (revealBtn) revealBtn.hidden = true;
+    if (playBtn) playBtn.hidden = true;
+    if (closeBtn) closeBtn.textContent = 'Close';
+  }
+
+  if (!dlg.open) dlg.showModal();
+}
+
+export function closeRecordResult() {
+  const dlg = document.getElementById('recordResultModal');
+  if (dlg && dlg.open) dlg.close();
 }

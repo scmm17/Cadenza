@@ -37,6 +37,7 @@
     <div class="btn-row">
       <button type="button" class="btn-action btn-icon-sq" id="btnReset" data-action="doRestart" data-tooltip="Reset song (r)" aria-label="Reset song"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="2.5" y="3" width="1.8" height="10" rx="0.6"/><path d="M13 3.2L5.5 8l7.5 4.8V3.2z"/></svg></button>
       <button type="button" class="btn-action btn-icon-sq" id="btnPlayPause" data-action="togglePlayPause" data-tooltip="Play" aria-label="Play" disabled><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8L13 8l-8.5 5.2V2.8z"/></svg></button>
+      <button type="button" class="btn-action btn-icon-sq" id="btnRecord" data-action="toggleRecord" data-tooltip="Record video (Shift+R)" aria-label="Record video" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="4.5" fill="currentColor"/></svg></button>
     </div>
   </div>
 
@@ -360,6 +361,26 @@
   </div>
   <div class="modal-btns">
     <button type="button" class="btn-cancel" id="btnWaitingSynthsCancel" data-action="cancelWaitingSynths" autofocus>Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="recordLoopWarningModal" class="cadenza-dialog" style="max-width: 440px;" closedby="any" aria-labelledby="recordLoopWarningTitle">
+  <h2 id="recordLoopWarningTitle" class="cadenza-dialog-title">Song Loops Continuously</h2>
+  <p id="recordLoopWarningBody" class="cadenza-dialog-desc"></p>
+  <div class="modal-btns">
+    <button type="button" class="btn-cancel" data-action="cancelRecordLoopWarning" autofocus>Cancel</button>
+    <button type="button" class="btn-action" style="padding: 8px 18px; border-radius: 9px;" data-action="confirmRecordLoopWarning">Record Anyway</button>
+  </div>
+</dialog>
+
+<dialog id="recordResultModal" class="cadenza-dialog" style="max-width: 460px;" closedby="any" aria-labelledby="recordResultTitle">
+  <h2 id="recordResultTitle" class="cadenza-dialog-title">Recording Saved</h2>
+  <p id="recordResultMessage" class="cadenza-dialog-desc"></p>
+  <div id="recordResultMeta" class="record-result-meta" hidden></div>
+  <div class="modal-btns">
+    <button type="button" class="btn-cancel" id="btnRecordReveal" data-action="revealRecording" hidden>Reveal in Finder</button>
+    <button type="button" class="btn-cancel" id="btnRecordPlay" data-action="openRecording" hidden>Play Video</button>
+    <button type="button" class="btn-action" id="btnRecordResultClose" style="padding: 8px 18px; border-radius: 9px;" data-action="closeRecordResult" autofocus>Done</button>
   </div>
 </dialog>
 

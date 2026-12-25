@@ -31,7 +31,7 @@ function broadcast(data) {
   }
 }
 
-const { shared, handleBrowserCommand, sendAudioOutputStatus, sendMidiKeyboards } = createOscBridge({
+const { shared, handleBrowserCommand, sendAudioOutputStatus, sendMidiKeyboards, getRecordingStatus, stopRecorderOnExit } = createOscBridge({
   chuckHost: CHUCK_HOST,
   chuckOscIn: CHUCK_OSC_IN,
   guiOscIn: GUI_OSC_IN,
@@ -65,6 +65,7 @@ wss.on('connection', (ws) => {
     ws.send(JSON.stringify({ type: 'midiKeyboards', data: shared.lastMidiKeyboards }));
   }
   sendMidiKeyboards(ws);
+  ws.send(JSON.stringify({ type: 'recordingStatus', data: getRecordingStatus() }));
 
   ws.on('message', (raw) => {
     try {
@@ -97,10 +98,12 @@ server.listen(HTTP_PORT, () => {
 });
 
 process.on('SIGINT', () => {
+  stopRecorderOnExit();
   stopAuHost();
   process.exit(0);
 });
 process.on('SIGTERM', () => {
+  stopRecorderOnExit();
   stopAuHost();
   process.exit(0);
 });

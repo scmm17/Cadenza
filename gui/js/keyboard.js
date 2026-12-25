@@ -2,6 +2,7 @@ import {
   state,
   send,
   togglePlayPause,
+  toggleRecord,
   doRestart,
   doSave,
 } from './state.js';
@@ -97,12 +98,16 @@ export function initKeyboard() {
     const isSequenceEditorModalOpen = isSequenceEditorOpen();
     const waitingSynthsModal = document.getElementById('waitingSynthsModal');
     const isWaitingSynthsModalOpen = Boolean(waitingSynthsModal && waitingSynthsModal.open);
+    const recordLoopWarningModal = document.getElementById('recordLoopWarningModal');
+    const isRecordLoopWarningOpen = Boolean(recordLoopWarningModal && recordLoopWarningModal.open);
+    const recordResultModal = document.getElementById('recordResultModal');
+    const isRecordResultOpen = Boolean(recordResultModal && recordResultModal.open);
 
     if (isDeviceContextMenuOpen() || isLogoContextMenuOpen()) {
       return;
     }
 
-    if (isWaitingSynthsModalOpen) {
+    if (isWaitingSynthsModalOpen || isRecordLoopWarningOpen || isRecordResultOpen) {
       return;
     }
 
@@ -332,6 +337,7 @@ export function initKeyboard() {
 
     switch (k) {
       case 'r': e.preventDefault(); blurActiveSelect(); doRestart(); break;
+      case 'R': e.preventDefault(); blurActiveSelect(); toggleRecord(); break;
       case 'g': e.preventDefault(); blurActiveSelect(); send('golden'); break;
       case 'a': e.preventDefault(); blurActiveSelect(); send('allMode'); break;
       case 'w': e.preventDefault(); blurActiveSelect(); doSave(); break;

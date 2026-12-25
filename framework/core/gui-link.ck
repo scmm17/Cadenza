@@ -13,6 +13,7 @@ public class GuiLink
     static MusicalClock @ externalClock;
     static int clockActive;
     static int clockPaused;
+    static int songEndedCount;
     static float lastNoteOnDurBeats;
     static float clockBaseBeat;
     static time clockBaseTime;
@@ -201,6 +202,16 @@ public class GuiLink
         init();
         GuiLink.xmit.start("/cadenza/activateSynth");
         synthUiName => GuiLink.xmit.add;
+        GuiLink.xmit.send();
+    }
+
+    fun static void sendSongEnded()
+    {
+        GuiLink.songEndedCount++;
+        if (GuiLink.disabled) return;
+        init();
+        GuiLink.xmit.start("/cadenza/songEnded");
+        1 => GuiLink.xmit.add;
         GuiLink.xmit.send();
     }
 

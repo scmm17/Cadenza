@@ -9,6 +9,7 @@ const sequences = require('./sequences');
 const auHost = require('./au-host-bridge');
 const localPrefs = require('./local-prefs');
 const { listMidiKeyboards } = require('./midi-inputs');
+const { createRecorderBridge } = require('./recorder-bridge');
 
 const ARTURIA_APPS_DIR = '/Applications/Arturia';
 const ARTURIA_LIB_ROOT = '/Library/Arturia';
@@ -83,6 +84,33 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
   const pendingSynthPreset = new Map();
   const latestDevGen = new Map();
   let synthPresetSeq = 0;
+  let sawPlayingInRecording = false;
+  let songEndedFallbackTimer = null;
+
+  const recorderBridge = createRecorderBridge({
+    broadcast,
+    sendPlay: () => {
+      sawPlayingInRecording = false;
+      if (songEndedFallbackTimer) {
+        clearTimeout(songEndedFallbackTimer);
+        songEndedFallbackTimer = null;
+      }
+      if (shared.lastSynthReadiness && !shared.lastSynthReadiness.ready) {
+        console.log('→ Blocked recorder /cadenza/play (synths not ready)');
+        return;
+      }
+      console.log('→ ChucK: /cadenza/play 1 (recorder)');
+      chuckClient.send('/cadenza/play', 1);
+    },
+    sendPause: () => {
+      console.log('→ ChucK: /cadenza/pause 1 (recorder)');
+      chuckClient.send('/cadenza/pause', 1);
+    },
+    sendRestart: () => {
+      console.log('→ ChucK: /cadenza/restart 1 (recorder)');
+      chuckClient.send('/cadenza/restart', 1);
+    },
+  });
 
   function clearPendingSynthPreset(devIdx) {
     const idxNum = parseInt(devIdx, 10);
@@ -660,6 +688,27 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
           }
         }
         broadcast({ type: 'state', data: state });
+        const recPhase = recorderBridge.getStatus().phase;
+        if (recPhase === 'recording') {
+          if (state && !state.isPaused) {
+            sawPlayingInRecording = true;
+            if (songEndedFallbackTimer) {
+              clearTimeout(songEndedFallbackTimer);
+              songEndedFallbackTimer = null;
+            }
+          } else if (sawPlayingInRecording && state && state.isPaused && !songEndedFallbackTimer) {
+            // Fallback for older running ChucK processes without /cadenza/songEnded
+            songEndedFallbackTimer = setTimeout(() => {
+              songEndedFallbackTimer = null;
+              if (recorderBridge.getStatus().phase === 'recording') {
+                recorderBridge.onSongEnded();
+              }
+            }, 150);
+          }
+        } else if (songEndedFallbackTimer) {
+          clearTimeout(songEndedFallbackTimer);
+          songEndedFallbackTimer = null;
+        }
       } catch (e) {
         console.error('OSC: Failed to parse state JSON:', e.message);
         console.error('Raw:', jsonStr);
@@ -682,6 +731,13 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         if (Number.isFinite(tempoScale)) shared.lastState.tempoScale = tempoScale;
       }
       broadcast({ type: 'tempoUpdate', effectiveBpm, baseBpm, tempoScale });
+    } else if (address === '/cadenza/songEnded') {
+      if (songEndedFallbackTimer) {
+        clearTimeout(songEndedFallbackTimer);
+        songEndedFallbackTimer = null;
+      }
+      sawPlayingInRecording = false;
+      recorderBridge.onSongEnded();
     } else if (address === '/cadenza/noteOn') {
       const rawBeat = msg.length >= 5 ? Number(msg[4]) : null;
       const beat = (rawBeat !== null && Number.isFinite(rawBeat) && rawBeat >= 0) ? rawBeat : null;
@@ -802,6 +858,16 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         console.log('→ Blocked /cadenza/play (synths not ready)');
         return;
       }
+      if (cmd.type === 'restart' && recorderBridge.getStatus().phase !== 'idle') {
+        if (songEndedFallbackTimer) { clearTimeout(songEndedFallbackTimer); songEndedFallbackTimer = null; }
+        sawPlayingInRecording = false;
+        recorderBridge.stopRecording({ abort: true });
+      }
+      if (cmd.type === 'pause' && recorderBridge.getStatus().phase !== 'idle') {
+        if (songEndedFallbackTimer) { clearTimeout(songEndedFallbackTimer); songEndedFallbackTimer = null; }
+        sawPlayingInRecording = false;
+        recorderBridge.stopRecording({ abort: false });
+      }
       let arg = simple.constVal;
       if (simple.type === 'int') arg = parseInt(cmd.value, 10);
       else if (simple.type === 'float') arg = { type: 'float', value: Number(cmd.value) };
@@ -832,6 +898,9 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
     switch (cmd.type) {
       case 'shutdown': {
         clearAllPendingSynthPresets();
+        if (songEndedFallbackTimer) { clearTimeout(songEndedFallbackTimer); songEndedFallbackTimer = null; }
+        sawPlayingInRecording = false;
+        recorderBridge.stopRecording({ abort: true });
         console.log('→ ChucK: /cadenza/shutdown 1');
         chuckClient.send('/cadenza/shutdown', 1);
         shared.lastState = null;
@@ -919,6 +988,9 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         const relSongPosix = relSongPath.split(path.sep).join('/');
 
         clearAllPendingSynthPresets();
+        if (songEndedFallbackTimer) { clearTimeout(songEndedFallbackTimer); songEndedFallbackTimer = null; }
+        sawPlayingInRecording = false;
+        recorderBridge.stopRecording({ abort: true });
         console.log(`→ ChucK: shutdown & load ${relSongPosix}`);
         shared.lastLoadedSong = relSongPosix;
         shared.lastBroadcastSong = null;
@@ -1372,12 +1444,52 @@ function createOscBridge({ chuckHost, chuckOscIn, guiOscIn, broadcast, loadPrese
         });
         break;
       }
+      case 'startRecording': {
+        const val = cmd.value || {};
+        sawPlayingInRecording = false;
+        if (songEndedFallbackTimer) { clearTimeout(songEndedFallbackTimer); songEndedFallbackTimer = null; }
+        const st = shared.lastState || {};
+        const songName = val.songName || st.songName || shared.lastLoadedSong || 'Cadenza Recording';
+        const patchSetName = val.patchSetName != null ? val.patchSetName : (st.patchSetName || '');
+        recorderBridge.startRecording({
+          viewport: val.viewport || null,
+          songName,
+          patchSetName,
+        }).catch((err) => {
+          console.warn('→ Recorder start failed:', err.message);
+        });
+        break;
+      }
+      case 'stopRecording': {
+        const abort = Boolean(cmd.value && cmd.value.abort);
+        if (songEndedFallbackTimer) { clearTimeout(songEndedFallbackTimer); songEndedFallbackTimer = null; }
+        sawPlayingInRecording = false;
+        recorderBridge.stopRecording({ abort });
+        break;
+      }
+      case 'revealRecording': {
+        const filePath = (cmd.value && cmd.value.path) || (recorderBridge.getStatus().lastRecording && recorderBridge.getStatus().lastRecording.outputPath);
+        recorderBridge.revealRecording(filePath);
+        break;
+      }
+      case 'openRecording': {
+        const filePath = (cmd.value && cmd.value.path) || (recorderBridge.getStatus().lastRecording && recorderBridge.getStatus().lastRecording.outputPath);
+        recorderBridge.openRecording(filePath);
+        break;
+      }
       default:
         console.warn('WS: Unknown command type:', cmd.type);
     }
   }
 
-  return { shared, handleBrowserCommand, sendAudioOutputStatus, sendMidiKeyboards };
+  return {
+    shared,
+    handleBrowserCommand,
+    sendAudioOutputStatus,
+    sendMidiKeyboards,
+    getRecordingStatus: () => recorderBridge.getStatus(),
+    stopRecorderOnExit: () => recorderBridge.stopOnExit(),
+  };
 }
 
 module.exports = { createOscBridge };

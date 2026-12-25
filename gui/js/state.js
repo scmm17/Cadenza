@@ -41,6 +41,10 @@ export const state = {
   auUiEdits: {},
   synthReadiness: { ready: true, reason: '', pending: [], settling: [] },
   pendingPlayWhenReady: false,
+  pendingRecordWhenReady: false,
+  recordingStatus: { phase: 'idle' },
+  frozenPostRollFragment: null,
+  lastRecordResultPath: null,
   midiKeyboards: [],
   ignoreNotesUntil: 0,
   audioOutputState: {
@@ -83,6 +87,8 @@ const ui = {
   openWaitingSynthsModal: () => {},
   updateWaitingSynthsModal: () => {},
   closeWaitingSynthsModal: () => {},
+  openRecordLoopWarning: () => {},
+  openRecordResult: () => {},
 };
 
 export function registerUiCallbacks(cbs) {
@@ -148,7 +154,12 @@ export function syncSongInfo() {
     }
   }
   if (fragEl) {
-    fragEl.textContent = state.isSongReset ? '—' : (s.fragmentName || '—');
+    const recPhase = state.recordingStatus && state.recordingStatus.phase;
+    if ((recPhase === 'postroll' || recPhase === 'finalizing') && state.frozenPostRollFragment) {
+      fragEl.textContent = state.frozenPostRollFragment;
+    } else {
+      fragEl.textContent = state.isSongReset ? '—' : (s.fragmentName || '—');
+    }
   }
 }
 
@@ -408,18 +419,141 @@ function startPlaybackNow() {
 
 export function cancelPendingPlay() {
   state.pendingPlayWhenReady = false;
+  state.pendingRecordWhenReady = false;
   ui.closeWaitingSynthsModal();
 }
 
+export function getInfiniteLoopWarning() {
+  const s = state.chuckState;
+  if (s && s.loopFragmentName) {
+    return `Fragment "${s.loopFragmentName}" is currently set to loop, so this song will not stop on its own. Record anyway and press Shift+R to stop manually?`;
+  }
+  const seqName = state.activeSequenceName || 'Random';
+  if (seqName === 'Random' && Array.isArray(state.chuckGraph) && state.chuckGraph.length > 0) {
+    const byName = new Map();
+    for (const node of state.chuckGraph) {
+      if (node && node.name) byName.set(node.name, node);
+    }
+    const start = state.chuckGraph[0];
+    if (start && start.name) {
+      const visited = new Set([start.name]);
+      const queue = [start.name];
+      let hasTerminal = false;
+      while (queue.length > 0) {
+        const curName = queue.shift();
+        const node = byName.get(curName);
+        if (!node) continue;
+        const edges = Array.isArray(node.edges)
+          ? node.edges.filter((e) => e && e.to && Number(e.p) > 0)
+          : [];
+        if (edges.length === 0) {
+          hasTerminal = true;
+          break;
+        }
+        for (const e of edges) {
+          if (!visited.has(e.to)) {
+            visited.add(e.to);
+            queue.push(e.to);
+          }
+        }
+      }
+      if (!hasTerminal) {
+        return 'This song loops continuously in Random mode and will not end on its own. Choose a finite Sequence, or record anyway and press Shift+R to stop manually.';
+      }
+    }
+  }
+  return null;
+}
+
+function captureViewportMetrics() {
+  const winX = typeof window.screenX === 'number' ? window.screenX : (window.screenLeft || 0);
+  const winY = typeof window.screenY === 'number' ? window.screenY : (window.screenTop || 0);
+  const winW = window.outerWidth || window.innerWidth;
+  const winH = window.outerHeight || window.innerHeight;
+  const innerW = window.innerWidth;
+  const innerH = window.innerHeight;
+  const dpr = (typeof window.devicePixelRatio === 'number' && window.devicePixelRatio > 0)
+    ? window.devicePixelRatio
+    : 1;
+  return {
+    windowX: winX,
+    windowY: winY,
+    windowW: winW,
+    windowH: winH,
+    innerW,
+    innerH,
+    dpr,
+  };
+}
+
+export function startRecordingNow() {
+  if (!state.chuckState) return;
+  const activeEl = document.activeElement;
+  if (activeEl && typeof activeEl.blur === 'function') activeEl.blur();
+  const viewport = captureViewportMetrics();
+  send('startRecording', {
+    viewport,
+    songName: state.chuckState.songName || '',
+    patchSetName: state.chuckState.patchSetName || state.activePatchSetName || '',
+  });
+}
+
+export function toggleRecord() {
+  const recPhase = (state.recordingStatus && state.recordingStatus.phase) || 'idle';
+  if (recPhase !== 'idle') {
+    send('stopRecording', { abort: recPhase === 'preparing' || recPhase === 'preroll' });
+    return;
+  }
+  if (!state.chuckState && !state.pendingSongLoad) return;
+  if (isPlayBlocked()) {
+    state.pendingRecordWhenReady = true;
+    ui.openWaitingSynthsModal(getWaitingSynthsDetail());
+    return;
+  }
+  const loopMsg = getInfiniteLoopWarning();
+  if (loopMsg) {
+    ui.openRecordLoopWarning(loopMsg);
+    return;
+  }
+  startRecordingNow();
+}
+
+function syncRecordButtonAndTitle() {
+  const recPhase = (state.recordingStatus && state.recordingStatus.phase) || 'idle';
+  const isActive = recPhase !== 'idle';
+  const btnRec = document.getElementById('btnRecord');
+  if (btnRec) {
+    btnRec.disabled = !state.chuckState && !isActive;
+    // Keep button visually unchanged during recording for a 100% clean viewport capture.
+    btnRec.setAttribute('aria-label', isActive ? 'Stop recording' : 'Record video');
+    btnRec.setAttribute('data-tooltip', isActive ? 'Stop recording (Shift+R)' : 'Record video (Shift+R)');
+  }
+  if (typeof document !== 'undefined') {
+    document.title = isActive
+      ? '● REC · Cadenza — Live Dashboard'
+      : 'Cadenza — Live Dashboard';
+  }
+}
+
 function maybeFulfillPendingPlay() {
-  if (!state.pendingPlayWhenReady) return;
+  if (!state.pendingPlayWhenReady && !state.pendingRecordWhenReady) return;
   if (isPlayBlocked()) {
     ui.updateWaitingSynthsModal(getWaitingSynthsDetail());
     return;
   }
+  const wantRecord = state.pendingRecordWhenReady;
+  const wantPlay = state.pendingPlayWhenReady;
   state.pendingPlayWhenReady = false;
+  state.pendingRecordWhenReady = false;
   ui.closeWaitingSynthsModal();
-  if (state.chuckState && state.chuckState.isPaused) {
+  if (wantRecord && state.chuckState) {
+    const loopMsg = getInfiniteLoopWarning();
+    if (loopMsg) {
+      ui.openRecordLoopWarning(loopMsg);
+    } else {
+      startRecordingNow();
+    }
+  } else if (wantPlay && state.chuckState && state.chuckState.isPaused) {
     startPlaybackNow();
   }
 }
@@ -441,6 +575,7 @@ export function syncModeButtons() {
     syncSongInfo();
     syncPatchSetButton();
     syncSequenceButton();
+    syncRecordButtonAndTitle();
     maybeFulfillPendingPlay();
     return;
   }
@@ -463,6 +598,7 @@ export function syncModeButtons() {
       btn.setAttribute('data-tooltip', 'Play (Space / p)');
     }
   }
+  syncRecordButtonAndTitle();
   maybeFulfillPendingPlay();
 }
 
@@ -624,6 +760,8 @@ export function connect() {
         } else if (songChanged && state.chuckState.isPaused) {
           state.isSongReset = true;
           state.lastTransition = null;
+        } else if (!state.chuckState.isPaused && state.isSongReset) {
+          state.isSongReset = false;
         }
         if (!state.isSongReset && performance.now() - state.playFromResetTime < 150) {
           const initFrag = getInitialFragmentName();
@@ -753,6 +891,64 @@ export function connect() {
       } else if (msg.type === 'midiKeyboards') {
         state.midiKeyboards = Array.isArray(msg.data) ? msg.data : [];
         ui.onMidiKeyboards();
+      } else if (msg.type === 'recordReset') {
+        state.isSongReset = true;
+        state.lastTransition = null;
+        state.ignoreNotesUntil = performance.now() + 350;
+        if (state.chuckState) {
+          state.chuckState.isPaused = 1;
+          state.chuckState.nextFragmentName = '';
+        }
+        const activeEl = document.activeElement;
+        if (activeEl && typeof activeEl.blur === 'function') activeEl.blur();
+        ui.clearNotes();
+        syncModeButtons();
+        ui.updateGraph(false);
+        syncSongInfo();
+      } else if (msg.type === 'recordingStatus') {
+        const prevPhase = (state.recordingStatus && state.recordingStatus.phase) || 'idle';
+        const nextStatus = msg.data || { phase: 'idle' };
+        const nextPhase = nextStatus.phase || 'idle';
+        if (prevPhase !== 'recording' && nextPhase === 'recording') {
+          state.isSongReset = false;
+          state.lastTransition = null;
+          state.playFromResetTime = performance.now();
+          if (state.chuckState) {
+            const initFrag = getInitialFragmentName();
+            if (initFrag) {
+              state.chuckState.fragmentName = initFrag;
+              state.chuckState.repeatIndex = 1;
+            }
+            state.chuckState.isPaused = 0;
+          }
+          state.recordingStatus = nextStatus;
+          syncModeButtons();
+          ui.updateGraph(false);
+          syncSongInfo();
+        } else {
+          if (prevPhase !== 'postroll' && nextPhase === 'postroll') {
+            const fragEl = document.getElementById('fragmentNameDisplay');
+            state.frozenPostRollFragment = (fragEl && fragEl.textContent && fragEl.textContent !== '—')
+              ? fragEl.textContent
+              : (state.chuckState && state.chuckState.fragmentName ? state.chuckState.fragmentName : null);
+          } else if (nextPhase === 'idle') {
+            state.frozenPostRollFragment = null;
+          }
+          state.recordingStatus = nextStatus;
+          syncRecordButtonAndTitle();
+          syncSongInfo();
+          if (nextPhase === 'idle') {
+            ui.updateGraph(false);
+          }
+        }
+        if (prevPhase !== 'idle' && nextPhase === 'idle' && !nextStatus.cancelled) {
+          if (nextStatus.error) {
+            ui.openRecordResult({ ok: false, error: nextStatus.error });
+          } else if (nextStatus.lastRecording && nextStatus.lastRecording.ok) {
+            state.lastRecordResultPath = nextStatus.lastRecording.outputPath || null;
+            ui.openRecordResult(nextStatus.lastRecording);
+          }
+        }
       }
     } catch (e) {
       console.error('Parse error:', e);

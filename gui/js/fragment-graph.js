@@ -641,7 +641,11 @@ export function updateGraph(forceLayout) {
   if (empty) empty.style.display = frags.length ? 'none' : 'flex';
   initCy();
 
-  const cur = state.isSongReset ? null : (s && s.fragmentName);
+  const recPhase = state.recordingStatus && state.recordingStatus.phase;
+  const frozenFrag = ((recPhase === 'postroll' || recPhase === 'finalizing') && state.frozenPostRollFragment)
+    ? state.frozenPostRollFragment
+    : null;
+  const cur = frozenFrag || (state.isSongReset ? null : (s && s.fragmentName));
   const queued = (s && s.nextFragmentName) ? s.nextFragmentName : null;
   const looping = (s && s.loopFragmentName) ? s.loopFragmentName : null;
   const sig = JSON.stringify(frags);
